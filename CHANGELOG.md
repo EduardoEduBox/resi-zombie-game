@@ -7,6 +7,12 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.10.0
+
+- Health, armor and ammo are now large yellow figures on dark plates in the bottom corners.
+- Armor is always shown, as a number instead of a bar that only appeared with a vest.
+- The energy for sprinting is a bar along the foot of the health and armor plate.
+
 ## 0.9.0
 
 - A game starts with only the knife and the pistol. The shotgun, the SMG and the sniper rifle have to be found.
