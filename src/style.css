@@ -4,6 +4,7 @@
   --muted: #a9b1bf;
   --brick: #c4492f;
   --lamp: #ffc247;
+  --hud: #c9b935;
   --face: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   color-scheme: dark;
 }
@@ -364,10 +365,6 @@ h3 {
   overflow: hidden;
 }
 
-.bar.thin {
-  height: 4px;
-}
-
 .bar i {
   display: block;
   height: 100%;
@@ -378,18 +375,6 @@ h3 {
 #loadBar {
   background: var(--lamp);
   transform: scaleX(0);
-}
-
-#hpBar {
-  background: #e03a2a;
-}
-
-#armor {
-  background: #4d9dff;
-}
-
-#stamina {
-  background: #e6da8f;
 }
 
 .top {
@@ -632,33 +617,64 @@ h3 {
   color: var(--lamp);
 }
 
+/* Health, armor and ammo: yellow figures on dark plates */
+.plate {
+  display: flex;
+  padding: 11px 14px 10px;
+  border-radius: 8px;
+  background: rgba(26, 19, 11, 0.5);
+  color: var(--hud);
+  text-align: center;
+  text-shadow: none;
+}
+
+.plate div {
+  flex: 1;
+}
+
+.plate span {
+  display: block;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.plate strong {
+  font-size: 50px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.low #hp,
+#mag.empty {
+  color: #ff7a63;
+}
+
 .vitals {
   position: absolute;
   left: 28px;
   bottom: 26px;
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
+  width: 286px;
 }
 
-.vitals strong {
-  font-size: 58px;
-  line-height: .8;
-  min-width: 1.65em;
+.vitals .plate {
+  border-radius: 8px 8px 0 0;
 }
 
-.bars {
-  display: grid;
-  gap: 5px;
-  width: 210px;
+/* The foot of the plate, so its corners are almost square */
+.energy {
+  height: 10px;
+  border-radius: 0 0 2px 2px;
+  background: #1a130bf2;
+  overflow: hidden;
 }
 
-.low .vitals strong {
-  color: #ff7a63;
-}
-
-.low #hpBar {
-  background: #ff5a41;
+.energy i {
+  display: block;
+  height: 100%;
+  background: var(--hud);
+  transform-origin: left;
 }
 
 .arms {
@@ -670,25 +686,20 @@ h3 {
   gap: 12px;
 }
 
-.ammo {
+#ammo {
+  min-width: 178px;
+}
+
+#ammo p {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  justify-content: center;
+  gap: 22px;
 }
 
-.ammo strong {
-  font-size: 58px;
-  line-height: .8;
-}
-
-.ammo strong.empty {
-  color: var(--lamp);
-}
-
-.ammo span {
-  font-size: 26px;
-  line-height: .8;
-  color: #d3d2cc;
+#ammo small {
+  font-size: 25px;
+  line-height: 1;
 }
 
 #slots {
@@ -980,8 +991,32 @@ h3 {
     font-size: 13px;
   }
 
-  .bars {
-    width: 130px;
+  .vitals {
+    width: 190px;
+  }
+
+  #ammo {
+    min-width: 120px;
+  }
+
+  .plate {
+    padding: 8px 10px 7px;
+  }
+
+  .plate span {
+    font-size: 15px;
+  }
+
+  .plate strong {
+    font-size: 34px;
+  }
+
+  #ammo p {
+    gap: 12px;
+  }
+
+  #ammo small {
+    font-size: 19px;
   }
 }
 
