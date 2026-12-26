@@ -27,16 +27,17 @@
     <ul id="feed" aria-label="Kills"></ul>
 
     <div class="vitals">
-      <strong id="hp">100</strong>
-      <div class="bars">
-        <div class="bar"><i id="hpBar"></i></div>
-        <div class="bar" id="vest" hidden><i id="armor"></i></div>
-        <div class="bar thin"><i id="stamina"></i></div>
+      <div class="plate">
+        <div><span>Health</span><strong id="hp">100</strong></div>
+        <div><span>Armor</span><strong id="armor">0</strong></div>
       </div>
+      <div class="energy" aria-hidden="true"><i id="stamina"></i></div>
     </div>
     <div class="arms">
       <ol id="slots"></ol>
-      <div class="ammo"><strong id="mag">12</strong><span id="reserve">∞</span></div>
+      <div class="plate" id="ammo">
+        <div><span>Ammo</span><p><strong id="mag">12</strong><small id="reserve">∞</small></p></div>
+      </div>
     </div>
 
     <div id="scope" hidden><i></i><i></i><b></b></div>

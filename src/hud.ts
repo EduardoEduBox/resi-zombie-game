@@ -1,5 +1,4 @@
 import { ORDER, WEAPONS, isGunDrop, type WeaponKind } from './sim/weapons.ts';
-import { VEST } from './sim/pickups.ts';
 import { $ } from './dom.ts';
 import { Feed } from './feed.ts';
 import type { Game } from './main.ts';
@@ -12,7 +11,7 @@ const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minima
 const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Knife' : WEAPONS[k].name);
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3 };
-const IDS = ['hud', 'hp', 'hpBar', 'vest', 'armor', 'stamina', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
+const IDS = ['hud', 'hp', 'armor', 'stamina', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
 
@@ -78,10 +77,8 @@ export class Hud {
     const { player, weapons, live: { waves, zombies }, score, online, mapOnly } = this.game;
     const hp = Math.ceil(player.hp);
     this.#text('hp', String(hp));
-    this.el.hpBar.style.transform = `scaleX(${player.hp / player.maxHp})`;
     this.el.hud.classList.toggle('low', hp <= 30);
-    this.el.vest.hidden = player.armor <= 0;
-    this.el.armor.style.transform = `scaleX(${player.armor / VEST.max})`;
+    this.#text('armor', String(Math.ceil(player.armor)));
     this.el.stamina.style.transform = `scaleX(${player.stamina})`;
 
     const fight = waves.phase === 'fight';
@@ -93,7 +90,7 @@ export class Hud {
     this.#text('score', score.toLocaleString('en-US'));
 
     const { gun } = weapons;
-    this.el.mag.parentElement!.style.visibility = gun ? '' : 'hidden'; // hidden, so that the list above stays where it is
+    this.el.ammo.style.visibility = gun ? '' : 'hidden'; // hidden, so that the list above stays where it is
     if (gun) {
       const a = weapons.ammo[gun];
       this.#text('mag', String(a.mag));
