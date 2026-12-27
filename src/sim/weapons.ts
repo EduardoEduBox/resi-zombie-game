@@ -74,10 +74,12 @@ export interface BlowDef {
   arc: number;
   push: number;
   kick: number;
+  /** Share of the player's energy it takes, the same that sprinting uses up. Without enough of it there is no blow. */
+  energy: number;
 }
 export const KNIFE: Record<Blow, BlowDef> = {
-  slash: { damage: 35, rate: 0.4, lands: 0.08, reach: 2.1, arc: 0.5, push: 1.2, kick: 0.25 },
-  stab: { damage: 120, rate: 1.1, lands: 0.35, reach: 2.1, arc: 0.2, push: 3.5, kick: 0.9 },
+  slash: { damage: 35, rate: 0.4, lands: 0.14, reach: 2.1, arc: 0.5, push: 1.2, kick: 0.25, energy: 0 },
+  stab: { damage: 120, rate: 1.1, lands: 0.35, reach: 2.1, arc: 0.2, push: 3.5, kick: 0.9, energy: 0.4 },
 };
 
 /** Ammunition handed out: a drop on the ground is for one weapon, 'wave' is for clearing a wave. */

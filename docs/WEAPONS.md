@@ -22,6 +22,10 @@ pistol, and that is in hand (`FIRST`). The others have to be found, see below. `
 - Moving, jumping and holding the trigger widen the spread. Aiming narrows it.
 - A weapon with `scope` is only accurate through its sight, which shows first person and zooms in (`Weapons.scoped`).
   Because of that the server accepts a shot without any spread from it.
+- Nobody aims with such a weapon while drawing, reloading or working the bolt (`Weapons.aiming`). Whoever holds the
+  button aims again afterwards.
+- `telescope` in `src/guns.ts` is the sight itself, part of the gun in every view and on the ground. How high it sits is
+  also in `SIGHT` in `src/weapons.ts`.
 - Online, the shooter sees tracers and blood at once, but damage and kills count only when the server says so.
 
 ## The knife
@@ -36,7 +40,11 @@ strong. The right button does not aim meanwhile (`Weapons.aiming`). Holding a bu
 - `landCut` also deals the damage, in the browser in single player and in `Room.cut` on the server.
 - Online the page reports a blow when it lands (`cut`). `ServerPlayer.takeCut` works out when it began and keeps the pace.
 - The knife takes no ammo and drops none, and does not count towards accuracy.
+- `energy` is what a blow takes from the energy for sprinting (`Player.stamina`). A stab costs more than comes back
+  until the next one, so nobody can go on stabbing at full pace or run away right after. Without enough of it there is no stab.
+  Energy is the browser's business, like reloading: the server only keeps the pace.
 - The motions in `src/knife.ts` go from 0 to 1 until the blow lands and on to 2 afterwards, so they follow `KNIFE`.
+  `flow` moves through their keys without stopping at each, other than `around` for reloads. A slash goes from left to right.
 
 ## Reloading on screen
 

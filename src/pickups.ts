@@ -50,7 +50,7 @@ export class PickupView {
       med: merge([
         box(0.42, 0.28, 0.2, '#ece8de'), box(0.2, 0.06, 0.21, '#c62a22'), box(0.06, 0.2, 0.21, '#c62a22'), box(0.16, 0.05, 0.06, '#8b8779', { p: [0, 0.17, 0] }),
       ]),
-      'gun-shotgun': gunShape('shotgun').scale(1.2, 1.2, 1.2), 'gun-smg': gunShape('smg').scale(1.3, 1.3, 1.3), 'gun-sniper': gunShape('sniper'),
+      'gun-shotgun': gunShape('shotgun').scale(1.2, 1.2, 1.2), 'gun-smg': gunShape('smg').scale(1.3, 1.3, 1.3), 'gun-sniper': gunShape('sniper').scale(1.2, 1.2, 1.2),
       grenade: grenadeShape().clone().scale(2.6, 2.6, 2.6),
       vest: merge([
         box(0.42, 0.4, 0.2, '#2c3a55', { tx: 0.9 }), box(0.28, 0.22, 0.03, '#4a6190', { p: [0, 0.04, 0.115] }),

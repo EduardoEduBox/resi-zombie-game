@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { makeArm } from './guns.ts';
 import { box, merge, sharedMaterial } from './lowpoly.ts';
-import { around, type Track } from './reload.ts';
+import type { Track } from './reload.ts';
 import type { Triple } from './sim/util.ts';
-import { KNIFE, type Blow } from './sim/weapons.ts';
+import { KNIFE, type Blow, type BlowDef } from './sim/weapons.ts';
 
 // How the knife looks and moves. When a blow lands and what it does is up to `KNIFE` in src/sim/weapons.ts.
 
@@ -36,14 +36,28 @@ export function makeFist() {
 }
 
 // Moments of a blow: from 0 to 1 until it lands, from 1 to 2 back to where it began. So they follow the times in `KNIFE`.
-const moment = ({ blow, t }: Swing) => { const { lands, rate } = KNIFE[blow]; return t < lands ? t / lands : 1 + Math.min(1, (t - lands) / (rate - lands)); };
+const secondsTo = (moment: number, { lands, rate }: BlowDef) => (moment < 1 ? moment * lands : lands + (moment - 1) * (rate - lands));
+
+/** Where a motion is by now. A swing goes through its keys without stopping at each, and only turns around at one. */
+function flow(track: Track<Triple>, { blow, t }: Swing): Triple {
+  const times = track.map(([moment]) => secondsTo(moment, KNIFE[blow])), n = times.findIndex((s) => s > t);
+  if (n <= 0) return track[n < 0 ? track.length - 1 : 0][1];
+  const span = times[n] - times[n - 1], k = (t - times[n - 1]) / span;
+  const along = (axis: number) => {
+    const value = (i: number) => track[i][1][axis], slope = (i: number) => (i < 1 || i >= track.length ? 0 : (value(i) - value(i - 1)) / (times[i] - times[i - 1]));
+    const speed = (i: number) => { const a = slope(i), b = slope(i + 1); return a * b > 0 ? (2 * a * b) / (a + b) : 0; }; // at a key; this mean never overshoots
+    const from = value(n - 1), way = value(n) - from, v0 = speed(n - 1) * span, v1 = speed(n) * span;
+    return from + k * (v0 + k * (3 * way - 2 * v0 - v1 + k * (v0 + v1 - 2 * way)));
+  };
+  return [along(0), along(1), along(2)];
+}
 
 const HOME: Triple = [0, 0, 0];
 /** In first person: how far the fist is from its place, and how it is turned. */
 const FIST: Record<Blow, { p: Track<Triple>; r: Track<Triple> }> = {
-  slash: { // from right to left
-    p: [[0, HOME], [0.5, [0.06, 0.07, 0.02]], [1, [-0.16, 0.06, -0.16]], [1.25, [-0.34, -0.03, -0.12]], [2, HOME]],
-    r: [[0, HOME], [0.5, [0.1, -0.5, -0.4]], [1, [-0.05, 0.35, 0.4]], [1.25, [-0.1, 0.75, 0.6]], [2, HOME]],
+  slash: { // drawn to the left, then swept to the right with the edge ahead
+    p: [[0, HOME], [0.5, [-0.36, 0.06, -0.02]], [1, [-0.14, 0.09, -0.15]], [1.4, [0.16, 0.05, -0.1]], [2, HOME]],
+    r: [[0, HOME], [0.5, [0.05, 0.8, 0.5]], [1, [-0.05, -0.05, 0.2]], [1.4, [-0.1, -0.95, -0.35]], [2, HOME]],
   },
   stab: { // drawn back, then thrust forward
     p: [[0, HOME], [0.6, [0.05, 0.05, 0.16]], [0.75, [0.05, 0.05, 0.17]], [1, [-0.16, 0.05, -0.36]], [1.2, [-0.16, 0.045, -0.35]], [2, HOME]],
@@ -55,8 +69,8 @@ const REST: Triple = [-0.4, 0, -0.12], BENT: Triple = [-1.45, 0, 0];
 /** On a character: how the right arm and forearm are turned. */
 const ARM: Record<Blow, { arm: Track<Triple>; fore: Track<Triple> }> = {
   slash: {
-    arm: [[0, REST], [0.6, [-1.2, 0, -0.95]], [1, [-1.4, 0, 0.15]], [1.25, [-1.3, 0, 0.75]], [2, REST]],
-    fore: [[0, BENT], [0.6, [-0.9, 0, 0]], [1, [-0.3, 0, 0]], [1.25, [-0.5, 0, 0]], [2, BENT]],
+    arm: [[0, REST], [0.6, [-1.3, 0, 0.75]], [1, [-1.4, 0, 0]], [1.4, [-1.2, 0, -0.95]], [2, REST]],
+    fore: [[0, BENT], [0.6, [-0.9, 0, 0]], [1, [-0.3, 0, 0]], [1.4, [-0.5, 0, 0]], [2, BENT]],
   },
   stab: {
     arm: [[0, REST], [0.7, [0.55, 0, -0.2]], [1, [-1.4, 0, 0.3]], [1.2, [-1.4, 0, 0.3]], [2, REST]],
@@ -64,22 +78,16 @@ const ARM: Record<Blow, { arm: Track<Triple>; fore: Track<Triple> }> = {
   },
 };
 
-const turnTo = (part: THREE.Object3D, track: Track<Triple>, t: number) => {
-  const [a, b, k] = around(track, t);
-  part.rotation.set(THREE.MathUtils.lerp(a[0], b[0], k), THREE.MathUtils.lerp(a[1], b[1], k), THREE.MathUtils.lerp(a[2], b[2], k));
-};
-const _to = new THREE.Vector3();
-
 export function poseFist(fist: THREE.Object3D, swing: Swing | null) {
   if (!swing) { fist.position.set(0, 0, 0); fist.rotation.set(0, 0, 0); return; }
-  const { p, r } = FIST[swing.blow], t = moment(swing), [a, b, k] = around(p, t);
-  fist.position.set(...a).lerp(_to.set(...b), k);
-  turnTo(fist, r, t);
+  const { p, r } = FIST[swing.blow];
+  fist.position.set(...flow(p, swing));
+  fist.rotation.set(...flow(r, swing));
 }
 
 export function poseArm(arm: THREE.Object3D, fore: THREE.Object3D, swing: Swing | null) {
   if (!swing) { arm.rotation.set(...REST); fore.rotation.set(...BENT); return; }
-  const m = ARM[swing.blow], t = moment(swing);
-  turnTo(arm, m.arm, t);
-  turnTo(fore, m.fore, t);
+  const m = ARM[swing.blow];
+  arm.rotation.set(...flow(m.arm, swing));
+  fore.rotation.set(...flow(m.fore, swing));
 }

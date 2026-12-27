@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import * as THREE from 'three';
+import { loadMap } from '../server/map.ts';
+import type { Collision } from '../src/sim/collision.ts';
+import { KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
+
+interface Body { stamina: number; aim: number; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
+interface Arms {
+  ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
+  readonly aiming: boolean; readonly scoped: boolean;
+  take(k: GunKind): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
+}
+const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
+const [{ Player }, { Weapons }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms }];
+
+let map: Collision;
+before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+
+const STEP = 1 / 60;
+/** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
+function setup(weapon: WeaponKind) {
+  const none = () => {}, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false };
+  const camera = new THREE.PerspectiveCamera(75, 16 / 9);
+  const game = {
+    scene: new THREE.Scene(), camera, world: map, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
+    hud: { warn: none, hurt: none, hitmarker: none, toast: (s: string) => { toasts.push(s); } },
+    audio: { step: none, click: none, reload: none, cycle: none, shot: none, whoosh: (b: Blow) => { blows.push(b); } },
+    fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none },
+  };
+  const player = new Player(game), weapons = new Weapons(Object.assign(game, { player }));
+  Object.assign(game, { weapons });
+  const { nav, home } = map;
+  player.reset(nav.cellX(home), nav.cellZ(home));
+  const run = (seconds: number, over: Partial<typeof held> = {}) => {
+    Object.assign(held, { fire: false, aim: false, sprint: false }, over);
+    for (let t = 0; t < seconds - 1e-6; t += STEP) {
+      const input = { x: 0, z: held.sprint ? -1 : 0, jump: false, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, stab: held.aim && weapon === 'knife' };
+      player.update(STEP, input);
+      player.updateCamera(camera, STEP);
+      weapons.update(STEP, input);
+    }
+  };
+  if (weapon !== 'knife') weapons.take(weapon);
+  weapons.select(weapon);
+  run(1);
+  return { player, weapons, blows, toasts, run };
+}
+
+test('a stab takes energy, a slash does not', () => {
+  const { player, blows, run } = setup('knife');
+  run(STEP, { fire: true });
+  assert.equal(player.stamina, 1);
+  run(1);
+  run(STEP, { aim: true });
+  assert.deepEqual(blows, ['slash', 'stab']);
+  assert.ok(Math.abs(player.stamina - (1 - KNIFE.stab.energy)) < 1e-9);
+  run(6);
+  assert.equal(player.stamina, 1, 'it comes back');
+});
+
+test('without the energy there is no stab, but still a slash', () => {
+  const { player, blows, toasts, run } = setup('knife');
+  player.stamina = KNIFE.stab.energy / 2;
+  run(STEP, { aim: true });
+  assert.deepEqual([blows.length, toasts.length], [0, 1], 'and the player hears why');
+  run(STEP, { aim: true, fire: true });
+  assert.deepEqual(blows, ['slash']);
+  run(3, { aim: true });
+  assert.equal(blows[1], 'stab', 'holding the button stabs once there is enough');
+  assert.equal(toasts.length, 1, 'told once per press');
+});
+
+test('whoever keeps stabbing gets slower and cannot run away', () => {
+  const { player, blows, run } = setup('knife'), pace = (seconds: number) => { const had = blows.length; run(seconds, { aim: true }); return blows.length - had; };
+  const fresh = pace(KNIFE.stab.rate * 3), later = (pace(20), pace(KNIFE.stab.rate * 6) / 2);
+  assert.ok(fresh >= 3 && later < fresh, `${fresh} at first, ${later} later`);
+  assert.ok(blows.every((b) => b === 'stab'));
+  player.stamina = KNIFE.stab.energy;
+  run(STEP, { aim: true });
+  const { stamina } = player;
+  run(STEP * 5, { sprint: true });
+  assert.ok(player.stamina > stamina, 'too tired to sprint right after');
+});
+
+test('nobody aims with the sniper while reloading or working the bolt', () => {
+  const { player, weapons, run } = setup('sniper'), { reload, rate, mag } = WEAPONS.sniper;
+  run(1, { aim: true });
+  assert.ok(weapons.scoped && player.aim > 0.99);
+
+  run(STEP, { aim: true, fire: true });
+  assert.equal(weapons.ammo.sniper.mag, mag - 1);
+  assert.deepEqual([weapons.aiming, weapons.scoped], [false, false], 'out of the sight with the shot');
+  run(rate - 0.1, { aim: true });
+  assert.ok(!weapons.aiming && player.aim < 0.01, 'until the bolt is closed');
+  run(0.6, { aim: true });
+  assert.ok(weapons.scoped && player.aim > 0.99, 'holding the button aims again');
+
+  weapons.reload();
+  run(reload - 0.1, { aim: true });
+  assert.ok(weapons.reloading > 0 && !weapons.aiming && !weapons.scoped && player.aim < 0.01, 'nor during a reload');
+  run(0.6, { aim: true });
+  assert.ok(weapons.scoped && weapons.ammo.sniper.mag === mag);
+});
+
+test('the other guns still aim while they are reloaded', () => {
+  for (const kind of ['pistol', 'shotgun', 'smg'] as const) {
+    const { weapons, run } = setup(kind);
+    weapons.ammo[kind].mag = 1;
+    weapons.reload();
+    run(STEP, { aim: true });
+    assert.ok(weapons.reloading > 0 && weapons.aiming && !weapons.scoped, kind);
+  }
+});

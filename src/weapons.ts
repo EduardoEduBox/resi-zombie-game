@@ -12,7 +12,7 @@ const HIP: Record<WeaponKind, Triple> = {
   knife: [0.21, -0.2, -0.4],
   pistol: [0.2, -0.2, -0.42], shotgun: [0.19, -0.2, -0.36], smg: [0.19, -0.2, -0.38], sniper: [0.19, -0.21, -0.34],
 };
-const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.104, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.125, -0.3] };
+const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.104, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3] };
 
 /** How far from there a gun is held up, and turned, to be reloaded or cycled. */
 const WORK: Record<GunKind, { p: Triple; r: Triple }> = {
@@ -48,6 +48,7 @@ export class Weapons {
   swing: Swing | null = null; // the blow with the knife that is under way
   struck = false; // and whether it has landed
   rest = 0;       // seconds until the next one, also while another weapon is in hand
+  tired = false;  // the player has been told that there is no energy for a stab, until the button is released
   reloading = 0;  // seconds left of reloading
   stage = 0;      // 0 to 1 through the reload, kept after it for the hands to come back from
   work = 0;       // 0 to 1, how far the gun is held up for a reload
@@ -84,16 +85,19 @@ export class Weapons {
     this.ammo = fullLoad();
     this.grenades = 0; this.tossCool = 0;
     this.current = FIRST;
-    this.swing = null; this.rest = 0;
+    this.swing = null; this.rest = 0; this.tired = false;
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.raise = 0; this.kick = 0; this.flashT = 0; this.work = 0; this.rack = 1; this.swayX = this.swayY = 0;
     this.latch = false;
   }
 
   /** The gun in hand, or null for the knife. */
   get gun(): GunKind | null { return this.current === 'knife' ? null : this.current; }
-  get aiming() { return !!this.gun && this.game.input.aim; }
+  /** Has a telescopic sight. */
+  get #scope() { return !!this.gun && !!WEAPONS[this.gun].scope; }
+  /** A telescopic sight is of no use while drawing, reloading or working the bolt. Holding the button aims again afterwards. */
+  get aiming() { return !!this.gun && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
   /** Looking through a telescopic sight. */
-  get scoped() { return !!this.gun && !!WEAPONS[this.gun].scope && this.reloading <= 0 && this.raise >= 1 && this.game.player.alive && this.aiming; }
+  get scoped() { return this.#scope && this.game.player.alive && this.aiming; }
   get spread() {
     if (!this.gun) return 0;
     const p = this.game.player, d = WEAPONS[this.gun];
@@ -181,7 +185,7 @@ export class Weapons {
 
   /** Knife in hand: a blow begins with the click and lands a moment later. Holding the button goes on. */
   #wield(dt: number, input: Input) {
-    const { player, audio } = this.game;
+    const { player, audio, hud } = this.game;
     if (this.swing) {
       const { blow } = this.swing, { lands, rate } = KNIFE[blow];
       this.swing.t += dt;
@@ -189,11 +193,17 @@ export class Weapons {
       else if (!this.struck && this.swing.t >= lands) { this.struck = true; this.#cut(blow); }
       else if (this.swing.t >= rate) this.swing = null;
     }
+    if (!input.stab) this.tired = false;
     if (!player.alive || this.latch || this.cool > 0 || this.rest > 0 || !(input.fire || input.stab)) return;
-    const blow: Blow = input.stab ? 'stab' : 'slash';
+    const weak = player.stamina < KNIFE.stab.energy, blow: Blow = input.stab && !(weak && input.fire) ? 'stab' : 'slash';
+    if (blow === 'stab' && weak) { // holding the button stabs as soon as there is enough again
+      if (!this.tired) { this.tired = true; audio.click(0, 2600); hud.toast('Too tired to stab'); }
+      return;
+    }
     this.swing = { blow, t: 0 };
     this.struck = false;
     this.rest = KNIFE[blow].rate;
+    player.stamina -= KNIFE[blow].energy;
     audio.whoosh(blow);
   }
 
@@ -323,7 +333,7 @@ export class Weapons {
 
   #pose(dt: number) {
     const p = this.game.player, { gun } = this;
-    this.view.visible = p.tp < 0.4 && p.alive && !(this.scoped && p.aim > 0.8);
+    this.view.visible = p.tp < 0.4 && p.alive && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
     for (const n of GUNS) this.fp[n].visible = this.tp[n].visible = n === gun;
     this.knife.visible = p.knife.visible = !gun;
     if (gun && this.reloading > 0) this.stage = 1 - this.reloading / WEAPONS[gun].reload;
