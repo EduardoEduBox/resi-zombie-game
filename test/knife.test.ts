@@ -133,3 +133,25 @@ test('after a blow the hand is back where it was', () => {
   poseArm(part, fore, { blow: 'stab', t: rate });
   assert.ok(part.quaternion.angleTo(still.quaternion) < 1e-6 && fore.quaternion.angleTo(bent.quaternion) < 1e-6);
 });
+
+test('a slash goes from left to right in one smooth sweep', () => {
+  const { rate, lands } = KNIFE.slash, fist = new THREE.Object3D(), arm = new THREE.Object3D(), fore = new THREE.Object3D(), dt = 1 / 1000;
+  /** How far to the right the tip of the knife is, at every moment of the blow. */
+  const tip = Array.from({ length: Math.round(rate / dt) + 1 }, (_, i) => {
+    poseFist(fist, { blow: 'slash', t: i * dt });
+    fist.updateMatrix();
+    return new THREE.Vector3(0, 0, -0.3).applyMatrix4(fist.matrix).x;
+  });
+  const left = tip.indexOf(Math.min(...tip)), right = tip.indexOf(Math.max(...tip));
+  assert.ok(left * dt < lands && lands < right * dt, 'it lands on the way');
+  assert.ok(tip[left] < tip[0] - 0.3 && tip[right] > tip[0] + 0.3, 'out to both sides');
+
+  const speed = tip.slice(1).map((x, i) => (x - tip[i]) / dt), sweep = speed.slice(left, right), top = Math.max(...speed.map(Math.abs));
+  assert.ok(sweep.every((v) => v > -1e-6), 'never back on the way');
+  const mean = (tip[right] - tip[left]) / ((right - left) * dt), middle = sweep.slice(Math.round(sweep.length * 0.25), Math.round(sweep.length * 0.75));
+  assert.ok(Math.min(...middle) > mean * 0.5, 'nor does it stop halfway');
+  for (let i = 1; i < speed.length; i++) assert.ok(Math.abs(speed[i] - speed[i - 1]) < top * 0.1, `a jerk after ${i} ms`);
+
+  const side = (t: number) => { poseArm(arm, fore, { blow: 'slash', t }); return new THREE.Vector3(0, -1, 0).applyEuler(arm.rotation).x; }; // a character looks along +z, so its left is +x
+  assert.ok(side(lands * 0.6) > 0.3 && side(lands + (rate - lands) * 0.4) < -0.3, 'the others see it the same way');
+});

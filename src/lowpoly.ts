@@ -46,6 +46,9 @@ export const ball = (r: number, color: string, o: PartOptions & { detail?: numbe
 export const rock = (r: number, color: string, o: PartOptions = {}) => finish(new THREE.DodecahedronGeometry(r, 0), color, o);
 export const cone = (r: number, h: number, color: string, o: PartOptions & { seg?: number } = {}) => finish(new THREE.ConeGeometry(r, h, o.seg ?? 4), color, o);
 export const tube = (r0: number, r1: number, h: number, color: string, o: PartOptions & { seg?: number } = {}) => finish(new THREE.CylinderGeometry(r0, r1, h, o.seg ?? 6), color, o);
+/** A tube one can look into: `r` outside, `hole` inside. */
+export const pipe = (r: number, hole: number, h: number, color: string, o: PartOptions & { seg?: number } = {}) => finish(new THREE.LatheGeometry(
+  [[hole, -h / 2], [r, -h / 2], [r, h / 2], [hole, h / 2], [hole, -h / 2]].map(([x, y]) => new THREE.Vector2(x, y)), o.seg ?? 6), color, o);
 /** Flat polygon seen from both sides; every corner must be visible from the first. */
 export function sheet(points: Triple[], color: string, o: PartOptions = {}) {
   const v: number[] = [];

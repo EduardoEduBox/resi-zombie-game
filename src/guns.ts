@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, tube, merge, sharedMaterial } from './lowpoly.ts';
+import { box, tube, pipe, merge, sharedMaterial } from './lowpoly.ts';
 import type { Triple } from './sim/util.ts';
 import { GUNS, type GunKind } from './sim/weapons.ts';
 
@@ -25,6 +25,25 @@ interface GunParts extends Record<Shape, THREE.BufferGeometry[]> { muzzle: Tripl
 // Guns point down -Z with the grip near the origin.
 const STEEL = '#3b4048', DARK = '#1e2126', WOOD = '#7a4a26', LIGHT = '#6a727c', GUNMETAL = '#363b43', GREY = '#555d68', BRASS = '#d8b24a';
 const X90: Triple = [Math.PI / 2, 0, 0];
+
+/** The telescopic sight, this high above the grip. The glass lies inside the rims, bright enough to be seen from the hip and on the ground. */
+const SCOPE = 0.132, GLASS = '#5fb4ea', GLINT = '#dcf3ff';
+const lens = (r: number, z: number, side: 1 | -1) => [
+  tube(r, r, 0.004, GLASS, { p: [0, SCOPE, z], r: X90, seg: 10, jitter: 0.16 }),
+  box(r * 0.3, r * 1.1, 0.002, GLINT, { p: [-r * 0.34, SCOPE + r * 0.22, z + side * 0.003], r: [0, 0, -0.6] }),
+];
+const telescope = () => [
+  tube(0.019, 0.019, 0.21, GUNMETAL, { p: [0, SCOPE, -0.125], r: X90, seg: 10 }),
+  // The front, wider to catch the light, and the end at the eye.
+  tube(0.019, 0.037, 0.05, GUNMETAL, { p: [0, SCOPE, -0.25], r: X90, seg: 10 }), pipe(0.037, 0.03, 0.075, GUNMETAL, { p: [0, SCOPE, -0.31], r: X90, seg: 10 }),
+  pipe(0.039, 0.03, 0.012, LIGHT, { p: [0, SCOPE, -0.345], r: X90, seg: 10 }), ...lens(0.031, -0.327, -1),
+  tube(0.033, 0.019, 0.04, GUNMETAL, { p: [0, SCOPE, -0.005], r: X90, seg: 10 }), pipe(0.033, 0.027, 0.045, GUNMETAL, { p: [0, SCOPE, 0.036], r: X90, seg: 10 }),
+  pipe(0.035, 0.027, 0.01, LIGHT, { p: [0, SCOPE, 0.057], r: X90, seg: 10 }), ...lens(0.028, 0.046, 1),
+  // Turrets on top and at the right, and the rings it is mounted with.
+  tube(0.013, 0.015, 0.024, GREY, { p: [0, SCOPE + 0.027, -0.12] }), tube(0.011, 0.011, 0.006, LIGHT, { p: [0, SCOPE + 0.041, -0.12] }),
+  tube(0.012, 0.014, 0.02, GREY, { p: [0.026, SCOPE, -0.12], r: [0, 0, -Math.PI / 2] }),
+  ...[-0.065, -0.185].flatMap((z) => [tube(0.024, 0.024, 0.02, GREY, { p: [0, SCOPE, z], r: X90, seg: 10 }), box(0.022, 0.034, 0.02, GREY, { p: [0, 0.098, z] })]),
+];
 
 const PARTS: Record<GunKind, GunParts> = {
   pistol: {
@@ -83,9 +102,7 @@ const PARTS: Record<GunKind, GunParts> = {
       box(0.05, 0.055, 0.2, '#56613f', { p: [0, 0.01, -0.04] }), box(0.042, 0.115, 0.055, '#4a5437', { p: [0, -0.055, 0.065], r: [0.42, 0, 0] }),
       box(0.045, 0.085, 0.24, '#56613f', { p: [0, -0.005, 0.2], r: [0.1, 0, 0] }), box(0.04, 0.03, 0.14, '#4a5437', { p: [0, 0.05, 0.21] }), box(0.047, 0.125, 0.025, GUNMETAL, { p: [0, -0.015, 0.325] }),
       box(0.012, 0.006, 0.08, GREY, { p: [0, -0.04, -0.03] }),
-      tube(0.018, 0.018, 0.26, GUNMETAL, { p: [0, 0.125, -0.13], r: X90, seg: 8 }), tube(0.031, 0.024, 0.08, GUNMETAL, { p: [0, 0.125, -0.285], r: [-Math.PI / 2, 0, 0], seg: 8 }),
-      tube(0.026, 0.022, 0.06, GUNMETAL, { p: [0, 0.125, 0.02], r: X90, seg: 8 }), tube(0.026, 0.026, 0.004, '#6fa8d8', { p: [0, 0.125, -0.327], r: X90, seg: 8 }),
-      tube(0.012, 0.012, 0.03, GREY, { p: [0, 0.15, -0.12] }), box(0.016, 0.035, 0.022, GREY, { p: [0, 0.095, -0.2] }), box(0.016, 0.035, 0.022, GREY, { p: [0, 0.095, -0.06] }),
+      ...telescope(),
       tube(0.007, 0.007, 0.24, LIGHT, { p: [0.022, -0.005, -0.42], r: X90 }), tube(0.007, 0.007, 0.24, LIGHT, { p: [-0.022, -0.005, -0.42], r: X90 }),
     ],
     slide: [tube(0.009, 0.009, 0.1, LIGHT, { p: [0, 0.065, 0.0], r: X90 }), tube(0.006, 0.006, 0.06, LIGHT, { p: [0.038, 0.052, 0.01], r: [0, 0, 1.2] }), box(0.02, 0.02, 0.02, GUNMETAL, { p: [0.068, 0.042, 0.01] })],

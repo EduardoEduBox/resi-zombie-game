@@ -7,6 +7,16 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.11.0
+
+- The slash with the knife is one smooth sweep, from left to right. It hits a moment later than before, just as often.
+- A stab with the knife takes energy, the same that sprinting uses up. A few in a row are fine; after that they get slower,
+  and there is none left to run away with. Without enough energy only the slash works.
+- The sniper rifle has a proper telescopic sight, with glass at both ends. It can be seen in your hands, on teammates and on
+  a rifle lying on the ground, which is also a little larger.
+- The sniper rifle no longer aims while it is drawn or reloaded, or while the bolt is worked after a shot. Keep the right
+  button held to aim again as soon as it is ready.
+
 ## 0.10.0
 
 - Health, armor and ammo are now large yellow figures on dark plates in the bottom corners.
