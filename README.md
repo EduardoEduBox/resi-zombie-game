@@ -77,7 +77,7 @@ Hosting it on AWS is described in [infra/README.md](infra/README.md). `npm run l
 fills a local server with 4 rooms of 16 bots.
 
 ## Very important detail about the server deployment:
-- The person who is hosting the game know that every push into main branch will reset the current server and room that people are playing. Do not worry and mention it.
+- The person who is hosting the game know that every push into main branch will reset the current server and room that people are playing. Do not worry or mention it.
 
 ## Initial Prompt that originated the game: 
 
