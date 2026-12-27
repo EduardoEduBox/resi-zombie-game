@@ -78,7 +78,7 @@ export interface BlowDef {
   energy: number;
 }
 export const KNIFE: Record<Blow, BlowDef> = {
-  slash: { damage: 35, rate: 0.4, lands: 0.14, reach: 2.1, arc: 0.5, push: 1.2, kick: 0.25, energy: 0 },
+  slash: { damage: 35, rate: 0.4, lands: 0.14, reach: 2.1, arc: 0.5, push: 1.2, kick: 0.25, energy: 0.2 },
   stab: { damage: 120, rate: 1.1, lands: 0.35, reach: 2.1, arc: 0.2, push: 3.5, kick: 0.9, energy: 0.4 },
 };
 

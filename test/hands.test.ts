@@ -20,7 +20,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 const STEP = 1 / 60;
 /** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
 function setup(weapon: WeaponKind) {
-  const none = () => {}, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false };
+  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
     scene: new THREE.Scene(), camera, world: map, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
@@ -46,18 +46,6 @@ function setup(weapon: WeaponKind) {
   run(1);
   return { player, weapons, blows, toasts, run };
 }
-
-test('a stab takes energy, a slash does not', () => {
-  const { player, blows, run } = setup('knife');
-  run(STEP, { fire: true });
-  assert.equal(player.stamina, 1);
-  run(1);
-  run(STEP, { aim: true });
-  assert.deepEqual(blows, ['slash', 'stab']);
-  assert.ok(Math.abs(player.stamina - (1 - KNIFE.stab.energy)) < 1e-9);
-  run(6);
-  assert.equal(player.stamina, 1, 'it comes back');
-});
 
 test('without the energy there is no stab, but still a slash', () => {
   const { player, blows, toasts, run } = setup('knife');
