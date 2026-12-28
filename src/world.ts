@@ -6,6 +6,7 @@ import { Halls } from './hall.ts';
 import { makeMaterial } from './lowpoly.ts';
 import { SITES, clearLots, onLot } from './sim/building.ts';
 import { Collision, MAP_OFFSET, MAP_SCALE } from './sim/collision.ts';
+import { agedMaterial } from './weathering.ts';
 
 type MapMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
 /** A picture of the map from above; x0, z0 and span place it in the world, in metres. */
@@ -56,7 +57,7 @@ export class World extends Collision {
 
     this.build(this.#mergePositions()); // before anything is cut, so that the server ends up with the same
     for (const m of this.meshes) this.#cutLots(m);
-    this.#addBuildings();
+    this.#addBuildings(aniso);
     this.minimap = this.#renderMinimap(renderer);
   }
 
@@ -110,23 +111,23 @@ export class World extends Collision {
     m.geometry = geo;
   }
 
-  #addBuildings() {
-    const material = makeMaterial(), shape = facadeShape(), solid = (g: THREE.BufferGeometry) => {
+  #addBuildings(aniso: number) {
+    const material = makeMaterial(), outside = agedMaterial(aniso), shape = facadeShape(), solid = (g: THREE.BufferGeometry, material: THREE.Material) => {
       const m = new THREE.Mesh(g, material);
       m.castShadow = m.receiveShadow = true;
       this.built.push(m);
       return m;
     };
-    material.shadowSide = THREE.DoubleSide; // the walls are thin sheets that face outwards, and inside there has to be shade
+    material.shadowSide = outside.shadowSide = THREE.DoubleSide; // the walls are thin sheets that face outwards, and inside there has to be shade
     const places = SITES.map((s) => {
       const place = new THREE.Group();
       place.position.set(s.x, s.y, s.z);
       place.rotation.y = s.turn;
-      place.add(solid(shape));
+      place.add(solid(shape, outside));
       return place;
     });
     this.halls = new Halls(material, places, shutShape());
-    this.scene.add(...places, solid(groundShape(this.edges)), this.halls.light);
+    this.scene.add(...places, solid(groundShape(this.edges), material), this.halls.light);
     for (const p of places) p.updateMatrixWorld(true);
   }
 
@@ -145,7 +146,7 @@ export class World extends Collision {
     const flat: THREE.Material[] = [];
     for (const m of [...this.meshes, ...this.built]) {
       const { map } = m.material as THREE.MeshLambertMaterial;
-      const c = new THREE.Mesh(m.geometry as THREE.BufferGeometry, new THREE.MeshBasicMaterial({ map, vertexColors: !map, side: THREE.DoubleSide }));
+      const c = new THREE.Mesh(m.geometry as THREE.BufferGeometry, new THREE.MeshBasicMaterial({ map, vertexColors: 'color' in m.geometry.attributes, side: THREE.DoubleSide }));
       c.matrixAutoUpdate = false;
       c.matrix.copy(m.matrixWorld);
       tmp.add(c);

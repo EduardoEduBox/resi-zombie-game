@@ -37,10 +37,10 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   game that runs on the server, `ragdoll.ts` the falling bodies (Rapier, never on the server),
   `reload.ts` hands and gun parts while reloading, `knife.ts` the knife and its motion,
   `daylight.ts` sky and light, which only follow `src/sim/daytime.ts` and change no rules,
-  `facade.ts` and `hall.ts` the outside and inside of the buildings.
+  `facade.ts` and `hall.ts` the outside and inside of the buildings, `weathering.ts` the stains on the outside.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that rebuild and measure the map, written in Portuguese.
 
