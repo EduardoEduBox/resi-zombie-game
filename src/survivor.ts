@@ -8,6 +8,7 @@ const WALK = 4.7;
 /** How tall a player is, as Brazilians are on average, and how tall the parts of the body are together. */
 export const TALL = 1.73;
 const BUILT = 1.94;
+const _rollAxis = new THREE.Vector3();
 
 let vestGeo: THREE.BufferGeometry | undefined;
 function makeVest() {
@@ -51,6 +52,11 @@ export interface SurvivorPose {
   /** Seconds off the ground. */
   air: number;
   sprinting: boolean;
+  /** Progress from 0 to 1, or 0 when not rolling; direction in world space. */
+  roll: number;
+  rollYaw: number;
+  /** Direction the body was facing when the roll began. */
+  rollFacing: number;
   recoil: number;
   /** In the right hand, if visible; the left one has nothing to hold then. */
   knife: THREE.Object3D;
@@ -64,8 +70,9 @@ export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) 
   const sw = Math.sin(s.phase), cw = Math.cos(s.phase), amt = clamp(s.gait / WALK, 0, 1.3);
   r.root.position.set(s.pos.x, s.camY, s.pos.z);
   r.root.rotation.set(0, s.yaw + Math.PI, 0);
+  r.hips.rotation.set(0, 0, 0);
   const air = s.onGround || s.air < 0.1 ? 0 : 1;
-  r.legL.rotation.x = -sw * 0.75 * amt - air * 0.8; r.legR.rotation.x = sw * 0.75 * amt - air * 0.2;
+  r.legL.rotation.set(-sw * 0.75 * amt - air * 0.8, 0, 0); r.legR.rotation.set(sw * 0.75 * amt - air * 0.2, 0, 0);
   r.shinL.rotation.x = Math.max(0, cw) * amt + air * 1.2; r.shinR.rotation.x = Math.max(0, -cw) * amt + air * 0.7;
   r.hips.position.y = r.dims.hip - Math.abs(cw) * 0.04 * amt;
   r.torso.rotation.set(0.08 + (s.sprinting ? 0.22 : 0) - s.pitch * 0.45, 0, 0);
@@ -78,6 +85,21 @@ export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) 
     poseArm(r.armR, r.foreR, s.swing);
     r.armR.rotation.x += low - s.pitch * 0.5;
     r.armL.rotation.set(-0.45 + low, 0, 0.12); r.foreL.rotation.set(-1.5, 0, -0.35);
+  }
+  if (s.alive && s.roll > 0) {
+    const tuck = Math.sin(Math.PI * s.roll);
+    r.root.rotation.y = s.rollFacing + Math.PI;
+    r.hips.position.y -= 0.28 * tuck;
+    const direction = s.rollYaw - s.rollFacing, forward = Math.cos(direction), side = -Math.sin(direction);
+    r.hips.quaternion.setFromAxisAngle(_rollAxis.set(forward, 0, side), s.roll * Math.PI * 2);
+    r.torso.rotation.set(0.7 * forward * tuck, 0, 0.45 * side * tuck);
+    r.head.rotation.set(-0.4 * forward * tuck, 0, -0.25 * side * tuck);
+    r.legL.rotation.set(-1.2 * tuck, 0, 0.35 * side * tuck);
+    r.legR.rotation.set(-1.2 * tuck, 0, -0.35 * side * tuck);
+    r.shinL.rotation.x = r.shinR.rotation.x = 1.8 * tuck;
+    r.armL.rotation.set(-1.5 * forward * tuck, 0, 0.3 + 0.7 * side * tuck);
+    r.armR.rotation.set(-1.5 * forward * tuck, 0, -0.3 + 0.7 * side * tuck);
+    r.foreL.rotation.set(-1.2, 0, 0); r.foreR.rotation.set(-1.2, 0, 0);
   }
   if (!s.alive) {
     const k = clamp(s.deadT / 0.7, 0, 1);

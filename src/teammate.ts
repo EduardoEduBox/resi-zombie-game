@@ -61,6 +61,9 @@ export class Teammate implements SurvivorPose {
   flashT = 0;
   onGround = true;
   sprinting = false;
+  roll = 0;
+  rollYaw = 0;
+  rollFacing = 0;
   alive = true;
   hp = 100;
   #placed = false;
@@ -91,6 +94,7 @@ export class Teammate implements SurvivorPose {
     const gap = s.pos.y - this.camY;
     this.camY = Math.abs(gap) > 1 ? s.pos.y : lerp(this.camY, s.pos.y, damp(18, dt));
     this.yaw = s.yaw; this.pitch = s.pitch; this.onGround = s.onGround; this.sprinting = s.sprinting; this.alive = s.alive; this.hp = s.hp;
+    this.roll = s.roll; this.rollYaw = s.rollYaw; this.rollFacing = s.rollFacing;
     this.air = s.onGround ? 0 : this.air + dt;
     this.gait = lerp(this.gait, s.onGround && s.alive ? Math.min(speed, 7.4) : 0, damp(10, dt));
     this.phase += dt * (2.6 + this.gait * 1.25) * Math.min(1, this.gait);

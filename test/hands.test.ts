@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { ROLL } from '../src/sim/roll.ts';
 
 interface Body { stamina: number; aim: number; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
 interface Arms {
@@ -20,7 +21,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 const STEP = 1 / 60;
 /** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
 function setup(weapon: WeaponKind) {
-  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false };
+  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
     scene: new THREE.Scene(), camera, world: map, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
@@ -33,9 +34,9 @@ function setup(weapon: WeaponKind) {
   const { nav, home } = map;
   player.reset(nav.cellX(home), nav.cellZ(home));
   const run = (seconds: number, over: Partial<typeof held> = {}) => {
-    Object.assign(held, { fire: false, aim: false, sprint: false }, over);
+    Object.assign(held, { fire: false, aim: false, sprint: false, roll: false, move: false }, over);
     for (let t = 0; t < seconds - 1e-6; t += STEP) {
-      const input = { x: 0, z: held.sprint ? -1 : 0, jump: false, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, stab: held.aim && weapon === 'knife' };
+      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, stab: held.aim && weapon === 'knife' };
       player.update(STEP, input);
       player.updateCamera(camera, STEP);
       weapons.update(STEP, input);
@@ -46,6 +47,17 @@ function setup(weapon: WeaponKind) {
   run(1);
   return { player, weapons, blows, toasts, run };
 }
+
+test('guns do not fire or use ammunition during a roll, but work afterwards', () => {
+  for (const kind of ['pistol', 'shotgun', 'smg', 'sniper'] as const) {
+    const { weapons, run } = setup(kind), before = weapons.ammo[kind].mag;
+    run(ROLL.duration / 2, { move: true, roll: true, fire: true });
+    assert.equal(weapons.ammo[kind].mag, before, kind);
+    run(ROLL.duration, { move: true });
+    run(STEP, { fire: true });
+    assert.equal(weapons.ammo[kind].mag, before - 1, kind);
+  }
+});
 
 test('without the energy there is no stab, but still a slash', () => {
   const { player, blows, toasts, run } = setup('knife');

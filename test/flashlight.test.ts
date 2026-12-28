@@ -40,7 +40,7 @@ function room() {
   r.waves.update = () => {};
   const player = r.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const drop = () => { r.pickups.drop('battery', player.pos.x, player.pos.z); r.tick(); };
-  const report = (battery: number) => player.move(decodeMove(new Uint8Array(encodeMove(player.seq, { alive: true, onGround: true, weapon: 'pistol', pos: player.pos, yaw: 0, pitch: 0, battery })))!);
+  const report = (battery: number) => player.move(decodeMove(new Uint8Array(encodeMove(player.seq, { alive: true, onGround: true, weapon: 'pistol', pos: player.pos, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery })))!);
   return { room: r, player, inbox, drop, report };
 }
 

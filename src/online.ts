@@ -42,6 +42,7 @@ export class Online {
   began = 0; // when this game began, on the server's clock
   seq = 0;
   sendT = 0;
+  reportedRolling = false;
   watching: Teammate | null = null;
   heard?: number; // when the last snapshot came, in ms
   ahead?: number; // how far the server's clock is ahead of this one, in seconds
@@ -96,7 +97,7 @@ export class Online {
   place({ why, seq, p }: Message<'place'>) {
     const { game } = this, { player, weapons } = game;
     this.seq = seq;
-    if (why === 'fix') { player.pos.fromArray(p); player.vel.set(0, 0, 0); player.vy = 0; return; }
+    if (why === 'fix') { player.pos.fromArray(p); player.vel.set(0, 0, 0); player.vy = 0; player.roll = 0; return; }
     player.reset(p[0], p[2]);
     player.pos.fromArray(p);
     player.safe.copy(player.pos);
@@ -184,10 +185,13 @@ export class Online {
   /** Reports the player's position, as often as the server steps. */
   report(dt: number) {
     this.sendT -= dt;
-    if (this.sendT > 0) return;
-    this.sendT = Math.max(this.sendT + TICK, 0);
-    const { player: p, weapons } = this.game;
-    if (p.alive) this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, battery: p.battery }));
+    const { player: p, weapons } = this.game, rolling = p.roll > 0;
+    if (this.sendT > 0 && rolling === this.reportedRolling) return;
+    this.sendT = rolling !== this.reportedRolling ? TICK : Math.max(this.sendT + TICK, 0);
+    if (p.alive) {
+      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery }));
+      this.reportedRolling = rolling;
+    }
   }
 
   shoot({ weapon, origin, dir, spread, seed }: Shot) {

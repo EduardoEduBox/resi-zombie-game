@@ -49,5 +49,5 @@ test('one bullet to the body stops a walker, and is used up', () => {
 });
 
 test('every weapon fits into the bits it is sent in', () => {
-  for (const weapon of ORDER) assert.equal(decodeMove(new Uint8Array(encodeMove(1, { alive: true, weapon, pos: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, battery: 0 })))?.weapon, weapon);
+  for (const weapon of ORDER) assert.equal(decodeMove(new Uint8Array(encodeMove(1, { alive: true, weapon, pos: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery: 0 })))?.weapon, weapon);
 });
