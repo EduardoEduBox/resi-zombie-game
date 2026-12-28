@@ -13,8 +13,8 @@ The names in the code differ from the ones players see.
 | `runner` | Leaper | 2 | `crouch`, then `leap`; `scratch` up close | Step aside as it jumps, not while it crouches |
 | `bloater` | Bloater | 3 | `vomit` acid that leaves a puddle; `slam` up close | Leave the acid, jump the slam |
 | `flyer` | Harpy | 4 | `poise` with a shriek, then `swoop` | Step aside just after the dive starts |
-| `brute` | Brute | every 4th | `throw` a rock; `punch` that launches people | Sidestep the rock, sprint away from the punch |
-| `bull` | Bull | none yet, see below | `brace`, then `charge`; `stomp` up close | Sidestep the charge, get away or jump as it rears up, stay out of the buildings |
+| `brute` | Brute | 4, then 12 and every 4th | `throw` a rock; `punch` that launches people | Sidestep the rock, sprint away from the punch |
+| `bull` | Bull | 8, then every 4th | `brace`, then `charge`; `stomp` up close | Sidestep the charge, get away or jump as it rears up, stay out of the buildings |
 
 - **Attacks announce themselves.** Each has a wind-up, because that is what makes it fair. Keep one in new attacks.
 - **Leaper, Harpy and Bloater aim ahead** of a moving player, and so do rocks. Changing direction beats
@@ -28,13 +28,14 @@ The names in the code differ from the ones players see.
 
 ### The Bull
 
-A boss as large as three bulls. **No wave has it yet**: `npm run bull` starts a game with one, nothing else and all
-the guns, and Enter calls the next once it is dead. Its numbers are in `BULL` (`src/sim/bull.ts`).
+A boss as large as three bulls. `npm run bull` starts a game with one, nothing else and all the guns, and Enter
+calls the next once it is dead. Its numbers are in `BULL` (`src/sim/bull.ts`).
 
 - **Charge:** from about ten metres it paws the ground (`brace`), then runs in an almost straight line. Whoever it
   catches is on its horns (`HostPlayer.held`) until it stops, and thrown off there. It stops at anything it cannot climb.
 - **Stomp:** a tremor around its front hooves that hurts and dazes (`HostPlayer.daze`). Like the Bloater's slam it does
-  nothing to someone in the air, and it does not reach into buildings.
+  nothing to someone in the air, and it does not reach into buildings. After a daze there is a rest (`Horde.daze`): several
+  Bulls would otherwise take turns until their victim is dead.
 - **Cowardice is death:** it is too large for the doors. While its target is in a building it goes to the nearest wall
   and charges at that instead (`siege`). Every hit hurts everyone inside, on all storeys, and it does not stop before
   they are out or dead. A test does this with the buildings that are hardest to get at.
@@ -76,16 +77,24 @@ Zombies and players that die turn into ragdolls (`src/ragdoll.ts`), moved by the
 `Waves.roster(n, crowd)` makes the list of a wave, and `Waves.start` sets the rest.
 
 - More players mean more zombies, more of them at once, and faster spawning.
-- Normal zombies get more health with each wave. Brutes get more health with each extra player
+- Normal zombies get more health with each wave. Bosses get more health with each extra player
   instead, since their number already grows with the waves.
 - The queue is taken from its **end**, so whatever comes last in the list spawns first.
 - They spawn 20 to 60 m away on foot, out of sight if possible.
 
 ### Boss waves
 
-Every `BOSS_EVERY` waves, `Waves.bosses(n)` doubles the number of Brutes: 1, 2, 4, 8, up to `MOST_BOSSES`.
+Every `BOSS_EVERY` waves, `Waves.bosses(n)` says which bosses come:
 
-- The first boss wave also brings about half the usual horde. Later ones are Brutes only.
+| Wave | Bosses | Besides them |
+| --- | --- | --- |
+| 4 | 1 Brute | about half the usual horde |
+| 8 | 1 Bull | about half the usual horde |
+| 12 | 2 Brutes, 2 Bulls | nothing |
+| 16 | 4 Brutes, 4 Bulls | nothing |
+| 20 and every 4th | 8 Brutes, 8 Bulls (`MOST_BOSSES`) | nothing |
+
+- `WITH_HORDE` is how many boss waves bring half a horde.
 - Nothing else drops ammo then, so a boss scatters some with every quarter of health it loses, more when
   it has more health. When this was set, that came to about 2.5 times the ammo needed to kill it with all
   the guns, and 1.7 times with only the pistol. A test covers the pistol. Check

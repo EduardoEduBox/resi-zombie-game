@@ -9,7 +9,7 @@ import { Ragdolls } from './ragdoll.ts';
 import { ZombieView } from './zombies.ts';
 import { GrenadeView } from './grenades.ts';
 import { PickupView } from './pickups.ts';
-import { playEvent } from './events.ts';
+import { describeBosses, playEvent } from './events.ts';
 import { Lobby } from './lobby.ts';
 import { GUNS, ORDER, WEAPONS, type Wound } from './sim/weapons.ts';
 import type { GameEvent, Host, HostPlayer } from './sim/host.ts';
@@ -247,7 +247,7 @@ export class Game implements Host, LiveView {
       const room = [0, 1, 2, 3, 4, 5, 6, 7].every((k) => nav.canStand(x + Math.cos(k * Math.PI / 4) * BULL.room, z + Math.sin(k * Math.PI / 4) * BULL.room, pos.y));
       if (!room || !nav.playable(nav.index(x, z)) || !world.hasLineOfSight(eye, at.set(x, nav.heightAt(x, z) + 2, z))) continue;
       this.horde.spawn('bull', x, z, 1);
-      this.hud.banner('Boss fight', 'The Bull: sidestep its charge, run when it rears up, stay out of the buildings');
+      this.hud.banner('Boss fight', describeBosses(['bull']));
       return;
     }
     const spot = this.waves.findSpawn();
