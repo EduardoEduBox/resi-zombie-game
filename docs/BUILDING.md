@@ -28,7 +28,8 @@ south. There are 2 single buildings, 4 pairs and 4 rows of three.
 | File | What |
 | --- | --- |
 | `src/sim/building.ts` | Every measure, what is solid, where one can walk, and the cut in the scan. No drawing |
-| `src/facade.ts` | Draws the outside, the balcony and the ground around it |
+| `src/facade.ts` | Draws the outside, the balcony and the ground around it, and holds its colours |
+| `src/weathering.ts` | The stains, cracks and peeling plaster of the outside: one texture, made while the game loads |
 | `src/hall.ts` | Draws the inside from reusable pieces, and holds the light of all halls (`Halls`) |
 | `src/sim/nav.ts` | The navigation grid, with cells of their own for each storey |
 | `src/sim/collision.ts`, `src/world.ts` | Put the building into the map, for the rules and for the eye |
@@ -39,12 +40,14 @@ Change a number in `PLAN` or above it, and walls, stairs, collision, paths and m
 
 ## Rules from the owner
 
-- **The outside structure is approved.** Its finish may be weathered without changing its shape; dimensions, openings
-  and architectural details still need approval. The plaster and plinth now have restrained grime and age.
+- **The outside is approved. Do not change it without asking.** Compared with the approved model only the wall at
+  the end of the front slot differs, where the gate and the balcony are.
 - The photos and scans in `referencias/` are a model to build from. The game never loads them, and they are
   **not in the repository and must not be added**: it is public, and they are private. `.gitignore` has them.
   What matters about them is written down below.
-- Low poly, flat colours, shapes built in code. Form and proportion come from the scans, colours from the photos.
+- Low poly, flat colours, shapes built in code. Form and proportion come from the scans, colours from the photos. Only the
+  outside has a texture: its colours and its wear follow a picture of the same model that the owner chose. It is not in
+  the repository either.
 - Doors of flats and of the store room never open. The gate always stands open.
 - Nothing of the inside may come through the outside.
 - At the end of each phase: run the game, take pictures, compare them with the photos, show them, and wait.
@@ -118,6 +121,12 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
   - `canWalk` is `canStand` without stepping over an edge.
 - **Light:** one point light for the lamps of all buildings. It moves to the lamp nearest to the player, as every light
   costs time in every pixel of the game.
+- **The outside is paint and wear.** A face has its colour, as everywhere, and `FINISH` in `src/facade.ts` says what a
+  colour is made of. The texture only says how much lighter or darker that paint has become, in one band for each finish
+  that runs from the foot of the wall to its top. So a colour can change without touching the texture. All buildings share
+  both, and each begins somewhere else on the texture, or all would have the same stains.
+- The colours are not those of the picture: the light of the game makes dark ones darker and red ones redder. They were
+  chosen so that a sunny afternoon in the game shows what the picture shows. Compare pictures, not numbers.
 - **All buildings share their shapes.** The inside is drawn only from closer than `SIGHT`. From further away dark plates
   (`shutShape`) close the gate and the windows of the hall, or one would look into nothing.
 - Zombies are born only outside. Being in the building is not a refuge, so it costs no health.

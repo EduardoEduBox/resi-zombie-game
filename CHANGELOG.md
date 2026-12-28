@@ -9,8 +9,10 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 ## 0.15.0
 
-- Fog can roll in during a game, obscuring distant views and minimap markers for a few minutes. In multiplayer, everyone shares the same weather.
-- Building exteriors are weathered with stained, aged plaster and darker plinths; their shape and openings are unchanged.
+- The blocks of flats look lived in: cream walls with brick red bands, dark grey entrances and a dark base, in place of
+  the clean light grey and pink.
+- Rain has left dark streaks under the roofs, plaster peels off near the ground, and there are cracks and chipped paint.
+  Buildings next to each other have different stains.
 
 ## 0.14.1
 
