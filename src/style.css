@@ -6,6 +6,7 @@
   --lamp: #ffc247;
   --hud: #c9b935;
   --charge: #4fd15f;
+  --plate-size: .75;
   --face: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   color-scheme: dark;
 }
@@ -650,10 +651,16 @@ h3 {
   color: #ff7a63;
 }
 
+/* The plates with all that is on them, but not how far they are from the edge of the screen */
+.vitals,
+#ammo {
+  zoom: var(--plate-size);
+}
+
 .vitals {
   position: absolute;
-  left: 28px;
-  bottom: 26px;
+  left: calc(28px / var(--plate-size));
+  bottom: calc(26px / var(--plate-size));
   width: 286px;
 }
 

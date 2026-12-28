@@ -7,6 +7,10 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.14.1
+
+- The plates for health, armor, flashlight and ammo are a quarter smaller.
+
 ## 0.14.0
 
 - Press Left Alt while moving to roll in that direction, at a cost of 40% energy. Teammates can see the roll too.
