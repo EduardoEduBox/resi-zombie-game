@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Faces, type Space } from './lowpoly.ts';
+import { Aged, type Finish } from './weathering.ts';
 import { DOOR_WALL, OPENINGS, OUTLINE, PLAN, SHELL, WINDOWS, around, innerRim, level, lift, type Edge, type Rect, type Rim } from './sim/building.ts';
 import type { Triple } from './sim/util.ts';
 
@@ -9,12 +10,18 @@ import type { Triple } from './sim/util.ts';
 const { hw, hl, slot, slotDepth, recess, recessDepth, roof, height: H, wall: THICK } = SHELL;
 const ix = hw - recessDepth, iz = hl - slotDepth;
 
-const PINK = '#c4647a', DARK = '#7d8085', CAP = '#b9b7b3', ROOF = '#a39d98', TAN = '#b8a894', SIDE = '#c6c8cb', FRAME = '#e8e8e6';
-const GLASS = '#2b2e31', GREY = '#74787c', BROWN = '#8d7a5f', CREAM = '#b9b19b'; // what can be seen in the windows
-const WALL = { f: '#d3d5d8', s: SIDE, b: '#a7a9ab', bs: '#999b9d', bp: PINK, fs: '#8b8e92', fw: '#5b5e62' };
+const RED = '#9a4d50', SLATE = '#605f61', CAP = '#a89f93', SILL = '#bdb6ab', ROOF = '#877c72', TAN = '#a5947f', SIDE = '#d2cac0', FRAME = '#d6d2ca';
+const GLASS = '#232627', GREY = '#4c5352', TEAL = '#333c3e', CREAM = '#aaa081'; // what can be seen in the windows
+const WALL = { f: '#cec3b7', s: SIDE, r: '#a8a099', b: SIDE, bs: '#74706d', bp: RED, fs: '#74706d', fw: '#555557' };
+const PLINTH = '#555659', PLINTH_IN = '#444547', PARAPET = '#b9ae9f';
+/** What has aged, by its colour. The rest is as clean as on the first day. */
+const FINISH: Record<string, Finish> = {
+  [WALL.f]: 'plaster', [SIDE]: 'plaster', [WALL.r]: 'plaster', [RED]: 'paint', [SLATE]: 'paint', [WALL.fs]: 'paint', [WALL.fw]: 'paint',
+  [PLINTH]: 'plinth', [PLINTH_IN]: 'plinth', [CAP]: 'concrete', [ROOF]: 'concrete', [TAN]: 'concrete', [PARAPET]: 'concrete',
+};
 type Kind = keyof typeof WALL;
-/** What kind of wall begins at each corner of the outline: front, side, back, and the slots in the front and the back. */
-const KINDS: Kind[] = ['f', 's', 's', 's', 's', 's', 'b', 'bs', 'bp', 'bs', 'b', 's', 's', 's', 's', 's', 'f', 'fs', 'fw', 'fs'];
+/** What kind of wall begins at each corner of the outline: front, side, recess, back, and the slots in the front and the back. */
+const KINDS: Kind[] = ['f', 's', 's', 'r', 's', 's', 'b', 'bs', 'bp', 'bs', 'b', 's', 's', 'r', 's', 's', 'f', 'fs', 'fw', 'fs'];
 
 const ROWS = [2.34, 5.07, 7.76, 10.44].map((y, k) => y + lift(k)), BAND = 11.4 + lift(4), TALL = 1.28; // middle of the windows at the sides, and their height
 
@@ -56,17 +63,17 @@ function window(out: Faces, m: Space, a: number, y: number, w: number, panes: st
   out.box(m, l, l + w, b, b + TALL, 0, 0.08, FRAME);
   panes.forEach((c, i) => { const x = l + gap + i * (pw + gap); out.plate(m, x, x + pw, b + gap, b + TALL - gap, 0.1, c); });
   if (n === 3) out.box(m, l, l + w, b + TALL - 0.24, b + TALL - 0.19, 0.09, 0.12, FRAME);
-  out.box(m, l - 0.06, l + w + 0.06, b - 0.1, b, 0, 0.16, CAP); // sill
+  out.box(m, l - 0.06, l + w + 0.06, b - 0.1, b, 0, 0.16, SILL); // sill
 }
 
 /** Above the gate the slot goes on to the windows of the hall, over the roof of the ground floor. */
 function balcony(out: Faces) {
   const { half, outer, gateWall, balcony: { floor, kerb, top } } = PLAN, wall = facing(outer), inner = behind(gateWall);
   for (const r of around(half, floor, top, WINDOWS)) out.plate(wall, r.u0, r.u1, r.y0, r.y1, 0, WALL.fw);
-  for (const h of WINDOWS) out.box(wall, -h.half - 0.05, h.half + 0.05, h.y0 - 0.07, h.y0, 0, 0.06, CAP);
-  out.box(wall, -half, half, 6.36 + lift(2), 6.42 + lift(2), 0, 0.03, '#45484b'); // a joint between the panels
+  for (const h of WINDOWS) out.box(wall, -h.half - 0.05, h.half + 0.05, h.y0 - 0.07, h.y0, 0, 0.06, SILL);
+  out.box(wall, -half, half, 6.36 + lift(2), 6.42 + lift(2), 0, 0.03, '#2b2c2e'); // a joint between the panels
   out.quad([-half, floor, gateWall], [half, floor, gateWall], [half, floor, outer], [-half, floor, outer], ROOF);
-  out.quad([-half, top, outer], [half, top, outer], [half, top, iz], [-half, top, iz], DARK);
+  out.quad([-half, top, outer], [half, top, outer], [half, top, iz], [-half, top, iz], SLATE);
   out.plate(inner, -half, half, floor, kerb, 0, WALL.fs);
   out.box(plain, -slot, slot, kerb, kerb + 0.05, gateWall - 0.04, iz + 0.05, CAP, true);
   for (const s of [-1, 1]) {
@@ -78,13 +85,13 @@ function balcony(out: Faces) {
 }
 
 export function facadeShape() {
-  const out = new Faces();
+  const out = new Aged(FINISH);
   // Walls, parapet, cap, plinth and paving.
   ring(out, 0, -THICK, 0.6, H - 0.15, (k) => WALL[k], { doors: true });
   const I = grown(-THICK);
-  I.forEach((r, k) => { const s = I[(k + 1) % I.length]; out.quad([s[0], roof, s[1]], [r[0], roof, r[1]], [r[0], H - 0.15, r[1]], [s[0], H - 0.15, s[1]], '#a9a6a2'); });
-  ring(out, 0.16, -0.33, H - 0.15, H, (k) => (k === 'bp' ? PINK : CAP), { inner: true, bottom: true });
-  ring(out, SHELL.plinth, 0, 0, 0.6, (k) => (k === 'fw' ? '#4d5054' : '#8a8a87'), { doors: true });
+  I.forEach((r, k) => { const s = I[(k + 1) % I.length]; out.quad([s[0], roof, s[1]], [r[0], roof, r[1]], [r[0], H - 0.15, r[1]], [s[0], H - 0.15, s[1]], PARAPET); });
+  ring(out, 0.16, -0.33, H - 0.15, H, (k) => (k === 'bp' ? RED : CAP), { inner: true, bottom: true });
+  ring(out, SHELL.plinth, 0, 0, 0.6, (k) => (k === 'fw' ? PLINTH_IN : PLINTH), { doors: true });
   ring(out, 0.45, 0, 0, 0.12, () => TAN);
 
   const R = grown(-0.2).map(([u, v]) => new THREE.Vector2(u, v));
@@ -94,26 +101,26 @@ export function facadeShape() {
     out.tri([a.x, roof, a.y], [b.x, roof, b.y], [c.x, roof, c.y], ROOF);
   }
   // The tower on the roof, and the low walls that divide it.
-  out.box(plain, -1.95, 1.95, roof, H + 1.4, -1.95, 1.95, { s: DARK, b: PINK, t: ROOF }, true);
+  out.box(plain, -1.95, 1.95, roof, H + 1.4, -1.95, 1.95, { s: SLATE, b: RED, t: ROOF }, true);
   out.box(plain, -2.05, 2.05, H + 1.4, H + 1.55, -2.05, 2.05, { s: CAP, t: ROOF }, true);
-  out.box(plain, -0.14, 0.14, roof, H + 0.4, -iz + 0.34, iz - 0.34, { s: '#86888a', t: CAP }, true);
-  out.box(plain, -ix + 0.34, ix - 0.34, roof, H + 0.22, -0.14, 0.14, { s: '#86888a', t: CAP }, true);
+  out.box(plain, -0.14, 0.14, roof, H + 0.4, -iz + 0.34, iz - 0.34, { s: SLATE, t: CAP }, true);
+  out.box(plain, -ix + 0.34, ix - 0.34, roof, H + 0.22, -0.14, 0.14, { s: SLATE, t: CAP }, true);
 
   // The slot with the entrance: lintel, joint, floor, and a block on either side.
-  out.box(plain, -slot, slot, PLAN.balcony.top, H - 0.15, iz, iz + 0.4, DARK, true);
+  out.box(plain, -slot, slot, PLAN.balcony.top, H - 0.15, iz, iz + 0.4, WALL.fw, true);
   out.box(plain, -slot, slot, 0, 0.06, iz, hl + 0.45, TAN, true);
   for (const s of [-1, 1]) out.box(plain, s * 1.21 - 0.49, s * 1.21 + 0.49, 0, 0.3, hl + 0.02, hl + 0.75, TAN, true);
 
   balcony(out);
 
   for (const s of [1, -1]) {
-    const w = side(s, hw), c = side(s, ix), D = GLASS, G = GREY, T = BROWN, C = CREAM;
+    const w = side(s, hw), c = side(s, ix), D = GLASS, G = GREY, T = TEAL, C = CREAM;
     for (const [a, b] of [[-hl, -recess], [recess, hl]]) out.box(w, a, b, BAND, H - 0.15, 0, 0.12, SIDE);
-    for (const a of [-5.43, 5.41]) out.box(w, a - 1.575, a + 1.575, 0.6, BAND, 0, 0.06, PINK);
+    for (const a of [-5.43, 5.41]) out.box(w, a - 1.575, a + 1.575, 0.6, BAND, 0, 0.06, RED);
     ROWS.forEach((y, r) => {
       const top = r === 3;
       window(out, w, -7.64, y, 1.27, top ? [D, T] : [G, D]);
-      window(out, w, -3.29, y, 1.13, top ? [G, G] : [C, C]);
+      window(out, w, -3.29, y, 1.13, r === 1 ? [C, C] : [G, G]);
       window(out, c, -1.14, y, 1.85, [D, D, D]);
       window(out, c, 1.46, y, 1.36, [D, D]);
       window(out, w, 3.27, y, 1.09, [D, D]);
@@ -126,7 +133,7 @@ export function facadeShape() {
     const folds = 8, da = 1.83 / folds;
     for (let i = 0; i < folds; i++) {
       const a = -2.05 + i * da, [d0, d1] = i % 2 ? [0.28, 0.18] : [0.18, 0.28];
-      out.quad(c(a, 3.2 + hung, d0), c(a + da, 3.2 + hung, d1), c(a + da, 4.32 + hung, d1), c(a, 4.32 + hung, d0), '#e4e3f0');
+      out.quad(c(a, 3.2 + hung, d0), c(a + da, 3.2 + hung, d1), c(a + da, 4.32 + hung, d1), c(a, 4.32 + hung, d0), i % 2 ? '#8f8d8a' : '#a19e9a');
     }
   }
   return out.geometry();
