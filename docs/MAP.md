@@ -3,7 +3,8 @@
 The whole map is `condo.glb`: a scan of a real condo in which the car park and the sports court were
 rebuilt in low poly. **Nothing about the place is written into the game code**, except for the blocks of flats, which
 are built in code and can be entered: see [BUILDING.md](BUILDING.md). Collision, paths, spawn points and the minimap are computed from its
-triangles at load time, so another export works as long as it keeps position and scale.
+triangles at load time, so another export works as long as it keeps position and scale. The minimap follows the
+player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector.
 
 - `src/sim/collision.ts`: scale and origin (`MAP_SCALE`, `MAP_OFFSET`), rays and lines of sight.
 - `src/sim/nav.ts`: a grid of half-metre cells with ground height, walls and walking costs.

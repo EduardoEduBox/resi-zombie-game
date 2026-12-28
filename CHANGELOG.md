@@ -7,6 +7,10 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.12.0
+
+- The minimap shows only the slice of the map and markers within the player's forward field of view.
+
 ## 0.11.0
 
 - The slash with the knife is one smooth sweep, from left to right. It hits a moment later than before, just as often.

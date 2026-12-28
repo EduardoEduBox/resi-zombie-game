@@ -168,11 +168,17 @@ export class Hud {
   }
 
   #drawMap() {
-    const g = this.map, S = this.mapSize, { player, live: { zombies, pickups }, online, world, daylight } = this.game;
+    const g = this.map, S = this.mapSize, { player, live: { zombies, pickups }, online, world, daylight, camera } = this.game;
     const m = world.minimap, k = S / 2 / MAP_RADIUS;
+    const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    const start = -Math.PI / 2 - halfFov, end = -Math.PI / 2 + halfFov;
     g.save();
     g.clearRect(0, 0, S, S);
-    g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, 7); g.clip();
+    g.beginPath();
+    g.moveTo(S / 2, S / 2);
+    g.arc(S / 2, S / 2, S / 2, start, end);
+    g.closePath();
+    g.clip();
     g.fillStyle = '#0b1018'; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2);
     g.rotate(player.yaw);
