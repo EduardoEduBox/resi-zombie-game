@@ -25,6 +25,11 @@ Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space 
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the settings fills the screen while playing. Esc leaves it, and Resume goes back.
 
+On a phone or tablet, held sideways, the same keys are buttons on the screen: a stick to walk, sprint (hold to run
+ahead, tap to keep it on for the stick), aim (tap to turn on or off), fire, jump, roll, grenade, reload, flashlight, view,
+scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks around, and so does one that slides off the fire
+button. "Tap here to start now" begins the next wave.
+
 Play online: <https://almeidiano.github.io/resi-zombie-game/>
 
 ## Where to tune things
@@ -56,6 +61,8 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Fog delay, chance, duration, cooldown and movement | `FOG` in `src/sim/fog.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
 | Size of the health, armor, flashlight and ammo plates | `--plate-size` in `src/style.css` |
+| Size and place of the buttons on a touch screen | the `Touch screens` part of `src/style.css`, in `--u` |
+| How far a finger turns the view, and the stick's dead zone | `TURN` and `DEAD` in `src/touch.ts` |
 | Reach and width of the flashlight | `#light` in `src/main.ts` |
 | Multiplayer countdown, time between games, idle limit | the constants at the top of `server/room.ts` |
 

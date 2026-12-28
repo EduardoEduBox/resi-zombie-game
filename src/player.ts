@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Rig } from './characters.ts';
+import { TOUCH } from './dom.ts';
 import type { Game, Input } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
@@ -159,7 +160,7 @@ export class Player implements HostPlayer, SurvivorPose {
     else this.game.weapons.resupply(kind);
     if (kind === 'wave') return; // the banner tells
     this.game.hud.toast(kind === 'med' ? '+35 health' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Ballistic vest' : kind === 'battery' ? `+${BATTERY.drop} battery cells`
-      : isGunDrop(kind) ? `${WEAPONS[gunIn(kind)].name} found: press ${ORDER.indexOf(gunIn(kind)) + 1}` : describeSupply(kind, this.guns));
+      : isGunDrop(kind) ? `${WEAPONS[gunIn(kind)].name} found${TOUCH ? '' : `: press ${ORDER.indexOf(gunIn(kind)) + 1}`}` : describeSupply(kind, this.guns));
     this.game.audio.pickup();
   }
 

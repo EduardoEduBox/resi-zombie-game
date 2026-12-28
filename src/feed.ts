@@ -6,7 +6,7 @@ const KEEP = 6, LIFE = 5500; // lines, and ms each stays
 /** A viewBox and a path. */
 type Icon = [string, string];
 // Side views of the weapons, pointing right.
-const ICONS: Record<KillerKind, Icon> = {
+export const ICONS: Record<KillerKind, Icon> = {
   knife: ['0 0 36 16', 'M0 6h11V4h3v2h15l7 3-6 2H14v1h-3v-2H0z'],
   pistol: ['0 0 26 16', 'M1 2h22v5H12l-1 3H8l-2 6H1l2-8H1z'],
   shotgun: ['0 0 52 16', 'M0 6l12-3h38v3H34v3H20l-6-1-4 3-9 4z'],
@@ -17,7 +17,7 @@ const ICONS: Record<KillerKind, Icon> = {
 const HEADSHOT: Icon = ['0 0 16 16', 'M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm0 2.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 0 1 8 2.2zM8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'];
 const SVG = 'http://www.w3.org/2000/svg';
 
-function icon([box, path]: Icon, label: string) {
+export function icon([box, path]: Icon, label: string) {
   const svg = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path');
   svg.setAttribute('viewBox', box);
   svg.setAttribute('role', 'img');

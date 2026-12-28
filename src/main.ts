@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { version } from '../package.json';
 import './style.css';
-import { $ } from './dom.ts';
+import { $, TOUCH } from './dom.ts';
 import { World } from './world.ts';
 import { Player } from './player.ts';
 import { Weapons } from './weapons.ts';
@@ -28,6 +28,7 @@ import { Daylight } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { Audio } from './audio.ts';
 import { Hud } from './hud.ts';
+import { Touch } from './touch.ts';
 
 const STAGE = 'Alpha'; // Beta once the main features are done, nothing from 1.0 on
 
@@ -63,7 +64,7 @@ interface LiveView {
  * in multiplayer `online` stands in for that and the rules run on the server.
  */
 export class Game implements Host, LiveView {
-  settings: Settings = { sens: 1, fov: 75, volume: 0.7, music: 0.7, quality: 'high', fullscreen: false, ...store.get<Partial<Settings>>('settings', {}) };
+  settings: Settings = { sens: 1, fov: 75, volume: 0.7, music: 0.7, quality: 'high', fullscreen: TOUCH, ...store.get<Partial<Settings>>('settings', {}) };
   best = store.get('best', { score: 0, wave: 0 });
   state: GameState = 'loading';
   time = 0;
@@ -71,7 +72,7 @@ export class Game implements Host, LiveView {
   lastT?: number;
   score = 0;
   stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
-  input = { keys: new Set<string>(), fire: false, aim: false };
+  input = { keys: new Set<string>(), fire: false, aim: false, stick: { x: 0, z: 0 } };
   fieldT = 0;
   bullCalled = false;
   strikeDelay = 0;
@@ -101,6 +102,8 @@ export class Game implements Host, LiveView {
   grenades!: Grenades;
   fogSchedule = new Fog();
   hud!: Hud;
+  /** The buttons on the screen, where there is no mouse. */
+  touch?: Touch;
   lobby!: Lobby;
   /** The game on the server this page takes part in, if any. */
   online: Online | null = null;
@@ -170,6 +173,7 @@ export class Game implements Host, LiveView {
     this.rocks = new Rocks(this);
     this.grenades = new Grenades(this);
     this.hud = new Hud(this);
+    if (TOUCH) this.touch = new Touch(this);
     this.reset();
 
     // Draw one of everything now, so nothing stutters when it first appears.
@@ -207,8 +211,7 @@ export class Game implements Host, LiveView {
     this.fieldT = 0;
     this.bullCalled = false;
     this.hud.reset();
-    this.input.keys.clear();
-    this.input.fire = this.input.aim = false;
+    this.letGo();
   }
 
   setState(s: GameState) {
@@ -216,10 +219,13 @@ export class Game implements Host, LiveView {
     document.body.dataset.state = s;
     this.hud.show(s === 'playing' || s === 'paused' || s === 'dying');
     $('best').textContent = this.best.score ? `Best: ${this.best.score.toLocaleString('en-US')} points, wave ${this.best.wave}` : '';
-    if (s !== 'playing') { this.input.keys.clear(); this.input.fire = this.input.aim = false; }
+    if (s !== 'playing') this.letGo();
     this.audio.scene(['playing', 'paused', 'dying'].includes(s));
     this.audio.pause(s === 'paused' && !this.online);
   }
+
+  /** No key or button is held any more. */
+  letGo() { this.input.keys.clear(); this.input.fire = this.input.aim = false; this.touch?.release(); }
 
   /** What is on screen: this page's own game, or the server's. */
   get live(): LiveView { return this.online ?? this; }
@@ -272,7 +278,7 @@ export class Game implements Host, LiveView {
     delete document.body.dataset.online;
     $('quit').textContent = 'Quit to menu';
     this.reset();
-    document.exitPointerLock();
+    this.unlock();
     this.setState('lobby');
   }
 
@@ -285,6 +291,12 @@ export class Game implements Host, LiveView {
 
   /** Browsers refuse to re-lock the pointer for about a second after Esc, so try again. */
   async lock(tries = 3) {
+    if (TOUCH) { // no pointer to lock
+      if (this.settings.fullscreen) await this.fullscreen(true);
+      try { await (screen.orientation as ScreenOrientation & { lock?(to: string): Promise<void> }).lock?.('landscape'); }
+      catch { /* only some browsers can, and only in fullscreen: the others ask to turn the phone */ }
+      return;
+    }
     try { await this.renderer.domElement.requestPointerLock(); }
     catch { if (tries > 0 && this.state === 'playing') setTimeout(() => this.lock(tries - 1), 600); return; }
     if (this.settings.fullscreen && this.state === 'playing') this.fullscreen(true); // second, because it uses up the click that both need
@@ -295,6 +307,8 @@ export class Game implements Host, LiveView {
     try { await (on ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen()); }
     catch { /* refused, for example long after the last click: the game goes on in the window */ }
   }
+  /** Phones may not have this at all. */
+  unlock() { document.exitPointerLock?.(); }
   get locked() { return document.pointerLockElement === this.renderer.domElement; }
 
   // ---- what the simulation asks of its host
@@ -332,9 +346,23 @@ export class Game implements Host, LiveView {
     setTimeout(() => {
       if (this.state !== 'dying') return;
       this.setState('over');
-      document.exitPointerLock();
+      this.unlock();
       $('again').focus();
     }, 2600);
+  }
+
+  /** A key, or the button on a touch screen that stands for it. */
+  press(code: string) {
+    this.input.keys.add(code);
+    if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(code)) return;
+    const digit = /^(?:Digit|Numpad)([1-5])$/.exec(code);
+    if (digit) this.weapons.select(ORDER[Number(digit[1]) - 1]);
+    else if (code === 'KeyG') this.weapons.toss();
+    else if (code === 'KeyR') this.weapons.reload();
+    else if (code === 'KeyV') this.toggleView();
+    else if (code === 'KeyF') this.player.toggleTorch();
+    else if (code === 'Enter' && this.bullOnly) { if (!this.horde.aliveCount) this.callBull(); }
+    else if (code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
   }
 
   #bind() {
@@ -343,22 +371,13 @@ export class Game implements Host, LiveView {
       if (this.state !== 'playing') return;
       if (['Space', 'AltLeft', 'Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
-      input.keys.add(e.code);
-      if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(e.code)) return;
-      const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
-      if (digit) this.weapons.select(ORDER[Number(digit[1]) - 1]);
-      else if (e.code === 'KeyG') this.weapons.toss();
-      else if (e.code === 'KeyR') this.weapons.reload();
-      else if (e.code === 'KeyV') this.toggleView();
-      else if (e.code === 'KeyF') this.player.toggleTorch();
-      else if (e.code === 'Enter' && this.bullOnly) { if (!this.horde.aliveCount) this.callBull(); }
-      else if (e.code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
+      this.press(e.code);
     });
     addEventListener('keyup', (e) => input.keys.delete(e.code));
-    addEventListener('blur', () => { if (this.state === 'playing') { this.setState('paused'); document.exitPointerLock(); } });
+    addEventListener('blur', () => { if (this.state === 'playing') { this.setState('paused'); this.unlock(); } });
 
     const el = this.renderer.domElement;
-    el.addEventListener('mousedown', (e) => {
+    if (!TOUCH) el.addEventListener('mousedown', (e) => { // a tap also counts as a click
       if (this.state !== 'playing') return;
       if (!this.locked) { this.lock(0); return; }
       if (e.button === 0 && this.online && !this.player.alive) { this.online.watchNext(); return; }
@@ -421,10 +440,10 @@ export class Game implements Host, LiveView {
 
   readInput(): Input {
     if (this.player.helpless) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, stab: false };
-    const k = this.input.keys, on = (...c: string[]) => c.some((x) => k.has(x));
+    const { keys: k, stick } = this.input, on = (...c: string[]) => c.some((x) => k.has(x));
     return {
-      x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0),
-      z: (on('KeyS', 'ArrowDown') ? 1 : 0) - (on('KeyW', 'ArrowUp') ? 1 : 0),
+      x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + stick.x,
+      z: (on('KeyS', 'ArrowDown') ? 1 : 0) - (on('KeyW', 'ArrowUp') ? 1 : 0) + stick.z,
       jump: on('Space'), roll: on('AltLeft'), sprint: on('ShiftLeft', 'ShiftRight'), fire: this.input.fire,
       aim: this.weapons.aiming, stab: this.input.aim && !this.weapons.gun,
     };
@@ -465,12 +484,14 @@ export class Game implements Host, LiveView {
     if (!online) { this.acid.update(dt); this.rocks.update(dt); }
     if (online) this.score = online.roster.find((r) => r.id === online.id)?.score ?? 0;
     this.hud.update(dt);
+    this.touch?.update();
   }
 
   frame(now: number) {
     const dt = Math.min(0.05, (now - (this.lastT ?? now)) / 1000);
     this.lastT = now;
-    if (this.online || this.state === 'playing' || this.state === 'dying') { if (dt > 0) this.step(dt); }
+    if (this.touch?.upright && !this.online && this.state === 'playing') { /* until the phone is turned */ }
+    else if (this.online || this.state === 'playing' || this.state === 'dying') { if (dt > 0) this.step(dt); }
     else if (this.state !== 'paused') { // slow flight around the condo behind the menus
       this.time += dt;
       const a = this.time * 0.045 + 0.6;
@@ -491,6 +512,7 @@ export class Game implements Host, LiveView {
 }
 
 $('version').textContent = `${STAGE} ${version}`; // first, so that it also shows when loading fails
+if (TOUCH) document.body.dataset.touch = ''; // style.css lays the HUD out for thumbs
 const game = new Game();
 if (import.meta.env.DEV) window.__game = game;
 game.load().catch((err) => {
