@@ -118,19 +118,20 @@ export class Daylight {
    * @param moment the time of day, from dayPart()
    * @param focus where shadows are needed
    */
-  update({ part, share }: DayMoment, focus: Point) {
+  update({ part, share }: DayMoment, focus: Point, mist = 0) {
     const stops = LOOKS[part], { uniforms: u, light, hemi, fog } = this;
     const i = stops.findIndex(([at], n) => n > 0 && share <= at);
     const [from, lookA] = stops[i - 1], [to, lookB] = stops[i];
     const a = ready.get(lookA)!, b = ready.get(lookB)!, k = THREE.MathUtils.smoothstep(share, from, to);
     u.sky.value.forEach((c, n) => c.lerpColors(a.sky[n], b.sky[n], k));
-    u.stars.value = lerp(a.stars, b.stars, k);
+    u.sky.value.forEach((c) => c.lerp(u.sky.value[3], mist * 0.9));
+    u.stars.value = lerp(a.stars, b.stars, k) * (1 - mist);
     fog.color.copy(u.sky.value[3]).convertSRGBToLinear();
-    fog.density = lerp(a.fog, b.fog, k);
+    fog.density = lerp(lerp(a.fog, b.fog, k), 0.13, mist);
     hemi.color.lerpColors(a.above, b.above, k);
     hemi.groundColor.lerpColors(a.below, b.below, k);
     light.color.lerpColors(a.light, b.light, k);
-    u.glow.value.copy(light.color);
+    u.glow.value.copy(light.color).multiplyScalar(1 - mist);
     this.torch = lerp(a.torch, b.torch, k);
     this.map = lerp(a.map, b.map, k);
 

@@ -73,6 +73,7 @@ export function playEvent(game: Game, ev: GameEvent) {
       audio.boom(at(ev.p));
       jolt(player, ev.p, 0.9, 20);
       break;
+    case 'fog': hud.banner('Uma névoa está se aproximando.'); break;
     case 'wave':
       if (ev.bosses) hud.banner('Boss fight', `${ev.bosses > 1 ? `${ev.bosses} Brutes` : 'A Brute'}: dodge the rocks, stay out of arm's reach`);
       else hud.banner(`Wave ${ev.n}`, HINTS[ev.n] ?? (ev.n % 5 === 0 ? 'Heavy horde' : `${ev.count} infected`));

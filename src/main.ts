@@ -19,6 +19,7 @@ import { Waves, type WaveStatus } from './sim/waves.ts';
 import { Pickups, type Drop } from './sim/pickups.ts';
 import type { Online } from './online.ts';
 import { dayPart } from './sim/daytime.ts';
+import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
 import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
 import { Grenades, type Grenade } from './sim/grenades.ts';
@@ -53,6 +54,7 @@ interface LiveView {
   readonly waves: WaveStatus;
   /** Seconds since the game began, for the time of day. */
   readonly clock: number;
+  readonly fog: FogEvent | null;
 }
 
 /**
@@ -95,6 +97,7 @@ export class Game implements Host, LiveView {
   acid!: Acid;
   rocks!: Rocks;
   grenades!: Grenades;
+  fogSchedule = new Fog();
   hud!: Hud;
   lobby!: Lobby;
   /** The game on the server this page takes part in, if any. */
@@ -184,6 +187,7 @@ export class Game implements Host, LiveView {
   reset() {
     const { nav, home } = this.world;
     this.began = this.time;
+    this.fogSchedule.reset();
     this.score = 0;
     this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
     this.horde.clear();
@@ -219,6 +223,12 @@ export class Game implements Host, LiveView {
   get live(): LiveView { return this.online ?? this; }
   get zombies() { return this.horde.list; }
   get clock() { return this.time - this.began; }
+  get fog() { return this.fogSchedule.event; }
+  get fogAmount() {
+    const { x0, span } = this.world.minimap;
+    const { x, z } = this.camera.position;
+    return fogAt(this.live.fog, this.live.clock, x, z, x0, span);
+  }
   /** `npm run map`: a single player game without zombies, to look at the map. Never in a build. */
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
 
@@ -403,6 +413,10 @@ export class Game implements Host, LiveView {
     this.audio.setListener(p.alive ? p.pos : this.camera.position, p.yaw);
     this.weapons.update(dt, input);
     if (!online) {
+      const fog = this.mapOnly
+        ? !this.fogSchedule.event && this.clock >= 10 ? this.fogSchedule.start(this.clock) : this.fogSchedule.update(this.clock)
+        : this.fogSchedule.update(this.clock);
+      if (fog) this.emit({ e: 'fog' });
       if (!this.mapOnly) this.waves.update(dt);
       this.horde.update(dt);
       this.pickups.update(dt);
@@ -432,7 +446,7 @@ export class Game implements Host, LiveView {
       this.player.rig.root.visible = false;
     }
     const f = ['menu', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
-    this.daylight.update(dayPart(this.live.clock), f);
+    this.daylight.update(dayPart(this.live.clock), f, this.fogAmount);
     this.torch.visible = this.player.torch;
     this.torch.intensity = this.daylight.torch;
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);

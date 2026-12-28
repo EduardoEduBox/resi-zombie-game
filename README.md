@@ -50,6 +50,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | How bodies fall: joints, gravity, how many at once | the constants and `LIMBS` in `src/ragdoll.ts`, `BLOW` in `src/zombies.ts` |
 | Wave size and mix, also per number of players | `Waves.roster` and `Waves.start` in `src/sim/waves.ts` |
 | Minutes of day, sunset, night and dawn, and which one a game begins with | `MINUTES` and `START` in `src/sim/daytime.ts` |
+| Fog delay, chance, duration, cooldown and movement | `FOG` in `src/sim/fog.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
 | Size of the health, armor, flashlight and ammo plates | `--plate-size` in `src/style.css` |
 | Reach and width of the flashlight | `#light` in `src/main.ts` |

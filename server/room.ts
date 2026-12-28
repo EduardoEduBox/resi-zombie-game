@@ -5,6 +5,7 @@ import { Pickups } from '../src/sim/pickups.ts';
 import { Acid } from '../src/sim/acid.ts';
 import { Rocks } from '../src/sim/rocks.ts';
 import { Grenades } from '../src/sim/grenades.ts';
+import { Fog } from '../src/sim/fog.ts';
 import { Snapshots } from '../src/sim/snapshots.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent, Host, HostPlayer } from '../src/sim/host.ts';
@@ -45,6 +46,7 @@ export class Room implements Host {
   acid: Acid;
   rocks: Rocks;
   grenades: Grenades;
+  fog = new Fog();
 
   constructor({ code, open, map }: { code: string; open: boolean; map: Collision }) {
     this.code = code;
@@ -185,6 +187,7 @@ export class Room implements Host {
   #restart() {
     this.over = false;
     this.began = this.time;
+    this.fog.reset();
     this.horde.clear(); this.acid.clear(); this.rocks.clear(); this.grenades.clear(); this.pickups.clear(); this.past.clear();
     this.waves.reset();
     this.events = [];
@@ -207,7 +210,10 @@ export class Room implements Host {
       if (alive.length) this.world.nav.updateField(alive.map((p) => p.pos), FIELD_REACH);
     }
     if (this.over) { this.overT -= TICK; if (this.overT <= 0) this.#restart(); }
-    else this.waves.update(TICK);
+    else {
+      this.waves.update(TICK);
+      if (this.fog.update(this.time - this.began)) { this.emit({ e: 'fog' }); this.rosterT = 0; }
+    }
     this.horde.update(TICK);
     this.pickups.update(TICK);
     this.acid.update(TICK);
@@ -220,7 +226,7 @@ export class Room implements Host {
     })) });
     if (this.events.length) { this.#say({ t: 'ev', at: time, ev: this.events }); this.events = []; }
     this.rosterT -= TICK;
-    if (this.rosterT <= 0) { this.rosterT = 1; this.#say({ t: 'roster', list: this.#roster, late: Math.round(this.late), began: this.began }); this.late = 0; }
+    if (this.rosterT <= 0) { this.rosterT = 1; this.#say({ t: 'roster', list: this.#roster, late: Math.round(this.late), began: this.began, fog: this.fog.event }); this.late = 0; }
     this.#all(encodeSnapshot({
       time, wave: waves.n, phase: this.over ? 'over' : waves.phase, timer: this.over ? this.overT : waves.timer, remaining: waves.remaining, players, zombies: horde.list,
     }));

@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.16.0
+
+- Fog can roll in during a game, obscuring distant views and minimap markers for a few minutes. In multiplayer, everyone
+  shares the same weather.
+
 ## 0.15.0
 
 - The blocks of flats look lived in: cream walls with brick red bands, dark grey entrances and a dark base, in place of

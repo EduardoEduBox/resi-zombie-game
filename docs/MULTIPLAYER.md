@@ -53,6 +53,12 @@ Everyone in a room sees the same sky without the server knowing about it: `roste
 moment the current game began, and each browser works out the rest with `dayPart` from `src/sim/daytime.ts`.
 A new game in the same room begins a new day.
 
+## Fog
+
+The room decides when fog starts, its duration and direction. `roster` carries the current event so that
+players who join later see the same fog. The event and its cooldown reset with the game. Its moving front
+and minimap visibility are drawn locally from the room's game clock.
+
 ## When zombies freeze
 
 It is rarely the CPU: the server used about 1% in real games. When this was looked into, the log showed single
