@@ -7,6 +7,14 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.20.0
+
+- The game can be played on phones and tablets, held sideways. They get their own HUD: a stick to walk, buttons for sprint,
+  aim, fire, jump, roll, grenades, reload, flashlight, view, scores and pause, and a bar of weapons to tap.
+- A finger anywhere else looks around. Sliding off the fire button aims while shooting.
+- Phones start in fullscreen where the browser allows it, which can be turned off in the settings.
+- With a mouse and keyboard, nothing changes.
+
 ## 0.19.1
 
 - Batteries for the flashlight are rarer: ordinary zombies and Bloaters leave them behind less often. Bosses still always
