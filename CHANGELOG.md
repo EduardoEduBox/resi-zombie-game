@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.18.0
+
+- The game can fill the whole screen: turn on "Play in fullscreen" in the settings. Esc pauses and leaves fullscreen, and
+  Resume goes back to it.
+
 ## 0.17.0
 
 - A new boss, the Bull, comes with wave 8 and brings half a horde. It is huge, thin and fast, with its head upside down and an
