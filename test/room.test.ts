@@ -308,13 +308,13 @@ test('a brute throws rocks from afar and its punch launches people', () => {
 
 test('a wave of bosses alone is played to its end', () => {
   const { room, people: [{ player, events }] } = setup();
-  room.waves.n = 7; room.waves.timer = 0;
+  room.waves.n = 11; room.waves.timer = 0;
   run(room, 12, () => { player.hp = 100; player.idle = 0; });
-  assert.deepEqual(room.horde.list.map((z) => z.type), ['brute', 'brute']);
-  assert.ok(events().some((e) => e.e === 'wave' && e.n === 8 && e.bosses === 2 && e.count === 2));
+  assert.deepEqual(room.horde.list.map((z) => z.type).sort(), ['brute', 'brute', 'bull', 'bull']);
+  assert.ok(events().some((e) => e.e === 'wave' && e.n === 12 && e.bosses === 4 && e.count === 4));
   for (const z of room.horde.list) z.damage(1e9, false, z.pos.clone().normalize(), 1, z.pos, player);
   room.tick();
-  assert.ok(room.waves.phase === 'break' && events().some((e) => e.e === 'clear' && e.n === 8));
+  assert.ok(room.waves.phase === 'break' && events().some((e) => e.e === 'clear' && e.n === 12));
 });
 
 test('a brute drops supplies along the way and when it falls', () => {

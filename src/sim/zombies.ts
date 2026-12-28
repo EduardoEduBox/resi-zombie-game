@@ -262,7 +262,7 @@ class Zombie implements ZombieState {
           for (const p of players) {
             if (!p.alive || flat(p.pos, a) >= BULL.stomp.reach || Math.abs(p.pos.y - this.pos.y) >= 2.5 || !this.shaken(p) || nav.buildingAt(p.pos) >= 0) continue;
             p.damage(BULL.stomp.damage, a, 3);
-            if (p.alive) p.daze(BULL.stomp.daze);
+            if (p.alive) host.horde.daze(p);
           }
         }
         if (this.t > BULL.stomp.lasts) { this.cooldown = 1.8; this.set('chase'); } // time to get away after being dazed
@@ -611,8 +611,17 @@ export class Horde {
   byId = new Map<number, Zombie>();
   nextId = Math.floor(Math.random() * 60000);
   fieldT = 0;            // seconds until the way of the bulls is worked out anew
+  steady = new WeakMap<HostPlayer, number>(); // until when a player cannot be dazed
 
   constructor(host: Host) { this.host = host; }
+
+  /** Several bulls would otherwise take turns, and whoever was dazed once would never get away. */
+  daze(p: HostPlayer) {
+    const { time } = this.host, { daze, rest } = BULL.stomp;
+    if (time < (this.steady.get(p) ?? 0)) return;
+    this.steady.set(p, time + daze + rest);
+    p.daze(daze);
+  }
   get aliveCount() { let n = 0; for (const z of this.list) if (z.alive) n++; return n; }
   get(id: number) { return this.byId.get(id); }
 
@@ -661,5 +670,5 @@ export class Horde {
     });
   }
 
-  clear() { this.list = []; this.byId.clear(); }
+  clear() { this.list = []; this.byId.clear(); this.steady = new WeakMap(); }
 }

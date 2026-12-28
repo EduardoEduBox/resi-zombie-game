@@ -3,12 +3,20 @@ import type { Game } from './main.ts';
 import type { Player } from './player.ts';
 import { BULL } from './sim/bull.ts';
 import type { GameEvent } from './sim/host.ts';
-import type { ZombieType } from './sim/types.ts';
+import { TYPES, type ZombieType } from './sim/types.ts';
 import { clamp, type Triple } from './sim/util.ts';
+import { Waves } from './sim/waves.ts';
 import { GRENADE, describeGrenades, describeSupply } from './sim/weapons.ts';
 
 export const BLOOD: Record<ZombieType, string> = { walker: '#7a1512', runner: '#a3201a', bloater: '#8fb52a', flyer: '#7d1f48', brute: '#7a1512', bull: '#8a1218' };
 const HINTS: Partial<Record<number, string>> = { 1: 'Walkers: slow, and they claw up close', 2: 'Leapers: they crouch, then pounce', 3: 'Bloaters: dodge the acid, jump the slam', 5: 'Harpies: when one shrieks above you, move' };
+/** How to survive each boss. */
+const BOSS_HINTS: Partial<Record<ZombieType, string>> = { brute: "dodge the rocks, stay out of arm's reach", bull: 'sidestep the charge, jump the stomp, stay out of the buildings' };
+/** 'A Bull: sidestep the charge, ...' With several kinds only their number: two hints are more than anyone reads. */
+export function describeBosses(list: ZombieType[]) {
+  const kinds = [...new Set(list)], names = kinds.map((k) => { const n = list.filter((t) => t === k).length; return n > 1 ? `${n} ${TYPES[k].name}s` : `A ${TYPES[k].name}`; });
+  return kinds.length > 1 ? `${names.join(' and ')}. No building is safe` : `${names[0]}: ${BOSS_HINTS[kinds[0]]}`;
+}
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3();
 const at = (a: Triple, up = 0) => _p.set(a[0], a[1] + up, a[2]);
@@ -99,7 +107,7 @@ export function playEvent(game: Game, ev: GameEvent) {
       break;
     case 'fog': hud.banner('Uma névoa está se aproximando.'); break;
     case 'wave':
-      if (ev.bosses) hud.banner('Boss fight', `${ev.bosses > 1 ? `${ev.bosses} Brutes` : 'A Brute'}: dodge the rocks, stay out of arm's reach`);
+      if (ev.bosses) hud.banner('Boss fight', describeBosses(Waves.bosses(ev.n)));
       else hud.banner(`Wave ${ev.n}`, HINTS[ev.n] ?? (ev.n % 5 === 0 ? 'Heavy horde' : `${ev.count} infected`));
       audio.wave(true);
       break;

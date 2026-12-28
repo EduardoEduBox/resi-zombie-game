@@ -76,7 +76,7 @@ export type SimEvent =
   | { e: 'drop'; id: number; k: PickupKind; p: Triple }
   | { e: 'gone'; id: number }
   | { e: 'fog' }
-  | { e: 'wave'; n: number; count: number; bosses: number }
+  | { e: 'wave'; n: number; count: number; /** Which ones is up to Waves.bosses(n). */ bosses: number }
   | { e: 'clear'; n: number };
 
 export interface KillEvent { e: 'kill'; by: number; name: string; w: KillerKind; h: 0 | 1; k: ZombieType }

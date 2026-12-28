@@ -91,6 +91,19 @@ test('a stomp hurts and dazes everyone close by, unless they are in the air', ()
   }
 });
 
+test('several bulls cannot keep someone dazed for ever', () => {
+  const { room, player, bull, all } = setup(3), { daze, rest } = BULL.stomp, times: number[] = [], home = bull.pos.clone();
+  for (const [x, z] of [[4, 3], [-4, 3], [0, 6]]) room.horde.spawn('bull', home.x + x, home.z + z, 1);
+  for (let t = 0, seen = 0; t < 25; t += TICK) {
+    player.hp = 100;
+    if (player.held < 0) put(player, player.pos.toArray());
+    room.tick();
+    if (all('daze').length > seen) { seen++; times.push(room.time); }
+  }
+  assert.ok(times.length > 1, 'they do stomp');
+  times.reduce((a, b) => { assert.ok(b - a > daze + rest - 0.1, `dazed again after ${(b - a).toFixed(1)} s`); return b; });
+});
+
 test('whoever stays in a building dies there, on any storey, and the bull never goes in', () => {
   // Those where it is hardest to get at: on a bank, behind walls, and at the end of the longest way.
   for (const [i, storey] of [[9, 0], [10, PLAN.storeys - 1], [21, 0]]) {

@@ -7,6 +7,15 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.17.0
+
+- A new boss, the Bull, comes with wave 8 and brings half a horde. It is huge, thin and fast, with its head upside down and an
+  arm on its back.
+- It charges and drags whoever it catches along on its horns. Up close it stomps, which leaves everyone around it dazed for
+  two seconds, unless they jump.
+- It does not fit into the buildings, but rams them until everyone inside is out or dead.
+- From wave 12 on, boss waves bring as many Brutes as Bulls: two of each, then four, then eight.
+
 ## 0.16.1
 
 - Zombies no longer get stuck on the doorstep of a building, or at the corner of a ledge too high to climb.

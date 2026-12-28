@@ -113,9 +113,11 @@ test('a gun stays on the ground longer than anything else', () => {
 });
 
 test('someone with only the pistol gets enough ammunition from a boss to bring it down', () => {
-  const { room, player } = setup(), boss = room.horde.spawn('brute', player.pos.x + 6, player.pos.z, 1), dir = boss.pos.clone().sub(player.pos).normalize();
-  let shots = 0;
-  while (boss.alive) { boss.damage(WEAPONS.pistol.damage, false, dir, 1, boss.pos, player); shots++; }
-  const rounds = room.pickups.list.filter((p) => p.kind === 'pistol').length * SUPPLIES.pistol.pistol!;
-  assert.ok(rounds > shots * 1.3, `${rounds} rounds for ${shots} shots`);
+  for (const type of TYPE_NAMES.filter((t) => TYPES[t].boss)) {
+    const { room, player } = setup(), boss = room.horde.spawn(type, player.pos.x + 6, player.pos.z, 1), dir = boss.pos.clone().sub(player.pos).normalize();
+    let shots = 0;
+    while (boss.alive) { boss.damage(WEAPONS.pistol.damage, false, dir, 1, boss.pos, player); shots++; }
+    const rounds = room.pickups.list.filter((p) => p.kind === 'pistol').length * SUPPLIES.pistol.pistol!;
+    assert.ok(rounds > shots * 1.3, `${type}: ${rounds} rounds for ${shots} shots`);
+  }
 });

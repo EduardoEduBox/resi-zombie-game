@@ -14,8 +14,8 @@ export const BULL = {
    * far it runs; damage: when it hits, and `drop` when it lets go.
    */
   charge: { from: 12.5, least: 6, windup: 2, aim: 1.8, speed: 17, turn: 0.22, half: 1.4, far: 26, damage: 55, drop: 10 },
-  /** The stomp. from: how close to its front hooves the player has to be; lands: when they come down; reach: of the tremor. */
-  stomp: { from: 4.2, lands: 1.3, lasts: 2.1, reach: 5, damage: 30, daze: 2 },
+  /** The stomp. from: how close to its front hooves the player has to be; lands: when they come down; reach: of the tremor; rest: how long after a daze nobody is dazed again. */
+  stomp: { from: 4.2, lands: 1.3, lasts: 2.1, reach: 5, damage: 30, daze: 2, rest: 3 },
   /** The charge against a building with players in it. from: how close to its walls; runUp: the way it needs between them and its middle. */
   ram: { from: 11, runUp: 9, damage: 28 },
 };
