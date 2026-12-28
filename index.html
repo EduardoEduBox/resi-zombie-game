@@ -79,34 +79,57 @@
 
   <section class="screen" id="menu">
     <h1><span>Resi</span> <span>Game</span></h1>
-    <p>The car park is quiet. It will not stay that way. Hold the condo for as many waves as you can.</p>
-    <div class="row"><button id="play" class="primary">Play</button><button id="multi">Multiplayer</button><span id="best"></span></div>
-    <div class="cols">
-      <p class="thumb">Left thumb walks, right thumb looks around. Slide off the fire button to aim while you shoot. Hold sprint to run ahead. Tap sprint or aim to keep it on.</p>
-      <dl class="keys">
-        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
-        <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
-        <div><dt><kbd>Left Alt</kbd> + direction</dt><dd>Roll (takes 40% energy)</dd></div>
-        <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
-        <div><dt><kbd>V</kbd></dt><dd>First / third person</dd></div>
-        <div><dt><kbd>Left click</kbd></dt><dd>Shoot, or slash with the knife</dd></div>
-        <div><dt><kbd>Right click</kbd></dt><dd>Aim, or stab with the knife (takes energy)</dd></div>
-        <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd></dt><dd>Knife, pistol, shotgun, SMG, sniper</dd></div>
-        <div><dt><kbd>G</kbd></dt><dd>Throw a grenade</dd></div>
-        <div><dt><kbd>R</kbd></dt><dd>Reload</dd></div>
-        <div><dt><kbd>F</kbd></dt><dd>Flashlight (uses up its battery)</dd></div>
-        <div><dt><kbd>Tab</kbd></dt><dd>Scores (multiplayer)</dd></div>
-        <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
-      </dl>
-      <form class="settings" onsubmit="return false">
-        <label><span><span class="mouse">Mouse</span><span class="thumb">Look</span> sensitivity</span><input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
-        <label><span>Field of view <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>
-        <label>Effects volume<input type="range" name="volume" min="0" max="1" step="0.05"></label>
+    <nav>
+      <button type="button" class="item" id="play">Play Singleplayer</button>
+      <button type="button" class="item" id="multi">Play Multiplayer</button>
+      <button type="button" class="item" data-go="options">Options</button>
+      <button type="button" class="item" data-go="controls">Controls</button>
+      <button type="button" class="item" data-go="credits">Credits</button>
+    </nav>
+    <span id="best"></span>
+  </section>
+
+  <section class="screen" id="options">
+    <h2>Options</h2>
+    <form class="settings" onsubmit="return false">
+      <label>Effects volume<input type="range" name="volume" min="0" max="1" step="0.05"></label>
       <label>Music volume<input type="range" name="music" min="0" max="1" step="0.05"></label>
-        <label>Graphics<select name="quality"><option value="high">High, with shadows</option><option value="low">Low, faster</option></select></label>
-        <label class="check"><input type="checkbox" name="fullscreen">Play in fullscreen</label>
-      </form>
-    </div>
+      <label>Graphics<select name="quality"><option value="high">High, with shadows</option><option value="low">Low, faster</option></select></label>
+      <label class="check"><input type="checkbox" name="fullscreen">Play in fullscreen</label>
+    </form>
+    <button type="button" class="item" data-go="menu">Back</button>
+  </section>
+
+  <section class="screen" id="controls">
+    <h2>Controls</h2>
+    <p class="thumb">Left thumb walks, right thumb looks around. Slide off the fire button to aim while you shoot. Hold sprint to run ahead. Tap sprint or aim to keep it on.</p>
+    <dl class="keys">
+      <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+      <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
+      <div><dt><kbd>Left Alt</kbd> + direction</dt><dd>Roll (takes 40% energy)</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
+      <div><dt><kbd>V</kbd></dt><dd>First / third person</dd></div>
+      <div><dt><kbd>Left click</kbd></dt><dd>Shoot, or slash with the knife</dd></div>
+      <div><dt><kbd>Right click</kbd></dt><dd>Aim, or stab with the knife (takes energy)</dd></div>
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd></dt><dd>Knife, pistol, shotgun, SMG, sniper</dd></div>
+      <div><dt><kbd>G</kbd></dt><dd>Throw a grenade</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Reload</dd></div>
+      <div><dt><kbd>F</kbd></dt><dd>Flashlight (uses up its battery)</dd></div>
+      <div><dt><kbd>Tab</kbd></dt><dd>Scores (multiplayer)</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+    </dl>
+    <form class="settings" onsubmit="return false">
+      <label><span><span class="mouse">Mouse</span><span class="thumb">Look</span> sensitivity</span><input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
+      <label><span>Field of view <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>
+    </form>
+    <button type="button" class="item" data-go="menu">Back</button>
+  </section>
+
+  <section class="screen" id="credits">
+    <h2>Credits</h2>
+    <ul id="people"></ul>
+    <p id="creditsNote" role="status"></p>
+    <button type="button" class="item" data-go="menu">Back</button>
   </section>
 
   <section class="screen" id="lobby">
@@ -126,7 +149,7 @@
     </div>
     <ol id="serverLog" role="log" aria-label="Server start" hidden></ol>
     <p id="lobbyStatus" role="status"></p>
-    <div class="row"><button id="lobbyBack">Back</button></div>
+    <button type="button" class="item" id="lobbyBack">Back</button>
   </section>
 
   <section class="screen" id="paused">
