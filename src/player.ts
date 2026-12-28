@@ -4,7 +4,7 @@ import type { Game, Input } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { HostPlayer } from './sim/host.ts';
-import { VEST, soak } from './sim/pickups.ts';
+import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
 import { ROLL } from './sim/roll.ts';
 import type { Point } from './sim/util.ts';
 import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSupply, gunIn, isGunDrop, type PickupKind, type SupplyKind } from './sim/weapons.ts';
@@ -53,6 +53,8 @@ export class Player implements HostPlayer, SurvivorPose {
   hp = 100;
   maxHp = 100;
   armor = 0;                   // what is left of the vest
+  battery = BATTERY.cells;     // cells left for the flashlight
+  torch = false;               // the flashlight is on
   stamina = 1;
   acidT = 0;
   outside = 0;                 // seconds out of the horde's reach
@@ -87,6 +89,7 @@ export class Player implements HostPlayer, SurvivorPose {
     this.pitch = 0;
     this.hp = this.maxHp;
     this.armor = 0;
+    this.battery = BATTERY.cells;
     this.stamina = 1;
     this.onGround = true;
     this.air = 0;
@@ -140,12 +143,29 @@ export class Player implements HostPlayer, SurvivorPose {
     if (kind === 'med') this.heal(35);
     else if (kind === 'grenade') this.game.weapons.addGrenades(GRENADE.drop);
     else if (kind === 'vest') this.armor = Math.min(VEST.max, this.armor + VEST.gain);
+    else if (kind === 'battery') this.battery = charge(this);
     else if (isGunDrop(kind)) this.game.weapons.take(gunIn(kind));
     else this.game.weapons.resupply(kind);
     if (kind === 'wave') return; // the banner tells
-    this.game.hud.toast(kind === 'med' ? '+35 health' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Ballistic vest'
+    this.game.hud.toast(kind === 'med' ? '+35 health' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Ballistic vest' : kind === 'battery' ? `+${BATTERY.drop} battery cells`
       : isGunDrop(kind) ? `${WEAPONS[gunIn(kind)].name} found: press ${ORDER.indexOf(gunIn(kind)) + 1}` : describeSupply(kind, this.guns));
     this.game.audio.pickup();
+  }
+
+  toggleTorch() {
+    if (this.torch || this.battery > 0) { this.torch = !this.torch; return; }
+    this.game.audio.click(0, 2600);
+    this.game.hud.toast('No battery for the flashlight');
+  }
+
+  /** The flashlight uses up its battery and goes out with it. */
+  #drain(dt: number) {
+    if (!this.torch || this.game.mapOnly) return; // no zombies, no batteries
+    this.battery = Math.max(0, this.battery - dt / BATTERY.lasts);
+    if (this.battery > 0) return;
+    this.torch = false;
+    this.game.audio.click(0, 1400);
+    this.game.hud.toast('The flashlight battery is empty');
   }
 
   /** Dead: the body falls by itself, and the camera stays with it. */
@@ -170,6 +190,7 @@ export class Player implements HostPlayer, SurvivorPose {
 
   update(dt: number, ctl: Input) {
     if (!this.alive) { this.#lie(dt); return; }
+    this.#drain(dt);
     this.aim = lerp(this.aim, ctl.aim ? 1 : 0, damp(14, dt));
 
     _fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));

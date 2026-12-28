@@ -9,8 +9,12 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 ## 0.13.0
 
-- Press Left Alt while moving to roll in that direction, at a cost of 40% energy. Teammates can see the roll too.
-- The body rolls in the chosen direction, and the first-person view turns with it. Guns cannot fire until the roll ends.
+- The flashlight runs on a battery of ten cells. It only uses them up while it is on, and goes out with the last one: a full
+  battery is about enough for one night. Turn the light off with F to save it.
+- While the flashlight is on, its cells are shown in green above health and armor.
+- Zombies drop batteries, a Brute always. Each gives three cells, has a green ring and shows as a green dot on the minimap.
+- A new game starts with a full battery, and so does coming back from being down.
+- In multiplayer the flashlight is off when a new game starts in the same room, as it already was in single player.
 
 ## 0.12.0
 
