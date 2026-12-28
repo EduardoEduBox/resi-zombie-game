@@ -43,7 +43,7 @@ interface Settings { sens: number; fov: number; volume: number; music: number; q
 type GameState = 'loading' | 'menu' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
 /** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, or stabs with the knife. */
-export interface Input { x: number; z: number; jump: boolean; sprint: boolean; fire: boolean; aim: boolean; stab: boolean }
+export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; stab: boolean }
 
 /** A game as it is drawn, wherever its rules run. */
 interface LiveView {
@@ -302,7 +302,7 @@ export class Game implements Host, LiveView {
     const { input } = this;
     addEventListener('keydown', (e) => {
       if (this.state !== 'playing') return;
-      if (['Space', 'Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash'].includes(e.code)) e.preventDefault();
+      if (['Space', 'AltLeft', 'Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       input.keys.add(e.code);
       const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
@@ -380,7 +380,7 @@ export class Game implements Host, LiveView {
     return {
       x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0),
       z: (on('KeyS', 'ArrowDown') ? 1 : 0) - (on('KeyW', 'ArrowUp') ? 1 : 0),
-      jump: on('Space'), sprint: on('ShiftLeft', 'ShiftRight'), fire: this.input.fire,
+      jump: on('Space'), roll: on('AltLeft'), sprint: on('ShiftLeft', 'ShiftRight'), fire: this.input.fire,
       aim: this.weapons.aiming, stab: this.input.aim && !this.weapons.gun,
     };
   }

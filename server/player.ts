@@ -42,6 +42,9 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   sprinting = false;
   aiming = false;
   reloading = false;
+  roll = 0;
+  rollYaw = 0;
+  rollFacing = 0;
 
   hp = 0;
   maxHp = 100;
@@ -96,12 +99,14 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.vel.set(0, 0, 0);
     this.seq = (this.seq + 1) & 0xff;
     this.slack = 4;
+    this.roll = 0;
     if (why !== 'fix') {
       this.hp = this.maxHp; this.armor = 0;
       this.yaw = Math.PI * 0.02; this.pitch = 0;
       this.weapon = FIRST;
       this.onGround = true;
       this.sprinting = this.aiming = this.reloading = false;
+      this.rollYaw = this.rollFacing = 0;
       this.outside = 0; this.acidT = 0; this.cool = BURST; this.tossCool = 0;
     }
     this.send({ t: 'place', why, seq: this.seq, p: pos.toArray() });
@@ -116,6 +121,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     const step = Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z);
     const { bounds } = this.room.world;
     if (step > this.slack || m.pos.y > bounds.max.y + 3 || m.pos.y < bounds.min.y - 9) { this.place(this.pos.clone(), 'fix'); return; }
+    this.roll = m.roll; this.rollYaw = m.rollYaw; this.rollFacing = m.rollFacing;
     this.slack -= step;
     this.pos.copy(m.pos);
     this.eye.copy(m.pos).setY(m.pos.y + EYE);
@@ -123,7 +129,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   /** Checks a shot against rate of fire, ammunition and position; null when it is not allowed. */
   takeShot({ w, o, d: towards, s, seed, at }: Untrusted<ShotMessage>): (Shot & { at: number }) | null {
-    if (!this.alive || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
+    if (!this.alive || this.roll > 0 || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
     if (this.cool < 0 || this.ammo[w] <= 0) return null;
     const d = WEAPONS[w], origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...towards);
     if (origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;

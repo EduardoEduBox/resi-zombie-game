@@ -4,9 +4,10 @@ import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { ServerPlayer, Untrusted } from '../server/player.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { TICK, type KickReason, type Message, type Move, type ServerMessage, type ShotMessage } from '../src/sim/protocol.ts';
+import { TICK, decodeMove, decodeSnapshot, encodeMove, type KickReason, type Message, type Move, type ServerMessage, type ShotMessage } from '../src/sim/protocol.ts';
 import { GUNS, SUPPLIES, type PickupKind } from '../src/sim/weapons.ts';
 import { TYPES, type ZombieType } from '../src/sim/types.ts';
+import { ROLL } from '../src/sim/roll.ts';
 import type { Point } from '../src/sim/util.ts';
 import type { Zombie } from '../src/sim/zombies.ts';
 
@@ -26,8 +27,41 @@ function setup(names = ['Ana']) {
   return { room, people };
 }
 const run = (room: Room, seconds: number, each?: () => void) => { for (let t = 0; t < seconds; t += TICK) { each?.(); room.tick(); } };
-const moveTo = (p: ServerPlayer, pos: Point, over: Partial<Move> = {}) => p.move({ seq: p.seq, pos, yaw: Math.random(), pitch: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, weapon: 'pistol', ...over });
+const moveTo = (p: ServerPlayer, pos: Point, over: Partial<Move> = {}) => p.move({ seq: p.seq, pos, yaw: Math.random(), pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, weapon: 'pistol', ...over });
 const shotAt = (room: Room, p: ServerPlayer, z: Zombie, over: Untrusted<ShotMessage> = {}): Untrusted<ShotMessage> => ({ w: 'pistol', o: p.eye.toArray(), d: z.pos.clone().setY(z.pos.y + 1.1).sub(p.eye).normalize().toArray(), s: 0, seed: 1, at: room.time, ...over });
+
+test('the server accepts rolling movement and relays its pose', () => {
+  const { room, people: [{ player, all }] } = setup();
+  let observed = 0;
+  room.join('Bia', (m) => {
+    if (!(m instanceof ArrayBuffer)) return;
+    const state = decodeSnapshot(m)?.players.find((p) => p.id === player.id);
+    if (state?.roll) { observed++; assert.ok(Math.abs(Math.sin(state.rollYaw) + 1) < 0.001); assert.ok(Math.abs(state.rollFacing - Math.PI / 2) < 0.02); }
+  });
+  const start = player.pos.clone(), fixes = all('place').length;
+  for (let t = 0; t < ROLL.duration; t += TICK) {
+    const progress = (t + TICK) / ROLL.duration;
+    const move = encodeMove(player.seq, { pos: { ...start, x: start.x + ROLL.speed * (t + TICK) }, yaw: 0, pitch: 0,
+      alive: true, onGround: true, weapon: 'pistol', roll: progress, rollYaw: -Math.PI / 2, rollFacing: Math.PI / 2 });
+    player.move(decodeMove(new Uint8Array(move))!);
+    assert.ok(Math.abs(player.roll - progress) <= 1 / 255);
+    room.tick();
+  }
+  assert.equal(all('place').length, fixes, 'no correction during a roll');
+  assert.ok(player.pos.x > start.x + ROLL.speed * ROLL.duration * 0.9);
+  assert.ok(observed > 1, 'other players receive the roll');
+});
+
+test('the server refuses gunshots during a roll but accepts them after it ends', () => {
+  const { room, people: [{ player }] } = setup();
+  const z = target(room, player), shot = shotAt(room, player, z), ammo = player.ammo.pistol;
+  moveTo(player, player.pos, { roll: 0.5 });
+  assert.equal(player.takeShot(shot), null);
+  assert.equal(player.ammo.pistol, ammo);
+  moveTo(player, player.pos);
+  assert.ok(player.takeShot(shot));
+  assert.equal(player.ammo.pistol, ammo - 1);
+});
 /** A zombie standing three metres in front of a player, in plain view. */
 function target(room: Room, p: ServerPlayer, type: ZombieType = 'walker') {
   const { nav } = room.world;

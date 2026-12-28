@@ -17,6 +17,9 @@ One Node.js process with up to `MAX_ROOMS` rooms of 16 players. Hosting is in
 - Players move themselves, so controls feel immediate. The server only limits distance (`slack`) and sends
   them back with `place` when they go too far. **Anything that throws a player must add to `slack`**, as
   `ServerPlayer.damage` does, or being hit looks like cheating.
+- Rolling uses the same client-side energy and movement as single player. Its speed must stay within the
+  server's movement limit, and movement reports carry its progress, direction and starting orientation for
+  other players' animations. Start and end are reported immediately so the server can reject shots during a roll.
 - `seq` counts teleports. Positions sent before the browser heard of the latest one are ignored.
 
 ## Timing

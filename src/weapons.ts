@@ -95,7 +95,7 @@ export class Weapons {
   /** Has a telescopic sight. */
   get #scope() { return !!this.gun && !!WEAPONS[this.gun].scope; }
   /** A telescopic sight is of no use while drawing, reloading or working the bolt. Holding the button aims again afterwards. */
-  get aiming() { return !!this.gun && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
+  get aiming() { return !!this.gun && !this.game.player.roll && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
   /** Looking through a telescopic sight. */
   get scoped() { return this.#scope && this.game.player.alive && this.aiming; }
   get spread() {
@@ -194,7 +194,7 @@ export class Weapons {
       else if (this.swing.t >= rate) this.swing = null;
     }
     if (!input.stab) this.tired = false;
-    if (!player.alive || this.latch || this.cool > 0 || this.rest > 0 || !(input.fire || input.stab)) return;
+    if (!player.alive || player.roll || this.latch || this.cool > 0 || this.rest > 0 || !(input.fire || input.stab)) return;
     const weak = player.stamina < KNIFE.stab.energy, blow: Blow = input.stab && !(weak && input.fire) ? 'stab' : 'slash';
     if (blow === 'stab' && weak) { // holding the button stabs as soon as there is enough again
       if (!this.tired) { this.tired = true; audio.click(0, 2600); hud.toast('Too tired to stab'); }
@@ -224,7 +224,7 @@ export class Weapons {
         }
       }
     }
-    if (p.alive && input.fire && this.cool <= 0 && (d.auto || !this.latch)) {
+    if (p.alive && !p.roll && input.fire && this.cool <= 0 && (d.auto || !this.latch)) {
       if (a.mag > 0 && (this.reloading <= 0 || d.shells)) {
         this.reloading = 0;
         this.latch = true;

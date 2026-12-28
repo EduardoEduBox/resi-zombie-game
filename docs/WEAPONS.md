@@ -27,6 +27,7 @@ pistol, and that is in hand (`FIRST`). The others have to be found, see below. `
 - `telescope` in `src/guns.ts` is the sight itself, part of the gun in every view and on the ground. How high it sits is
   also in `SIGHT` in `src/weapons.ts`.
 - Online, the shooter sees tracers and blood at once, but damage and kills count only when the server says so.
+- Guns cannot fire while rolling, in either mode.
 
 ## The knife
 

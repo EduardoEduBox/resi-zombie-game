@@ -7,7 +7,7 @@ const KEEP = 24; // snapshots, a bit over a second
 type Key = 'zombies' | 'players';
 interface Entity { id: number; pos: Point; yaw: number }
 /** What tells the two kinds of entity apart, and has to be interpolated too. */
-interface Aim { pitch: number }
+interface Aim { pitch: number; roll: number; rollYaw: number; rollFacing: number }
 interface Motion { state: ZombieAction; t: number; gait: number; phase: number }
 type Known = Entity & Partial<Aim & Motion>;
 type EntityOf<S, K extends Key> = S extends Record<K, (infer E extends Entity)[]> ? E : never;
@@ -20,7 +20,14 @@ const moves = (e: Known): e is Entity & Motion => e.state !== undefined;
 function between(a: Known, b: Known, k: number, dt: number) {
   const out: Drawn<Known> = { ...b, pos: new THREE.Vector3().copy(b.pos), yaw: lerpAngle(a.yaw, b.yaw, k) };
   if (Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) < 4) out.pos.lerpVectors(a.pos, b.pos, k); // else it teleported
-  if (aims(a) && aims(b)) out.pitch = lerp(a.pitch, b.pitch, k);
+  if (aims(a) && aims(b)) {
+    out.pitch = lerp(a.pitch, b.pitch, k);
+    if (a.roll > 0 && b.roll > 0 && b.roll >= a.roll) {
+      out.roll = lerp(a.roll, b.roll, k);
+      out.rollYaw = lerpAngle(a.rollYaw, b.rollYaw, k);
+      out.rollFacing = lerpAngle(a.rollFacing, b.rollFacing, k);
+    } else if (k < 1) { out.roll = a.roll; out.rollYaw = a.rollYaw; out.rollFacing = a.rollFacing; }
+  }
   if (!moves(a) || !moves(b)) return out;
   out.gait = lerp(a.gait, b.gait, k);
   out.phase = lerpAngle(a.phase, b.phase, k);

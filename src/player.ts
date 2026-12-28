@@ -5,6 +5,7 @@ import type { Ragdoll } from './ragdoll.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { HostPlayer } from './sim/host.ts';
 import { VEST, soak } from './sim/pickups.ts';
+import { ROLL } from './sim/roll.ts';
 import type { Point } from './sim/util.ts';
 import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSupply, gunIn, isGunDrop, type PickupKind, type SupplyKind } from './sim/weapons.ts';
 
@@ -18,6 +19,7 @@ const AIM_ZOOM = 0.69, SCOPE = 13; // share of the field of view that is left wh
 const _seg = new THREE.Line3(), _box = new THREE.Box3(), _tri = new THREE.Vector3(), _cap = new THREE.Vector3(), _d = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _wish = new THREE.Vector3(), _cam = new THREE.Vector3();
+const _rollAxis = new THREE.Vector3(), _rollTurn = new THREE.Quaternion();
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
@@ -43,6 +45,10 @@ export class Player implements HostPlayer, SurvivorPose {
   air = 0;
   sprinting = false;
   moving = false;
+  roll = 0;
+  rollYaw = 0;
+  rollFacing = 0;
+  rollHeld = false;
 
   hp = 100;
   maxHp = 100;
@@ -96,6 +102,8 @@ export class Player implements HostPlayer, SurvivorPose {
     this.shakeAmt = 0;
     this.sprinting = false;
     this.moving = false;
+    this.roll = this.rollYaw = this.rollFacing = 0;
+    this.rollHeld = false;
   }
 
   get alive() { return this.hp > 0; }
@@ -150,6 +158,7 @@ export class Player implements HostPlayer, SurvivorPose {
       this.knock.set(0, 0, 0);
       this.vy = 0;
       this.sprinting = this.moving = false;
+      this.roll = 0;
     }
     this.deadT += dt;
     this.aim = lerp(this.aim, 0, damp(14, dt));
@@ -169,17 +178,30 @@ export class Player implements HostPlayer, SurvivorPose {
     if (_wish.lengthSq() > 1) _wish.normalize();
     this.moving = _wish.lengthSq() > 0.01;
 
+    if (ctl.roll && !this.rollHeld && !this.roll) {
+      if (!this.onGround) this.game.hud.toast('Land before rolling');
+      else if (!this.moving) this.game.hud.toast('Move to roll');
+      else if (this.stamina < ROLL.energy) this.game.hud.toast('Not enough energy to roll');
+      else {
+        this.stamina -= ROLL.energy;
+        this.roll = Number.EPSILON;
+        this.rollYaw = Math.atan2(-_wish.x, -_wish.z);
+        this.rollFacing = this.yaw;
+      }
+    }
+    this.rollHeld = !!ctl.roll;
+    const rolling = this.roll > 0;
     const wantSprint = ctl.sprint && ctl.z < 0 && !ctl.aim && !ctl.fire && !ctl.stab;
-    this.sprinting = wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
-    this.stamina = clamp(this.stamina + dt * (this.sprinting ? -0.17 : 0.22), 0, 1);
+    this.sprinting = !rolling && wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
+    if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting ? -0.17 : 0.22), 0, 1);
 
     const speed = this.sprinting ? SPRINT : ctl.aim ? AIM : WALK;
     const k = damp(this.onGround ? 13 : 3.5, dt);
-    this.vel.x = lerp(this.vel.x, _wish.x * speed, k);
-    this.vel.z = lerp(this.vel.z, _wish.z * speed, k);
+    this.vel.x = rolling ? -Math.sin(this.rollYaw) * ROLL.speed : lerp(this.vel.x, _wish.x * speed, k);
+    this.vel.z = rolling ? -Math.cos(this.rollYaw) * ROLL.speed : lerp(this.vel.z, _wish.z * speed, k);
     this.knock.multiplyScalar(Math.exp(-dt * (this.flung ? 0.4 : 6)));
 
-    if (ctl.jump && this.air < 0.12 && this.vy <= 0.5) { this.vy = this.#spring(); this.air = 1; this.onGround = false; }
+    if (!rolling && ctl.jump && this.air < 0.12 && this.vy <= 0.5) { this.vy = this.#spring(); this.air = 1; this.onGround = false; }
 
     const x0 = this.pos.x, z0 = this.pos.z;
     const steps = Math.max(2, Math.ceil(dt / 0.006));
@@ -187,7 +209,7 @@ export class Player implements HostPlayer, SurvivorPose {
     this.air = this.onGround ? 0 : this.air + dt;
     if (this.onGround) this.flung = false;
     // Standing still on a slope should not creep downhill.
-    if (this.onGround && !this.moving && this.knock.lengthSq() < 0.05 && this.vel.lengthSq() < 0.05
+    if (this.onGround && !rolling && !this.moving && this.knock.lengthSq() < 0.05 && this.vel.lengthSq() < 0.05
       && Math.hypot(this.pos.x - x0, this.pos.z - z0) < 0.03) { this.pos.x = x0; this.pos.z = z0; }
 
     this.#stayInWorld(dt);
@@ -196,9 +218,10 @@ export class Player implements HostPlayer, SurvivorPose {
     this.gait = lerp(this.gait, this.onGround ? Math.min(moved, SPRINT) : 0, damp(10, dt));
     const before = Math.sin(this.phase);
     this.phase += dt * (2.6 + this.gait * 1.25) * Math.min(1, this.gait);
-    if (before * Math.sin(this.phase) < 0 && this.gait > 1) this.game.audio.step(this.sprinting);
+    if (!rolling && before * Math.sin(this.phase) < 0 && this.gait > 1) this.game.audio.step(this.sprinting);
 
     this.vest.visible = this.armor > 0;
+    if (rolling) this.roll = this.roll + dt / ROLL.duration >= 1 ? 0 : this.roll + dt / ROLL.duration;
     poseSurvivor(this.rig, this.gunMount, this);
   }
 
@@ -290,6 +313,10 @@ export class Player implements HostPlayer, SurvivorPose {
     camera.rotation.set(this.pitch + this.recoil * 0.035 + Math.sin(t * 47) * sh, this.yaw + Math.sin(t * 39 + 1) * sh, Math.sin(t * 43 + 2) * sh, 'YXZ');
     camera.position.copy(this.eye);
     camera.position.y += Math.abs(Math.sin(this.phase)) * 0.045 * bob - 0.02 * bob;
+    if (this.roll) {
+      const dip = Math.sin(Math.PI * this.roll);
+      camera.position.y -= 0.65 * dip * (1 - this.tp);
+    }
 
     if (this.tp > 0) {
       _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -301,6 +328,11 @@ export class Player implements HostPlayer, SurvivorPose {
       const free = hit ? Math.max(0.3, hit.distance - 0.3) : want;
       this.tpDist = free < this.tpDist ? free : lerp(this.tpDist, free, damp(7, dt));
       camera.position.addScaledVector(_cam, this.tpDist * this.tp);
+    }
+    if (this.roll && this.tp < 1) {
+      const direction = this.rollYaw - this.yaw;
+      _rollAxis.set(-Math.cos(direction), 0, Math.sin(direction));
+      camera.quaternion.multiply(_rollTurn.setFromAxisAngle(_rollAxis, this.roll * Math.PI * 2 * (1 - this.tp)));
     }
     this.rig.root.visible = this.tp * this.tpDist > 0.75;
     const { fov: wide } = this.game.settings, fov = lerp(wide, scoped ? SCOPE : wide * AIM_ZOOM, this.aim) + (this.sprinting ? 5 : 0);

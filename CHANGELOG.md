@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.13.0
+
+- Press Left Alt while moving to roll in that direction, at a cost of 40% energy. Teammates can see the roll too.
+- The body rolls in the chosen direction, and the first-person view turns with it. Guns cannot fire until the roll ends.
+
 ## 0.12.0
 
 - The minimap shows only the slice of the map and markers within the player's forward field of view.

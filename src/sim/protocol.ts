@@ -7,7 +7,7 @@ import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 11;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 12;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -16,13 +16,13 @@ export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 const SNAPSHOT = 1, MOVE = 2;
-const HEAD = 16, PLAYER = 13, ZOMBIE = 15, MOVE_SIZE = 13;
+const HEAD = 16, PLAYER = 16, ZOMBIE = 15, MOVE_SIZE = 16;
 const POS = 256;                      // steps per metre: +-128 m fits in 16 bits
 const ANGLE = 65536 / (Math.PI * 2);
 const PHASES: WaveStatus['phase'][] = ['break', 'fight', 'over'];
 
 export interface PlayerFlags { alive: boolean; onGround: boolean; sprinting: boolean; aiming: boolean; reloading: boolean; vest: boolean; weapon: WeaponKind }
-interface Placement { pos: Point; yaw: number; pitch: number }
+interface Placement { pos: Point; yaw: number; pitch: number; roll: number; rollYaw: number; rollFacing: number }
 export interface PlayerState extends PlayerFlags, Placement { id: number; hp: number }
 /** What a player reports about themselves. */
 export interface Move extends PlayerFlags, Placement { seq: number }
@@ -112,6 +112,9 @@ export function encodeSnapshot({ time, phase, wave, timer, remaining, players, z
     putPos(v, o + 4, p.pos);
     v.setUint16(o + 10, Math.round(p.yaw * ANGLE) & 0xffff, true);
     v.setInt8(o + 12, Math.round(p.pitch * 80));
+    v.setUint8(o + 13, byte(p.roll * 255));
+    v.setUint8(o + 14, Math.round(p.rollYaw * (256 / (Math.PI * 2))) & 0xff);
+    v.setUint8(o + 15, Math.round(p.rollFacing * (256 / (Math.PI * 2))) & 0xff);
     o += PLAYER;
   }
   for (const z of zombies) {
@@ -137,7 +140,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
   };
   let o = HEAD;
   for (let i = v.getUint8(1); i > 0; i--, o += PLAYER) {
-    snap.players.push({ id: v.getUint8(o), ...getFlags(v.getUint16(o + 1, true)), hp: v.getUint8(o + 3), pos: getPos(v, o + 4), yaw: v.getUint16(o + 10, true) / ANGLE, pitch: v.getInt8(o + 12) / 80 });
+    snap.players.push({ id: v.getUint8(o), ...getFlags(v.getUint16(o + 1, true)), hp: v.getUint8(o + 3), pos: getPos(v, o + 4), yaw: v.getUint16(o + 10, true) / ANGLE, pitch: v.getInt8(o + 12) / 80, roll: v.getUint8(o + 13) / 255, rollYaw: v.getUint8(o + 14) * (Math.PI * 2 / 256), rollFacing: v.getUint8(o + 15) * (Math.PI * 2 / 256) });
   }
   for (let i = v.getUint16(2, true); i > 0; i--, o += ZOMBIE) {
     const id = v.getUint16(o, true), k = v.getUint8(o + 2), f = v.getUint8(o + 14), type = TYPE_NAMES[k & 7];
@@ -158,6 +161,9 @@ export function encodeMove(seq: number, p: Partial<PlayerFlags> & { weapon: Weap
   putPos(v, 4, p.pos);
   v.setUint16(10, Math.round(p.yaw * ANGLE) & 0xffff, true);
   v.setInt8(12, Math.round(p.pitch * 80));
+  v.setUint8(13, byte(p.roll * 255));
+  v.setUint8(14, Math.round(p.rollYaw * (256 / (Math.PI * 2))) & 0xff);
+  v.setUint8(15, Math.round(p.rollFacing * (256 / (Math.PI * 2))) & 0xff);
   return v.buffer;
 }
 
@@ -165,5 +171,5 @@ export function encodeMove(seq: number, p: Partial<PlayerFlags> & { weapon: Weap
 export function decodeMove(data: Uint8Array): Move | null {
   if (data.byteLength !== MOVE_SIZE || data[0] !== MOVE) return null;
   const v = new DataView(data.buffer, data.byteOffset, MOVE_SIZE);
-  return { seq: v.getUint8(1), ...getFlags(v.getUint16(2, true)), pos: getPos(v, 4), yaw: v.getUint16(10, true) / ANGLE, pitch: v.getInt8(12) / 80 };
+  return { seq: v.getUint8(1), ...getFlags(v.getUint16(2, true)), pos: getPos(v, 4), yaw: v.getUint16(10, true) / ANGLE, pitch: v.getInt8(12) / 80, roll: v.getUint8(13) / 255, rollYaw: v.getUint8(14) * (Math.PI * 2 / 256), rollFacing: v.getUint8(15) * (Math.PI * 2 / 256) };
 }
