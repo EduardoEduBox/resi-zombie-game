@@ -40,7 +40,7 @@ export class Waves implements WaveStatus {
   static bosses(n: number): ZombieType[] {
     const nth = n / BOSS_EVERY;
     if (nth < 1 || !Number.isInteger(nth)) return [];
-    if (nth <= WITH_HORDE) return [nth === 1 ? 'brute' : 'bull'];
+    if (nth < 3) return [nth === 1 ? 'brute' : 'bull'];
     const each = Math.min(2 ** (nth - 1), MOST_BOSSES) / 2;
     return [...Array<ZombieType>(each).fill('brute'), ...Array<ZombieType>(each).fill('bull')];
   }
