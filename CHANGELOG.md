@@ -7,6 +7,19 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.22.0
+
+- The condo looks like a horror film: cracked concrete, peeling plaster, wet asphalt, rust, rotten wood and dirty cloth. No two
+  places wear the same way.
+- Street lamps, floodlights and burning barrels light the night, with soft shadows. Fog lies on the ground, dust and ash float,
+  smoke rises from the barrels and steam from the manholes, and faulty lamps throw sparks.
+- Puddles, dirt, rust and old handprints on walls and ground. The blood of zombies stays for a few minutes and then fades.
+- Guns have weight: they lag behind a turn, smoke, and throw out empty cartridges. A shot leaves sparks on metal, dust on
+  concrete, splinters on wood and a wound on a zombie.
+- No two zombies look alike, and their eyes glow in the dark.
+- The picture has bloom, exposure that adapts like an eye, cold colours, film grain, and a lens that suffers with every blow.
+- When a computer cannot keep up, the game draws fewer pixels instead of fewer frames.
+
 ## 0.21.0
 
 - A plainer main menu: Play Singleplayer, Play Multiplayer, Options, Controls and Credits, as white words without boxes.
