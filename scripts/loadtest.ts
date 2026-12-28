@@ -43,7 +43,7 @@ function bot(i: number, code?: string) {
       const eye: Triple = [pos.x, pos.y + 1.62, pos.z];
       let best: ZombieState | null = null, bd = 25;
       for (const z of snap.zombies) { const d = Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z); if (z.state !== 'dead' && z.state !== 'spawn' && d < bd) { bd = d; best = z; } }
-      ws.send(encodeMove(seq, { alive: true, onGround: true, weapon: 'pistol', pos, yaw: now / 900, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0 }));
+      ws.send(encodeMove(seq, { alive: true, onGround: true, weapon: 'pistol', pos, yaw: now / 900, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery: 0 }));
       cool -= 0.05;
       if (!best || cool > 0) return;
       cool = 0.2;

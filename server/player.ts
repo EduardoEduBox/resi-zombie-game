@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { HostPlayer } from '../src/sim/host.ts';
 import { FIRST, GRENADE, KNIFE, START, WEAPONS, gunIn, isGunDrop, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
-import { VEST, soak } from '../src/sim/pickups.ts';
+import { BATTERY, VEST, charge, soak } from '../src/sim/pickups.ts';
 import { clamp, type Point, type Triple } from '../src/sim/util.ts';
 import { TICK, type CutMessage, type KickReason, type Move, type PlaceReason, type PlayerState, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
 import type { Room } from './room.ts';
@@ -49,6 +49,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   hp = 0;
   maxHp = 100;
   armor = 0;    // what is left of the vest
+  battery = BATTERY.cells; // as the page reports it: the light is only on its own screen
   acidT = 0;
   outside = 0;  // seconds out of the horde's reach
   idle = 0;     // seconds without touching the mouse
@@ -101,7 +102,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.slack = 4;
     this.roll = 0;
     if (why !== 'fix') {
-      this.hp = this.maxHp; this.armor = 0;
+      this.hp = this.maxHp; this.armor = 0; this.battery = BATTERY.cells;
       this.yaw = Math.PI * 0.02; this.pitch = 0;
       this.weapon = FIRST;
       this.onGround = true;
@@ -115,7 +116,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   move(m: Move) {
     if (!this.alive || m.seq !== this.seq) return;
     if (m.yaw !== this.yaw || m.pitch !== this.pitch) this.idle = 0;
-    this.yaw = m.yaw; this.pitch = m.pitch;
+    this.yaw = m.yaw; this.pitch = m.pitch; this.battery = m.battery;
     this.weapon = m.weapon === 'knife' || this.guns.includes(m.weapon) ? m.weapon : FIRST;
     this.onGround = m.onGround; this.sprinting = m.sprinting; this.aiming = m.aiming; this.reloading = m.reloading;
     const step = Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z);
@@ -176,6 +177,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     if (kind === 'med') this.heal(35);
     else if (kind === 'grenade') this.#addGrenades(GRENADE.drop);
     else if (kind === 'vest') this.armor = Math.min(VEST.max, this.armor + VEST.gain);
+    else if (kind === 'battery') this.battery = charge(this); // until the page reports it
     else if (isGunDrop(kind)) this.#take(gunIn(kind));
     else for (const [k, n] of suppliesOf(kind, this.guns)) this.ammo[k] = Math.min(this.ammo[k] + n, WEAPONS[k].max + WEAPONS[k].mag);
     if (kind === 'wave') this.#addGrenades(GRENADE.wave);

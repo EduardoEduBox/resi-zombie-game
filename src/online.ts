@@ -107,6 +107,7 @@ export class Online {
     this.watching = null;
     if (why === 'revive') { weapons.restock(); game.hud.toast('You are back in the fight'); return; }
     weapons.reset();
+    player.torch = false; // a new game begins by day
     if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); }
   }
 
@@ -191,7 +192,7 @@ export class Online {
     if (this.sendT > 0 && rolling === this.reportedRolling) return;
     this.sendT = rolling !== this.reportedRolling ? TICK : Math.max(this.sendT + TICK, 0);
     if (p.alive) {
-      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing }));
+      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery }));
       this.reportedRolling = rolling;
     }
   }

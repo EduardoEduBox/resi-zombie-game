@@ -20,7 +20,7 @@ For multiplayer on your own machine, run `npm run server` in a second terminal. 
 Multiplayer in the menu, pick a nickname and create a room.
 
 Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim
-(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), 1 to 5 or wheel to change weapon, G grenade, R reload, V first/third person, F flashlight, Enter start the
+(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), 1 to 5 or wheel to change weapon, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 
 Play online: <https://almeidiano.github.io/resi-zombie-game/>
@@ -37,6 +37,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
 | Grenades: how many you get, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |
+| The flashlight's battery: cells, how long one lasts, how many a drop has | `BATTERY` in `src/sim/pickups.ts` |
 | How likely each zombie is to drop a gun | `arms` in `TYPES`, `src/sim/types.ts` |
 | How often zombies drop anything else | `lootFrom` in `src/sim/pickups.ts` |
 | Zombie health, speed, score | `TYPES` in `src/sim/types.ts` |
@@ -51,6 +52,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Minutes of day, sunset, night and dawn, and which one a game begins with | `MINUTES` and `START` in `src/sim/daytime.ts` |
 | Fog delay, chance, duration, cooldown and movement | `FOG` in `src/sim/fog.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
+| Size of the health, armor, flashlight and ammo plates | `--plate-size` in `src/style.css` |
 | Reach and width of the flashlight | `#light` in `src/main.ts` |
 | Multiplayer countdown, time between games, idle limit | the constants at the top of `server/room.ts` |
 

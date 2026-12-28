@@ -5,6 +5,8 @@
   --brick: #c4492f;
   --lamp: #ffc247;
   --hud: #c9b935;
+  --charge: #4fd15f;
+  --plate-size: .75;
   --face: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   color-scheme: dark;
 }
@@ -649,15 +651,46 @@ h3 {
   color: #ff7a63;
 }
 
+/* The plates with all that is on them, but not how far they are from the edge of the screen */
+.vitals,
+#ammo {
+  zoom: var(--plate-size);
+}
+
 .vitals {
   position: absolute;
-  left: 28px;
-  bottom: 26px;
+  left: calc(28px / var(--plate-size));
+  bottom: calc(26px / var(--plate-size));
   width: 286px;
 }
 
 .vitals .plate {
   border-radius: 8px 8px 0 0;
+}
+
+/* Only there while the flashlight is on; the rest stays where it is, as it all hangs from the bottom */
+.vitals #torch {
+  margin-bottom: 12px;
+  border-radius: 8px;
+  color: var(--charge);
+  text-align: left;
+}
+
+#cells {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+#cells i {
+  flex: 1;
+  height: 12px;
+  background: currentColor;
+  opacity: .2;
+}
+
+#cells i.on {
+  opacity: 1;
 }
 
 /* The foot of the plate, so its corners are almost square */

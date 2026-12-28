@@ -12,6 +12,13 @@ export function soak(p: { armor: number }, amount: number) {
   return amount - held;
 }
 
+/** The flashlight's battery. cells: the most it holds, and what everyone starts with; lasts: seconds of light in one cell; drop: cells per drop. */
+export const BATTERY = { cells: 10, lasts: 12, drop: 3 };
+/** How many cells still have something in them, as the HUD shows them. */
+export const cellsLeft = (p: { battery: number }) => Math.ceil(p.battery);
+/** What is in the battery with a drop added. */
+export const charge = (p: { battery: number }) => Math.min(BATTERY.cells, p.battery + BATTERY.drop);
+
 /** Seconds a drop stays on the ground. A gun is rare, so there is more time to get to it. */
 export const lifeOf = (kind: PickupKind) => (isGunDrop(kind) ? 60 : 32);
 const pick = <T>(list: T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
@@ -21,10 +28,11 @@ function wants(p: HostPlayer, kind: PickupKind) {
   if (kind === 'med') return p.hp < p.maxHp;
   if (kind === 'grenade') return p.grenades < GRENADE.max;
   if (kind === 'vest') return p.armor < VEST.max;
+  if (kind === 'battery') return cellsLeft(p) < BATTERY.cells; // not for the first moments of light
   return isGunDrop(kind) ? !p.guns.includes(gunIn(kind)) : p.guns.includes(kind);
 }
 
-/** Something on the ground: a medkit, a grenade, a vest, a gun, or ammunition for one. `t` is its age in seconds. */
+/** Something on the ground: a medkit, a grenade, a vest, a battery, a gun, or ammunition for one. `t` is its age in seconds. */
 export interface Drop extends Point { id: number; kind: PickupKind; t: number }
 
 export class Pickups {
@@ -64,13 +72,14 @@ export class Pickups {
     };
     const low = killer.hp < 45, roll = Math.random();
     const gun = Math.random() < zombie.def.arms ? this.anyGun() : undefined;
-    if (zombie.type === 'brute') this.scatter(zombie, [...GUNS.filter((k) => this.host.players.some((p) => p.guns.includes(k))), 'med', ...(gun ? [gun] : [])]);
-    else if (zombie.type === 'bloater') { this.drop(gun ?? this.anyAmmo(), x, z, y); if (low) beside('med', 1); if (roll < 0.35) beside('vest', -1); }
+    if (zombie.type === 'brute') this.scatter(zombie, [...GUNS.filter((k) => this.host.players.some((p) => p.guns.includes(k))), 'med', 'battery', ...(gun ? [gun] : [])]);
+    else if (zombie.type === 'bloater') { this.drop(gun ?? this.anyAmmo(), x, z, y); if (low) beside('med', 1); if (roll < 0.35) beside('vest', -1); else if (roll < 0.6) beside('battery', -1); }
     else if (gun) this.drop(gun, x, z, y);
     else if (roll < (low ? 0.16 : 0.07)) this.drop('med', x, z, y);
     else if (roll < 0.3) this.drop(this.anyAmmo(), x, z, y);
     else if (roll < 0.36) this.drop('grenade', x, z, y);
     else if (roll < 0.44) this.drop('vest', x, z, y);
+    else if (roll < 0.56) this.drop('battery', x, z, y);
   }
 
   /** Where something ends up that falls beside a zombie in the building: not behind a wall. -1 outdoors. */

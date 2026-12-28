@@ -201,7 +201,7 @@ export class Game implements Host, LiveView {
     this.grenadeView.clear();
     this.waves.reset();
     this.weapons.reset();
-    this.torch.visible = false; // F turns it on
+    this.player.torch = false; // F turns it on
     this.player.reset(nav.cellX(home), nav.cellZ(home));
     this.fieldT = 0;
     this.hud.reset();
@@ -320,7 +320,7 @@ export class Game implements Host, LiveView {
       else if (e.code === 'KeyG') this.weapons.toss();
       else if (e.code === 'KeyR') this.weapons.reload();
       else if (e.code === 'KeyV') this.toggleView();
-      else if (e.code === 'KeyF') this.torch.visible = !this.torch.visible;
+      else if (e.code === 'KeyF') this.player.toggleTorch();
       else if (e.code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
     });
     addEventListener('keyup', (e) => input.keys.delete(e.code));
@@ -447,6 +447,7 @@ export class Game implements Host, LiveView {
     }
     const f = ['menu', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
     this.daylight.update(dayPart(this.live.clock), f, this.fogAmount);
+    this.torch.visible = this.player.torch;
     this.torch.intensity = this.daylight.torch;
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);
     this.renderer.render(this.scene, this.camera);
