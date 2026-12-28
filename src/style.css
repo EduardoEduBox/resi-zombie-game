@@ -207,9 +207,18 @@ button.primary:hover {
   gap: 5px;
 }
 
-.settings input {
+.settings input[type="range"] {
   accent-color: var(--lamp);
   width: 100%;
+}
+
+.settings .check {
+  display: flex;
+  gap: 9px;
+}
+
+.settings .check[hidden] {
+  display: none;
 }
 
 .settings select {
