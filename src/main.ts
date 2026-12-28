@@ -40,7 +40,7 @@ const store = {
 export type Store = typeof store;
 
 /** `fov` is the field of view from top to bottom, in degrees. */
-interface Settings { sens: number; fov: number; volume: number; music: number; quality: 'high' | 'low' }
+interface Settings { sens: number; fov: number; volume: number; music: number; quality: 'high' | 'low'; fullscreen: boolean }
 /** Also written to the page's data-state, which decides what style.css shows. */
 type GameState = 'loading' | 'menu' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
@@ -63,7 +63,7 @@ interface LiveView {
  * in multiplayer `online` stands in for that and the rules run on the server.
  */
 export class Game implements Host, LiveView {
-  settings: Settings = { sens: 1, fov: 75, volume: 0.7, music: 0.7, quality: 'high', ...store.get<Partial<Settings>>('settings', {}) };
+  settings: Settings = { sens: 1, fov: 75, volume: 0.7, music: 0.7, quality: 'high', fullscreen: false, ...store.get<Partial<Settings>>('settings', {}) };
   best = store.get('best', { score: 0, wave: 0 });
   state: GameState = 'loading';
   time = 0;
@@ -287,7 +287,14 @@ export class Game implements Host, LiveView {
   /** Browsers refuse to re-lock the pointer for about a second after Esc, so try again. */
   async lock(tries = 3) {
     try { await this.renderer.domElement.requestPointerLock(); }
-    catch { if (tries > 0 && this.state === 'playing') setTimeout(() => this.lock(tries - 1), 600); }
+    catch { if (tries > 0 && this.state === 'playing') setTimeout(() => this.lock(tries - 1), 600); return; }
+    if (this.settings.fullscreen && this.state === 'playing') this.fullscreen(true); // second, because it uses up the click that both need
+  }
+  /** The whole page and not just the canvas, which would leave out the HUD and the menus. */
+  async fullscreen(on: boolean) {
+    if (!document.fullscreenEnabled || on === !!document.fullscreenElement) return;
+    try { await (on ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen()); }
+    catch { /* refused, for example long after the last click: the game goes on in the window */ }
   }
   get locked() { return document.pointerLockElement === this.renderer.domElement; }
 
@@ -383,13 +390,16 @@ export class Game implements Host, LiveView {
     const s = this.settings;
     for (const root of document.querySelectorAll('.settings')) {
       const [sens, fov, vol, music, qual] = ['sens', 'fov', 'volume', 'music', 'quality'].map((n) => root.querySelector<HTMLInputElement | HTMLSelectElement>(`[name=${n}]`)!);
+      const full = root.querySelector<HTMLInputElement>('[name=fullscreen]')!;
+      full.parentElement!.hidden = !document.fullscreenEnabled; // such as on an iPhone
       const degrees = root.querySelector<HTMLOutputElement>('[name=degrees]')!;
-      const sync = () => { sens.value = String(s.sens); fov.value = String(s.fov); degrees.value = `${s.fov}°`; vol.value = String(s.volume); music.value = String(s.music); qual.value = s.quality; };
+      const sync = () => { sens.value = String(s.sens); fov.value = String(s.fov); degrees.value = `${s.fov}°`; vol.value = String(s.volume); music.value = String(s.music); qual.value = s.quality; full.checked = s.fullscreen; };
       sync();
       root.addEventListener('input', () => {
         s.sens = +sens.value; s.fov = +fov.value; this.#preview(); s.volume = +vol.value; this.audio.setVolume(s.volume);
         s.music = +music.value; this.audio.setMusicVolume(s.music);
         if (qual.value !== s.quality) { s.quality = qual.value as Settings['quality']; this.applyQuality(); }
+        if (full.checked !== s.fullscreen) { s.fullscreen = full.checked; this.fullscreen(s.fullscreen); }
         store.set('settings', s);
         document.dispatchEvent(new Event('settings'));
       });
