@@ -14,13 +14,10 @@
 <body>
   <!-- The address people share. The game itself is served by CloudFront (the Url output of the stack). -->
   <script>
-    const game = new URL('https://d1htvenafaewqr.cloudfront.net/');
-    const room = new URLSearchParams(location.search).get('room');
-    if (room) game.searchParams.set('room', room);
     const frame = document.createElement('iframe');
     frame.title = 'Resi Game';
-    frame.allow = 'autoplay; clipboard-write; fullscreen';
-    frame.src = game;
+    frame.allow = 'autoplay; fullscreen';
+    frame.src = 'https://d1htvenafaewqr.cloudfront.net/';
     frame.onload = () => frame.focus(); // so the keyboard reaches the game
     document.body.append(frame);
   </script>

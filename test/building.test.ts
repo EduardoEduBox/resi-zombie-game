@@ -118,7 +118,7 @@ const _o = new THREE.Vector3();
 
 /** One zombie, and a player who stands still and cannot be hurt. How long it takes to get there, and whether it ever went through something. */
 function hunt(type: ZombieType, from: Triple, to: Triple, seconds: number, { toWorld } = SITE) {
-  const room = new Room({ code: 'TEST2', open: true, map }), player = room.join('Ana', () => {}), at = toWorld(...to);
+  const room = new Room({ code: 'TEST2', map }), player = room.join('Ana', () => {}), at = toWorld(...to);
   room.waves.update = () => {};
   room.waves.findSpawn = () => null; // no way out for one that is stuck
   let struck = 0, through = 0;
@@ -181,7 +181,7 @@ test('the storeys are told apart by height', () => {
 });
 
 test('things dropped in the hall stay on its floor', () => {
-  const room = new Room({ code: 'TEST2', open: true, map }), player = room.join('Ana', () => {}), { nav } = map;
+  const room = new Room({ code: 'TEST2', map }), player = room.join('Ana', () => {}), { nav } = map;
   const [x, y, z] = toWorld(PLAN.half - 0.5, floorOf(last), PLAN.front - 0.5);
   player.hp = 10;
   for (let i = 0; i < 60; i++) {

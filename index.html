@@ -99,20 +99,15 @@
     <div class="cols">
       <div class="panel">
         <h3>New room</h3>
-        <label class="check"><input id="listed" type="checkbox" checked>Show it in the list of open rooms</label>
         <button id="create" class="primary">Create room</button>
       </div>
-      <form class="panel" id="joinForm">
-        <h3>Join with a code</h3>
-        <input id="code" type="text" autocomplete="off" spellcheck="false" aria-label="Room code" placeholder="ABCDE">
-        <button id="join" type="submit">Join room</button>
-      </form>
       <div class="panel wide">
         <h3>Open rooms</h3>
         <ul id="rooms"></ul>
-        <span id="noRooms">None yet. Create the first one.</span>
+        <span id="noRooms"></span>
       </div>
     </div>
+    <ol id="serverLog" role="log" aria-label="Server start" hidden></ol>
     <p id="lobbyStatus" role="status"></p>
     <div class="row"><button id="lobbyBack">Back</button></div>
   </section>
@@ -121,7 +116,7 @@
     <h2 class="solo">Paused</h2>
     <h2 class="online">Room <span id="pauseCode"></span></h2>
     <p class="online">The game goes on while this menu is open.</p>
-    <div class="row"><button id="resume" class="primary">Resume</button><button id="invite" class="online">Copy invite link</button><button id="quit"></button></div>
+    <div class="row"><button id="resume" class="primary">Resume</button><button id="quit"></button></div>
     <form class="settings" onsubmit="return false">
       <label>Mouse sensitivity<input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
       <label><span>Field of view <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>

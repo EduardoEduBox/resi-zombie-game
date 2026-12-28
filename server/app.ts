@@ -71,10 +71,10 @@ export function createApp({ map, origins = [], maxRooms = 4, maxPerAddress = 40,
     wss.handleUpgrade(req, socket, head, (ws) => { ws.address = address; connected(ws); });
   });
 
-  function openRoom(open: boolean) {
+  function openRoom() {
     let code: string;
     do code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join(''); while (rooms.has(code));
-    const room = new Room({ code, open, map });
+    const room = new Room({ code, map });
     rooms.set(code, room);
     log(`room ${code} opened (${rooms.size} running)`);
     let next = performance.now(), emptySince = next;
@@ -116,7 +116,8 @@ export function createApp({ map, origins = [], maxRooms = 4, maxPerAddress = 40,
       player.connection = ws; // its ping goes into the score table
       player.kick = (why) => { leave(); send({ t: 'kicked', why }); };
     };
-    const sendRooms = () => send({ t: 'rooms', list: [...rooms.values()].filter((r) => r.open && r.players.length).map((r) => r.summary) });
+    // Empty ones too: the list is the only way back for someone who lost their connection.
+    const sendRooms = () => send({ t: 'rooms', list: [...rooms.values()].map((r) => r.summary) });
 
     const refill = setInterval(() => { budget = MESSAGES; }, 1000);
     ws.on('pong', (data) => {
@@ -148,10 +149,10 @@ export function createApp({ map, origins = [], maxRooms = 4, maxPerAddress = 40,
         case 'rooms': sendRooms(); break;
         case 'create':
           if (rooms.size >= maxRooms || load > BUSY) fail('busy');
-          else enter(openRoom(m.open === true));
+          else enter(openRoom());
           break;
         case 'join': {
-          const target = rooms.get(String(m.code ?? '').toUpperCase());
+          const target = rooms.get(String(m.code));
           if (!target) fail('missing');
           else if (target !== room && target.full) fail('full');
           else if (target !== room) enter(target);

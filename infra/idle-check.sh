@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs on the instance every 30 seconds and switches it off once nobody has played for a while.
-# An instance that is off costs nothing but its disk and address; opening multiplayer wakes it.
+# An instance that is off costs nothing but its disk and address; creating a room wakes it.
 set -uo pipefail
 
 LIMIT=${IDLE_LIMIT:-300}                # seconds without players

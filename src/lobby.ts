@@ -1,13 +1,13 @@
-import { Net } from './net.ts';
+import { Net, type Report } from './net.ts';
 import { Online } from './online.ts';
 import { $ } from './dom.ts';
 import type { Game, Store } from './main.ts';
-import { CODE_LENGTH, MAX_PLAYERS, NAME_LENGTH, type ClientMessage, type KickReason, type Refusal, type RoomSummary } from './sim/protocol.ts';
+import { MAX_PLAYERS, NAME_LENGTH, type ClientMessage, type KickReason, type Refusal, type RoomSummary } from './sim/protocol.ts';
 
-// The address to hand out. The page may be shown inside another one, so its own is not always it.
-const SITE = import.meta.env.VITE_SITE_URL || `${location.origin}${location.pathname}`;
+const REFRESH = 3000; // ms between looks at the list of rooms
+const RETRY = 3;      // looks between two tries to reach a server that did not answer
 const ERRORS: Record<Refusal | KickReason, string> = {
-  missing: 'No room has that code. It may have closed.',
+  missing: 'That room has closed.',
   full: `That room already has ${MAX_PLAYERS} players.`,
   busy: 'The server has no space for another room right now. Join an open one, or try again later.',
   version: 'The game was updated. Reload the page to play online.',
@@ -21,19 +21,17 @@ export class Lobby {
   game: Game;
   store: Store;
   name: HTMLInputElement;
-  code: HTMLInputElement;
   net: Net;
   /** Waiting for the server to answer a request. */
   waiting = false;
-  connecting: Promise<boolean> | null = null;
+  /** Counts the seconds at the end of the log while the server starts. */
+  clock = 0;
 
   constructor(game: Game, store: Store) {
     this.game = game;
     this.store = store;
     this.name = $<HTMLInputElement>('nick');
-    this.code = $<HTMLInputElement>('code');
     this.name.maxLength = NAME_LENGTH;
-    this.code.maxLength = CODE_LENGTH;
     this.name.value = store.get('name', '');
     this.net = new Net({
       snapshot: (data) => game.online?.snapshot(data),
@@ -45,48 +43,43 @@ export class Lobby {
       got: (m) => game.online?.got(m),
       roster: (m) => game.online?.scores(m),
       rooms: ({ list }) => this.#showRooms(list),
-      joined: (m) => { this.#busy(false); this.status(''); game.enterOnline(new Online(game, this.net, m)); },
+      joined: (m) => { this.#busy(false); this.status(''); this.#clearLog(); game.enterOnline(new Online(game, this.net, m)); },
       error: ({ why }) => { this.#busy(false); this.status(ERRORS[why] ?? 'The server refused the request.', true); if (why === 'name') this.name.focus(); },
       kicked: ({ why }) => { game.exitOnline(); this.status(ERRORS[why] ?? 'You were removed from the room.', true); },
       closed: () => {
-        const code = game.online?.code;
-        if (code) { game.exitOnline(); this.code.value = code; }
+        const inRoom = !!game.online, { waiting } = this;
+        if (inRoom) game.exitOnline();
         this.#busy(false);
-        if (game.state === 'lobby') this.status(code ? 'The connection to the server was lost. Join again to continue.' : 'Disconnected from the server. Create or join a room to reconnect.', true);
+        this.#showRooms([]);
+        if (inRoom) this.status('The connection to the server was lost. If the room is still open, it is in the list.', true);
+        else if (waiting) this.status('Disconnected from the server. Try again.', true);
+        if (game.state === 'lobby') this.#look();
       },
     });
 
     this.#lockUntilNamed();
     this.name.oninput = () => this.#lockUntilNamed();
     this.name.onchange = () => store.set('name', this.name.value.trim());
-    this.code.oninput = () => { this.code.value = this.code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); this.#lockUntilNamed(); };
-    $('create').onclick = () => this.#act({ t: 'create', open: $<HTMLInputElement>('listed').checked });
-    $('joinForm').onsubmit = (e) => { e.preventDefault(); if (this.code.value) this.#act({ t: 'join', code: this.code.value }); };
+    $('create').onclick = () => this.#create();
     $('lobbyBack').onclick = () => this.hide();
-    $('invite').onclick = async () => {
-      const link = `${SITE}?room=${game.online?.code}`;
-      try { await navigator.clipboard.writeText(link); $('invite').textContent = 'Link copied'; }
-      catch { window.prompt('Copy this link', link); }
-      setTimeout(() => { $('invite').textContent = 'Copy invite link'; }, 2000);
-    };
-    setInterval(() => { if (game.state === 'lobby') this.net.send({ t: 'rooms' }); }, 3000);
+    let looks = 0;
+    setInterval(() => { if (game.state === 'lobby' && (this.net.open || ++looks % RETRY === 0)) this.#look(); }, REFRESH);
   }
 
   get nickname() { return this.name.value.trim(); }
 
-  /** An invitation such as ?room=ABCDE. */
-  static get invited() { return new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH) ?? ''; }
-
-  async show(code = '') {
+  show() {
     this.game.setState('lobby');
-    if (code) this.code.value = code;
     this.status('');
+    this.#clearLog();
+    this.#showRooms([]);
     this.#lockUntilNamed();
     (this.nickname ? $('create') : this.name).focus();
-    if (await this.#connect()) this.net.hello(this.nickname);
+    if (!this.net.open) $('noRooms').textContent = 'Looking for rooms';
+    this.#look();
   }
 
-  hide() { this.net.close(); this.#busy(false); this.status(''); this.game.setState('menu'); }
+  hide() { this.net.close(); this.#busy(false); this.status(''); this.#clearLog(); this.game.setState('menu'); }
 
   status(text: string, bad = false) { $('lobbyStatus').textContent = text; $('lobbyStatus').classList.toggle('bad', bad); }
 
@@ -94,31 +87,69 @@ export class Lobby {
   #lockUntilNamed() {
     const named = !!this.nickname && !this.waiting;
     $<HTMLButtonElement>('create').disabled = !named;
-    $<HTMLButtonElement>('join').disabled = !named || this.code.value.length !== CODE_LENGTH;
     for (const b of $('rooms').querySelectorAll('button')) b.disabled = !named || b.dataset.full === '1';
   }
   #busy(on: boolean) { this.waiting = on; this.#lockUntilNamed(); }
 
-  async #connect() {
-    if (this.net.open) return true;
-    if (this.connecting) return this.connecting;
-    this.status('Connecting to the server');
-    this.connecting = this.net.connect((s) => this.status(`Starting the server. It sleeps when nobody is playing, and takes about a minute to wake up (${s} s)`))
-      .then((ok) => { if (ok) this.status(''); return ok; })
-      .catch(() => { this.status('The multiplayer server cannot be reached. Try again in a moment.', true); return false; })
-      .finally(() => { this.connecting = null; });
-    return this.connecting;
+  /** Asks for the open rooms. A server that is off stays off: only creating a room starts it. */
+  async #look() {
+    if (this.net.open) { this.net.send({ t: 'rooms' }); return; }
+    if (this.waiting) return;
+    if (await this.net.reach()) this.net.hello(this.nickname);
+    else this.#showRooms([]);
   }
 
-  async #act(message: ClientMessage) {
-    if (!this.nickname) { this.status(ERRORS.name, true); this.name.focus(); return; }
+  /** False without a nickname. */
+  #ready() {
+    if (!this.nickname) { this.status(ERRORS.name, true); this.name.focus(); return false; }
     this.store.set('name', this.nickname);
     this.game.audio.unlock(); // browsers only allow sound after a click
+    this.status('');
     this.#busy(true);
-    if (!(await this.#connect()) || this.game.state !== 'lobby') { this.#busy(false); return; }
-    this.net.hello(this.nickname);
-    this.net.send(message);
+    return true;
   }
+  #ask(message: ClientMessage) { this.net.hello(this.nickname); this.net.send(message); }
+
+  #join(code: string) { if (this.#ready()) this.#ask({ t: 'join', code }); }
+
+  async #create() {
+    if (!this.#ready()) return;
+    if (!this.net.open) {
+      const log = this.#openLog();
+      try { if (!(await this.net.start(log))) return; } // left the menu meanwhile
+      catch {
+        clearInterval(this.clock);
+        this.#busy(false);
+        this.status('The multiplayer server cannot be reached. Try again in a moment.', true);
+        return;
+      }
+      clearInterval(this.clock);
+    }
+    this.#ask({ t: 'create' });
+  }
+
+  /** Shows what AWS and the server say while they start, with the seconds since the click. */
+  #openLog(): Report {
+    this.#clearLog();
+    const el = $('serverLog'), now = document.createElement('li'), since = performance.now();
+    const seconds = () => `${Math.floor((performance.now() - since) / 1000)} s`;
+    const tick = () => { now.firstElementChild!.textContent = seconds(); };
+    const cells = (...texts: string[]) => texts.map((text) => { const span = document.createElement('span'); span.textContent = text; return span; });
+    now.className = 'now';
+    now.ariaHidden = 'true'; // or it would be read out every second
+    now.append(...cells(seconds(), '', '…'));
+    el.append(now);
+    el.hidden = false;
+    this.clock = window.setInterval(tick, 1000);
+    return (from, text) => {
+      const li = document.createElement('li');
+      li.append(...cells(seconds(), from, text));
+      now.before(li);
+      tick(); // never behind the line above it
+      el.scrollTop = el.scrollHeight;
+    };
+  }
+  #clearLog() { clearInterval(this.clock); $('serverLog').hidden = true; $('serverLog').replaceChildren(); }
 
   #showRooms(list: RoomSummary[]) {
     $('rooms').replaceChildren(...list.map((r) => {
@@ -127,10 +158,11 @@ export class Lobby {
       b.type = 'button';
       b.textContent = r.players >= MAX_PLAYERS ? 'Full' : 'Join';
       b.dataset.full = r.players >= MAX_PLAYERS ? '1' : '';
-      b.onclick = () => this.#act({ t: 'join', code: r.code });
+      b.onclick = () => this.#join(r.code);
       li.append(info, b);
       return li;
     }));
+    $('noRooms').textContent = 'None yet. Create the first one.';
     $('noRooms').hidden = list.length > 0;
     this.#lockUntilNamed();
   }

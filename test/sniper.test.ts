@@ -13,7 +13,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 
 /** A player and a walker that stands still in plain view. */
 function setup() {
-  const room = new Room({ code: 'TEST3', open: true, map }), player = room.join('Ana', () => {}), { nav } = room.world;
+  const room = new Room({ code: 'TEST3', map }), player = room.join('Ana', () => {}), { nav } = room.world;
   room.waves.update = () => {};
   for (let a = 0; a < 6.3; a += 0.2) {
     const x = player.pos.x + Math.cos(a) * 5, z = player.pos.z + Math.sin(a) * 5;

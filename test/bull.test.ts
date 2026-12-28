@@ -17,7 +17,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 
 /** Someone in the car park, and a bull this far north of them. There are no waves. */
 function setup(far = 22) {
-  const room = new Room({ code: 'TEST2', open: true, map }), inbox: ServerMessage[] = [];
+  const room = new Room({ code: 'TEST2', map }), inbox: ServerMessage[] = [];
   const player = room.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : JSON.parse(JSON.stringify(m))); });
   room.waves.update = () => {};
   const { nav } = map, home: Triple = [nav.cellX(map.home), nav.ground[map.home], nav.cellZ(map.home)];

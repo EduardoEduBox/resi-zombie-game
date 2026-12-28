@@ -14,7 +14,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 
 /** A player and a walker that stands still, this far away and in plain view. */
 function setup(distance: number) {
-  const room = new Room({ code: 'TEST5', open: true, map }), inbox: ServerMessage[] = [], { nav } = room.world;
+  const room = new Room({ code: 'TEST5', map }), inbox: ServerMessage[] = [], { nav } = room.world;
   const player = room.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   room.waves.update = () => {};
   for (let a = 0; a < 6.3; a += 0.2) {

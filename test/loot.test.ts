@@ -12,7 +12,7 @@ let map: Collision;
 before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
 
 function setup(names = ['Ana']) {
-  const room = new Room({ code: 'TEST6', open: true, map }), players = names.map((n) => room.join(n, () => {})), [player] = players;
+  const room = new Room({ code: 'TEST6', map }), players = names.map((n) => room.join(n, () => {})), [player] = players;
   room.waves.update = () => {};
   const drop = (kind: PickupKind) => { room.pickups.drop(kind, player.pos.x, player.pos.z); room.tick(); };
   /** What this many zombies of a kind leave behind, each on ground that was empty before. */

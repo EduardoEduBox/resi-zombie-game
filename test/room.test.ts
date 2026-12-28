@@ -18,7 +18,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 
 /** A room without a network: messages end up in `inbox`, decoded unless they are snapshots. */
 function setup(names = ['Ana']) {
-  const room = new Room({ code: 'TEST2', open: true, map });
+  const room = new Room({ code: 'TEST2', map });
   const people = names.map((name) => {
     const inbox: ServerMessage[] = [], kicks: KickReason[] = [];
     const player = room.join(name, (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : JSON.parse(JSON.stringify(m))); });
