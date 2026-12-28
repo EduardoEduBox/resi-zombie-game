@@ -3,6 +3,7 @@ import type { Rig } from './characters.ts';
 import type { Game, Input } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
+import { onHorns } from './sim/bull.ts';
 import type { HostPlayer } from './sim/host.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
 import { ROLL } from './sim/roll.ts';
@@ -57,6 +58,8 @@ export class Player implements HostPlayer, SurvivorPose {
   torch = false;               // the flashlight is on
   stamina = 1;
   acidT = 0;
+  held = -1;                   // the zombie that carries the player along
+  dazed = 0;                   // seconds of being unable to do anything
   outside = 0;                 // seconds out of the horde's reach
   deadT = 0;
 
@@ -100,6 +103,8 @@ export class Player implements HostPlayer, SurvivorPose {
     this.tpDist = TP.back;
     this.aim = 0;
     this.deadT = 0;
+    this.held = -1;
+    this.dazed = 0;
     this.outside = 0;
     this.recoil = 0;
     this.shakeAmt = 0;
@@ -110,12 +115,14 @@ export class Player implements HostPlayer, SurvivorPose {
   }
 
   get alive() { return this.hp > 0; }
+  /** On the horns of a bull, or dazed: neither moves nor fights. */
+  get helpless() { return this.held >= 0 || this.dazed > 0; }
   get grenades() { return this.game.weapons.grenades; }
   get guns() { return this.game.weapons.guns; }
   get swing() { return this.game.weapons.swing; }
 
   look(dx: number, dy: number, sens: number) {
-    const k = sens * lerp(1, this.game.weapons.scoped ? 0.2 : 0.6, this.aim);
+    const k = sens * lerp(1, this.game.weapons.scoped ? 0.2 : 0.6, this.aim) * (this.dazed > 0 ? 0.4 : 1);
     this.yaw -= dx * k;
     this.pitch = clamp(this.pitch - dy * k, -1.45, 1.45);
   }
@@ -130,12 +137,16 @@ export class Player implements HostPlayer, SurvivorPose {
 
   /** What a blow does besides costing health. */
   feel(amount: number, from: Point | null, knock: number, lift = 0) {
-    if (lift) { this.knock.set(0, 0, 0); this.vy = lift; this.onGround = false; this.air = 1; this.flung = true; }
+    if (lift) { this.knock.set(0, 0, 0); this.vy = lift; this.onGround = false; this.air = 1; this.flung = true; this.held = -1; } // online this comes before the page sees the bull stop
     if (from && knock) this.knock.add(_d.set(this.pos.x - from.x, 0, this.pos.z - from.z).normalize().multiplyScalar(knock));
     this.shakeAmt = Math.min(1, this.shakeAmt + amount / 45);
     this.game.audio.hurt();
     this.game.hud.hurt(from, amount);
   }
+
+  seize(by: number) { this.held = by; this.roll = 0; }
+  release() { this.held = -1; }
+  daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds); this.roll = 0; }
 
   heal(n: number) { this.hp = Math.min(this.maxHp, this.hp + n); }
 
@@ -178,7 +189,8 @@ export class Player implements HostPlayer, SurvivorPose {
       this.knock.set(0, 0, 0);
       this.vy = 0;
       this.sprinting = this.moving = false;
-      this.roll = 0;
+      this.roll = this.dazed = 0;
+      this.held = -1;
     }
     this.deadT += dt;
     this.aim = lerp(this.aim, 0, damp(14, dt));
@@ -188,9 +200,25 @@ export class Player implements HostPlayer, SurvivorPose {
     this.#stayInWorld(dt);
   }
 
+  /** On the horns of a bull: where it goes, the player goes. False once it has stopped. */
+  #carried(dt: number) {
+    const bull = this.game.live.zombies.find((z) => z.id === this.held);
+    if (bull?.state !== 'charge') { this.held = -1; return false; }
+    onHorns(bull, this.game.world.nav, this.pos);
+    this.vel.set(0, 0, 0);
+    this.onGround = this.sprinting = this.moving = false;
+    this.air += dt;
+    this.gait = 0;
+    this.shakeAmt = Math.max(this.shakeAmt, 0.45);
+    poseSurvivor(this.rig, this.gunMount, this);
+    return true;
+  }
+
   update(dt: number, ctl: Input) {
     if (!this.alive) { this.#lie(dt); return; }
     this.#drain(dt);
+    this.dazed = Math.max(0, this.dazed - dt);
+    if (this.held >= 0 && this.#carried(dt)) return;
     this.aim = lerp(this.aim, ctl.aim ? 1 : 0, damp(14, dt));
 
     _fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -332,6 +360,11 @@ export class Player implements HostPlayer, SurvivorPose {
     const t = this.game.time, sh = this.shakeAmt * 0.05;
     const bob = Math.min(1, this.gait / WALK) * (1 - this.aim * 0.8) * (1 - this.tp);
     camera.rotation.set(this.pitch + this.recoil * 0.035 + Math.sin(t * 47) * sh, this.yaw + Math.sin(t * 39 + 1) * sh, Math.sin(t * 43 + 2) * sh, 'YXZ');
+    if (this.dazed > 0) { // the world sways
+      const k = Math.min(1, this.dazed / 0.7);
+      camera.rotation.x += Math.sin(t * 2.1) * 0.07 * k;
+      camera.rotation.z += Math.sin(t * 2.8) * 0.14 * k;
+    }
     camera.position.copy(this.eye);
     camera.position.y += Math.abs(Math.sin(this.phase)) * 0.045 * bob - 0.02 * bob;
     if (this.roll) {

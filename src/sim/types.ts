@@ -1,6 +1,6 @@
 import type { Point } from './util.ts';
 
-export type ZombieType = 'walker' | 'runner' | 'bloater' | 'flyer' | 'brute';
+export type ZombieType = 'walker' | 'runner' | 'bloater' | 'flyer' | 'brute' | 'bull';
 
 export interface ZombieDef {
   name: string;
@@ -19,6 +19,8 @@ export interface ZombieDef {
   /** How hard it is to push around; 1 when left out. */
   weight?: number;
   flies?: boolean;
+  /** Has a health bar at the top of the screen, is not slowed or pushed by shots, and leaves supplies behind on the way. */
+  boss?: boolean;
 }
 
 export const TYPES: Record<ZombieType, ZombieDef> = {
@@ -30,12 +32,14 @@ export const TYPES: Record<ZombieType, ZombieDef> = {
   bloater: { name: 'Bloater', hp: 430, speed: [1.35, 1.6], scale: 1.22, bodyR: 0.66, headR: 0.24, radius: 0.7, score: 400, headMult: 1.7, arms: 0.1, weight: 5.7 },
   // Circles out of reach, then swoops. Two pistol shots bring it down.
   flyer: { name: 'Harpy', hp: 60, speed: [4.4, 5.4], scale: 1, bodyR: 0.27, headR: 0.21, radius: 0.5, score: 200, headMult: 2.4, arms: 0.04, flies: true },
-  // The boss. Throws rocks from range, and a punch that sends people flying.
-  brute: { name: 'Brute', hp: 3000, speed: [3.4, 3.8], scale: 1.45, bodyR: 0.5, headR: 0.2, radius: 0.95, score: 2000, headMult: 1.5, arms: 0.5, weight: 30 },
+  // A boss. Throws rocks from range, and a punch that sends people flying.
+  brute: { name: 'Brute', hp: 3000, speed: [3.4, 3.8], scale: 1.45, bodyR: 0.5, headR: 0.2, radius: 0.95, score: 2000, headMult: 1.5, arms: 0.5, weight: 30, boss: true },
+  // A boss three times the size of a bull. Charges, stomps, and brings buildings down on those who hide in them.
+  bull: { name: 'Bull', hp: 2700, speed: [6.3, 6.7], scale: 3, bodyR: 0.23, headR: 0.15, radius: 1.5, score: 2500, headMult: 1.5, arms: 0.55, weight: 60, boss: true },
 };
 // Sent as 3 bits (types) and 5 bits (states), see protocol.ts.
 export const TYPE_NAMES = Object.keys(TYPES) as ZombieType[];
-export const STATES = ['spawn', 'chase', 'claw', 'scratch', 'crouch', 'leap', 'recover', 'vomit', 'slam', 'dead', 'poise', 'swoop', 'punch', 'throw'] as const;
+export const STATES = ['spawn', 'chase', 'claw', 'scratch', 'crouch', 'leap', 'recover', 'vomit', 'slam', 'dead', 'poise', 'swoop', 'punch', 'throw', 'brace', 'charge', 'stomp'] as const;
 export type ZombieAction = (typeof STATES)[number];
 
 /** Everything a zombie's pose follows from. */

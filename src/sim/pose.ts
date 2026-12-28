@@ -11,6 +11,8 @@ const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(),
 
 /** Height of the middle of a body lying down, for those not as thin as a walker. */
 const LYING: Partial<Record<ZombieType, number>> = { bloater: 0.5, brute: 0.6 };
+/** How far from its middle anything of a zombie can be, squared and for a scale of 1. A bull rears up higher than others. */
+const BROAD: Partial<Record<ZombieType, number>> = { bull: 11 };
 
 export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
   const r = rig, t = z.t, sw = Math.sin(z.phase), cw = Math.cos(z.phase);
@@ -71,6 +73,14 @@ export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
   } else if (z.type === 'brute') {
     legs(0.65, 0.8);
     poseBrute(r, z, sw, cw, amt, idle);
+  } else if (z.type === 'bull') {
+    poseBull(r, z, amt, time);
+    if (z.state === 'dead') { // on its side; only for those who come too late to see it fall
+      const e = clamp(t / 0.55, 0, 1) ** 2;
+      root.rotation.z = 1.45 * e;
+      root.position.y += 0.6 * e;
+      return;
+    }
   } else {
     legs(0.35, 0.45);
     r.hips.position.y -= Math.abs(cw) * 0.03 * amt;
@@ -95,7 +105,7 @@ export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
     }
   }
 
-  if (z.climb && z.state === 'chase') { r.armL.rotation.x = -2.6 + sw * 0.4; r.armR.rotation.x = -2.6 - sw * 0.4; r.legL.rotation.x = -0.9; r.shinL.rotation.x = 1.2; }
+  if (z.climb && z.state === 'chase' && z.type !== 'bull') { r.armL.rotation.x = -2.6 + sw * 0.4; r.armR.rotation.x = -2.6 - sw * 0.4; r.legL.rotation.x = -0.9; r.shinL.rotation.x = 1.2; }
   if (z.state === 'spawn') { // claws its way out of the ground
     const k = clamp(t / 1.05, 0, 1), e = 1 - (1 - k) ** 2;
     root.position.y -= (1 - e) * 1.9 * r.root.scale.x;
@@ -150,6 +160,85 @@ function poseBrute(r: Rig, z: ZombiePose, sw: number, cw: number, amt: number, i
   }
 }
 
+/** A swing forward and back of a leg, whose lower half folds on the way forward. */
+const gallop = (leg: THREE.Object3D, lower: THREE.Object3D, phase: number, reach: number, fold: number) => { leg.rotation.x -= Math.sin(phase) * reach; lower.rotation.x = Math.max(0, Math.cos(phase)) * fold; };
+
+/** A leg of a bull: which way its joint bends, both lengths, and by how much it is bent and leans when it stands. */
+const FRONT = { way: 1, upper: 0.5, lower: 0.57, bent: 0, lean: 0 }, HIND = { way: -1, upper: 0.514, lower: 0.532, bent: 0.33, lean: 0.168 };
+/** Bends a leg whose upper end is only `height` above the ground. `pitch` is that of the hips. */
+function crouch(leg: THREE.Object3D, shin: THREE.Object3D, height: number, { way, upper, lower, bent, lean }: typeof FRONT, pitch: number) {
+  const fold = Math.PI - Math.acos(clamp((upper * upper + lower * lower - height * height) / (2 * upper * lower), -1, 1));
+  if (fold <= bent || shin.rotation.x * way >= fold - bent) return; // straight, or lifted higher than that
+  shin.rotation.x = (fold - bent) * way;
+  leg.rotation.x = (lean - Math.asin(clamp((lower * Math.sin(fold)) / height, -1, 1))) * way - pitch;
+}
+
+/** On four legs. Turning the hips lifts or lowers its front, and the legs turn back by as much to stay upright. */
+function poseBull(r: Rig, z: ZombiePose, amt: number, time: number) {
+  const { t, phase, state } = z, neck = r.neck!, limb = r.limb!, claw = r.claw!, tail = r.tail!; // every bull has them
+  const slow = Math.sin(time * 1.3 + z.id), twitch = Math.sin(time * 7 + z.id) * Math.max(0, Math.sin(time * 0.9 + z.id));
+  const run = state === 'charge' ? 1 : amt, reach = state === 'charge' ? 0.85 : 0.6;
+  let pitch = Math.sin(phase + 0.9) * 0.06 * run, drop = 0, back = 0; // of the hips: turned, lowered, and moved
+  let bow = 0.42 + slow * 0.05 + Math.sin(phase) * 0.08 * run, face = 0.1 - 0.25 * run; // the neck lowered, and the head turned up: 0 is a head that hangs
+  let raise = -0.95 + Math.sin(phase) * 0.12 * run, hang = 0.2 + slow * 0.1;             // the arm on its back
+  let frontL = 0, frontR = 0, foldL = 0, foldR = 0, hind = 0;
+
+  if (state === 'brace') {
+    const k = clamp(t / 0.4, 0, 1), last = clamp((t - 1.6) / 0.3, 0, 1), paw = Math.sin(t * 8);
+    pitch = 0.13 * k; drop = 0.03 * k + 0.05 * last; back = -0.1 * last;
+    bow = lerp(bow, 0.72, k); face = lerp(face, -1.35, k);
+    frontL = -0.25 * k; foldL = 0.3 * k;
+    frontR = (-0.35 + 0.45 * paw) * k; foldR = Math.max(0, paw) * 0.9 * k; // scrapes the ground
+    raise = lerp(raise, -0.25 + Math.sin(t * 23) * 0.08, k); hang = lerp(hang, -0.9, k); // the arm reaches out
+    r.root.position.x += Math.sin(t * 61) * 0.02 * k * (1 + 2 * last);
+  } else if (state === 'charge') {
+    const k = clamp(t / 0.2, 0, 1);
+    pitch += 0.1; bow = lerp(0.72, 0.66, k); face = -1.35; raise = lerp(-0.25, -1.25, k); hang = lerp(-0.9, 0.7, k);
+  } else if (state === 'stomp') {
+    const up = clamp(t / 0.5, 0, 1), down = clamp((t - 1.12) / 0.18, 0, 1), rest = clamp((t - 1.6) / 0.5, 0, 1);
+    const k = up * up * (3 - 2 * up) * (1 - down * down), hit = down * (1 - rest), kick = Math.sin(t * 15) * k;
+    pitch = -1.02 * k + 0.16 * hit; drop = 0.1 * k + 0.09 * hit; back = -0.12 * k;
+    bow = lerp(bow, 0.05, k) + 0.35 * hit; face = lerp(face, -0.8, Math.max(k, hit));
+    frontL = (-0.75 + 0.55 * kick) * k; frontR = (-0.75 - 0.55 * kick) * k; foldL = (0.95 + 0.6 * kick) * k; foldR = (0.95 - 0.6 * kick) * k;
+    hind = -0.12 * k + 0.1 * hit;
+    raise = lerp(raise, 0.15 + Math.sin(t * 19) * 0.25, k); hang = lerp(hang, -1.6, k);
+  } else if (state === 'recover') { // comes to itself again
+    const k = 1 - clamp((t - 0.5) / 0.8, 0, 1), shake = Math.sin(t * 17) * k;
+    pitch = 0.1 * k; bow = lerp(bow, 0.75, k); face = lerp(face, -0.5, k);
+    neck.rotation.y = shake * 0.25;
+    frontL = -0.3 * k; frontR = 0.12 * k; foldL = 0.25 * k;
+  }
+
+  r.hips.position.set(0, r.dims.hip - drop - Math.abs(Math.cos(phase)) * 0.03 * run, r.dims.joints!.hips![2] + back);
+  r.hips.rotation.set(pitch, 0, Math.sin(phase) * 0.03 * run);
+  r.torso.rotation.set(Math.sin(phase + 2.4) * 0.05 * run, 0, 0);
+  r.armL.rotation.set(frontL - pitch, 0, 0); r.armR.rotation.set(frontR - pitch, 0, 0);
+  r.legL.rotation.set(hind - pitch, 0, 0); r.legR.rotation.set(hind - pitch, 0, 0);
+  r.foreL.rotation.set(0, 0, 0); r.foreR.rotation.set(0, 0, 0); r.shinL.rotation.set(0, 0, 0); r.shinR.rotation.set(0, 0, 0);
+  if (run > 0 && (state === 'chase' || state === 'charge')) {
+    gallop(r.armL, r.foreL, phase, reach * run, 1.2 * run); gallop(r.armR, r.foreR, phase - 0.75, reach * run, 1.2 * run);
+    gallop(r.legL, r.shinL, phase + 2.7, reach * run, -0.8 * run); gallop(r.legR, r.shinR, phase + 2.1, reach * run, -0.8 * run);
+  } else {
+    r.foreL.rotation.x = foldL; r.foreR.rotation.x = foldR;
+    const front = r.hips.position.y + 0.02 - Math.sin(pitch) * 1.1, rear = r.hips.position.y - 0.02;
+    crouch(r.armL, r.foreL, front, FRONT, pitch); crouch(r.armR, r.foreR, front, FRONT, pitch); crouch(r.legL, r.shinL, rear, HIND, pitch); crouch(r.legR, r.shinR, rear, HIND, pitch);
+  }
+  neck.rotation.set(bow - pitch, state === 'recover' ? neck.rotation.y : slow * 0.12 * (1 - run), 0);
+  r.head.rotation.set(face - bow, twitch * 0.12, slow * 0.1 + twitch * 0.1);
+  limb.rotation.set(raise, 0, -0.22 + twitch * 0.1);
+  claw.rotation.set(hang - raise, 0, twitch * 0.3);
+  tail.rotation.set(0.12 + 0.75 * run + Math.sin(phase * 2) * 0.12 * run - pitch * 0.5, 0, Math.sin(time * 1.9 + z.id) * 0.25);
+}
+
+/** The parts of a bull that can be hit: from where, to where, and how thick. The first one is its head. */
+function bullShape(r: Rig): [THREE.Vector3, THREE.Vector3, number][] {
+  const { headR, bodyR } = TYPES.bull, at = (part: THREE.Object3D, x = 0, y = 0, z = 0) => part.localToWorld(new THREE.Vector3(x, y, z));
+  r.root.updateMatrixWorld(true);
+  const shoulder = at(r.torso, 0, 0.05, 1.12), chin = at(r.head), elbow = at(r.claw!);
+  const legs = ([[r.armL, r.foreL], [r.armR, r.foreR], [r.legL, r.shinL], [r.legR, r.shinR]] as const).flatMap(([upper, lower]): [THREE.Vector3, THREE.Vector3, number][] => [[at(upper), at(lower), 0.09], [at(lower), at(lower, 0, -0.5, 0.04), 0.065]]);
+  return [[at(r.head, 0, -0.06, 0.03), at(r.head, 0, -0.46, 0.02), headR], [at(r.hips, 0, 0.1, 0), shoulder, bodyR], [at(r.neck!), chin, 0.13], ...legs, [at(r.limb!), elbow, 0.08], [elbow, at(r.claw!, 0, -0.55, 0), 0.06]];
+}
+
 /** The arms are wings: rotation.z spreads and beats them, rotation.x twists them. */
 function poseFlyer(r: Rig, z: ZombiePose, sw: number, cw: number, amt: number) {
   const { t } = z;
@@ -185,6 +274,10 @@ export function hitTestRig(rig: Rig, z: ZombiePose, origin: THREE.Vector3, dir: 
     if (d2 > r * r) return Infinity;
     return Math.max(0, onRay.distanceTo(origin) - Math.sqrt(r * r - d2));
   };
+  if (z.type === 'bull') {
+    const [[p0, p1, r], ...rest] = bullShape(rig), skull = capsule(p0, p1, r * s), flesh = Math.min(...rest.map(([q0, q1, k]) => capsule(q0, q1, k * s))), dist = Math.min(skull, flesh);
+    return dist > far || dist === Infinity ? null : { id: z.id, type: z.type, dist, head: skull <= flesh + 0.08 };
+  }
   rig.head.getWorldPosition(b);
   // Broad phase around the middle of the body.
   a.copy(z.pos).lerp(b, 0.5);
@@ -230,7 +323,7 @@ export function hitTestStates(list: ZombiePose[], time: number, origin: THREE.Ve
     a.copy(z.pos).setY(z.pos.y + 0.9);
     ray.origin.copy(origin);
     ray.direction.copy(dir);
-    if (ray.distanceSqToPoint(a) > 6 * TYPES[z.type].scale ** 2) continue; // not worth posing
+    if (ray.distanceSqToPoint(a) > (BROAD[z.type] ?? 6) * TYPES[z.type].scale ** 2) continue; // not worth posing
     best = hitTestRig(posed(z, time), z, origin, dir, best ? best.dist : far) ?? best;
   }
   return best;

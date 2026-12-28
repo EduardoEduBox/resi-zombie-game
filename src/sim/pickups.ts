@@ -72,7 +72,7 @@ export class Pickups {
     };
     const low = killer.hp < 45, roll = Math.random();
     const gun = Math.random() < zombie.def.arms ? this.anyGun() : undefined;
-    if (zombie.type === 'brute') this.scatter(zombie, [...GUNS.filter((k) => this.host.players.some((p) => p.guns.includes(k))), 'med', 'battery', ...(gun ? [gun] : [])]);
+    if (zombie.def.boss) this.scatter(zombie, [...GUNS.filter((k) => this.host.players.some((p) => p.guns.includes(k))), 'med', 'battery', ...(gun ? [gun] : [])]);
     else if (zombie.type === 'bloater') { this.drop(gun ?? this.anyAmmo(), x, z, y); if (low) beside('med', 1); if (roll < 0.35) beside('vest', -1); else if (roll < 0.6) beside('battery', -1); }
     else if (gun) this.drop(gun, x, z, y);
     else if (roll < (low ? 0.16 : 0.07)) this.drop('med', x, z, y);

@@ -139,10 +139,10 @@ function hunt(type: ZombieType, from: Triple, to: Triple, seconds: number, { toW
   return { t: Infinity, through };
 }
 
-test('every kind of zombie climbs the stairs, comes down again, and goes through no wall', () => {
+test('every kind of zombie that fits climbs the stairs, comes down again, and goes through no wall', () => {
   // From all over the street, as the two grids of the navigation meet at the entrance.
   const streets = [-2.6, -1.1, -0.4, 0, 0.3, 0.9, 2.2].map((u, i): Triple => [u, 0, STREET[2] + (i % 3) * 0.13]);
-  for (const type of TYPE_NAMES) for (const [from, to] of [...streets.map((s) => [s, TOP]), [TOP, STREET], [TOP, WAY[1]]]) {
+  for (const type of TYPE_NAMES.filter((t) => t !== 'bull')) for (const [from, to] of [...streets.map((s) => [s, TOP]), [TOP, STREET], [TOP, WAY[1]]]) {
     const { t, through } = hunt(type, from, to, 45);
     assert.ok(t < Infinity, `a ${type} never got from ${from.map((n) => n.toFixed(1))} to ${to.map((n) => n.toFixed(1))}`);
     assert.equal(through, 0, `a ${type} went through something`);

@@ -8,7 +8,7 @@ import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 14;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 15;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -80,6 +80,7 @@ export type ServerMessage =
   | { t: 'kicked'; why: KickReason }
   | { t: 'place'; why: PlaceReason; seq: number; p: Triple }
   | { t: 'hurt'; n: number; hp: number; armor: number; from: Triple | null; knock: number; lift: number }
+  | { t: 'daze'; /** For how many seconds. */ s: number }
   | { t: 'mark'; head: boolean; kill: boolean }
   | { t: 'got'; k: PickupKind | SupplyKind }
   | { t: 'ev'; at: number; ev: GameEvent[] }

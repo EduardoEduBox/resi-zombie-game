@@ -31,7 +31,14 @@ export interface HostPlayer {
   readonly guns: readonly GunKind[];
   /** Seconds until acid may burn again. */
   acidT?: number;
+  /** Id of the zombie that carries them along and decides where they are, or -1. */
+  readonly held: number;
   damage(amount: number, from: Point | null, knock?: number, lift?: number): void;
+  /** Caught by a zombie, which moves them from now on, and let go by it. */
+  seize(by: number): void;
+  release(): void;
+  /** For this many seconds they can do nothing but look around. */
+  daze(seconds: number): void;
   collect(kind: PickupKind | SupplyKind): void;
 }
 
@@ -57,7 +64,8 @@ export interface Host {
 
 /** What happens in the simulation. `p` is where, `k` a kind and `h` 1 for a headshot. */
 export type SimEvent =
-  | { e: 'spawn' | 'roar' | 'shriek' | 'swipe' | 'slam' | 'punch'; p: Triple }
+  | { e: 'spawn' | 'roar' | 'shriek' | 'swipe' | 'slam' | 'punch' | 'stomp'; p: Triple }
+  | { e: 'bellow' | 'ram'; p: Triple; /** Number of the building that a bull is about to hit, or has hit; -1 when it goes for a player. */ b: number }
   | { e: 'groan'; k: ZombieType; p: Triple }
   | { e: 'hit'; z: number; k: ZombieType; h: 0 | 1; p: Triple; d: Triple; by?: number }
   | { e: 'die'; z: number; k: ZombieType; p: Triple; at: Triple }
@@ -79,6 +87,7 @@ export type RoomEvent =
   | { e: 'joined' | 'left'; name: string }
   | { e: 'shot'; by: number; w: GunKind; to: Triple[] }
   | { e: 'cut'; by: number; b: Blow }
+  | { e: 'held'; id: number; by: number }
   | { e: 'down'; id: number; name: string }
   | { e: 'over'; n: number };
 

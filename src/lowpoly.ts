@@ -49,6 +49,33 @@ export const tube = (r0: number, r1: number, h: number, color: string, o: PartOp
 /** A tube one can look into: `r` outside, `hole` inside. */
 export const pipe = (r: number, hole: number, h: number, color: string, o: PartOptions & { seg?: number } = {}) => finish(new THREE.LatheGeometry(
   [[hole, -h / 2], [r, -h / 2], [r, h / 2], [hole, h / 2], [hole, -h / 2]].map(([x, y]) => new THREE.Vector2(x, y)), o.seg ?? 6), color, o);
+/** A cross-section of a body: where its middle is, and half its width and height. */
+export type Ring = [y: number, z: number, w: number, h: number];
+/** A body along z, through all these cross-sections. */
+export function hull(rings: Ring[], color: string, o: PartOptions & { seg?: number } = {}) {
+  const n = o.seg ?? 8, v: number[] = [];
+  const at = ([y, z, w, h]: Ring, i: number): Triple => { const a = ((i + 0.5) / n) * Math.PI * 2; return [Math.cos(a) * w, y + Math.sin(a) * h, z]; };
+  for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [at(rings[k], i), at(rings[k], i + 1), at(rings[k + 1], i + 1), at(rings[k + 1], i)];
+    v.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  for (const [ring, back] of [[rings[0], true], [rings.at(-1)!, false]] as const) for (let i = 1; i < n - 1; i++) {
+    const [p, q] = back ? [i + 1, i] : [i, i + 1];
+    v.push(...at(ring, 0), ...at(ring, p), ...at(ring, q));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return finish(g, color, o);
+}
+/** A bent tube through these points, each with the radius it has there. */
+export function bent(points: [x: number, y: number, z: number, r: number][], color: string, o: { seg?: number; jitter?: number } = {}) {
+  return points.slice(1).map(([x1, y1, z1, r1], i) => {
+    const [x0, y0, z0, r0] = points[i], d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), length = d.length();
+    const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(length)));
+    return tube(r1, r0, length * 1.06, color, { ...o, p: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r: [e.x, e.y, e.z] });
+  });
+}
 /** Flat polygon seen from both sides; every corner must be visible from the first. */
 export function sheet(points: Triple[], color: string, o: PartOptions = {}) {
   const v: number[] = [];

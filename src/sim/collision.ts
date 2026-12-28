@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
+import { BULL } from './bull.ts';
 import { HOUSES, clearLots, lotTriangles, measureEdges, type Edge } from './building.ts';
 import { NavGrid } from './nav.ts';
 import type { Triple } from './util.ts';
@@ -22,6 +23,8 @@ export class Collision {
   bounds!: THREE.Box3;
   bvh!: MeshBVH;
   nav!: NavGrid;
+  /** The same for a bull, which is too large for the buildings and for narrow places. */
+  wide!: NavGrid;
   /** Where the scan and the lots of the buildings meet. */
   edges!: Edge[];
   /** Cell of the car park where players start. */
@@ -43,10 +46,12 @@ export class Collision {
     this.nav = new NavGrid(positions, this.bounds, HOUSES);
     this.home = this.nav.nearestOpen(-3, 16);
     this.nav.setHome(this.nav.cellX(this.home), this.nav.cellZ(this.home));
+    this.wide = this.nav.roomy(BULL.room);
+    this.wide.setHome(this.nav.cellX(this.home), this.nav.cellZ(this.home));
   }
 
-  /** The same map with a flow field of its own. */
-  fork(): Collision { return Object.create(this, { nav: { value: this.nav.fork() } }); }
+  /** The same map with flow fields of its own. */
+  fork(): Collision { return Object.create(this, { nav: { value: this.nav.fork() }, wide: { value: this.wide.fork() } }); }
 
   /** Nearest hit of a ray with the map, or null. `dir` must be normalised. */
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, far = 300): THREE.Intersection | null {

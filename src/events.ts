@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { Game } from './main.ts';
 import type { Player } from './player.ts';
+import { BULL } from './sim/bull.ts';
 import type { GameEvent } from './sim/host.ts';
 import type { ZombieType } from './sim/types.ts';
 import { clamp, type Triple } from './sim/util.ts';
 import { GRENADE, describeGrenades, describeSupply } from './sim/weapons.ts';
 
-export const BLOOD: Record<ZombieType, string> = { walker: '#7a1512', runner: '#a3201a', bloater: '#8fb52a', flyer: '#7d1f48', brute: '#7a1512' };
+export const BLOOD: Record<ZombieType, string> = { walker: '#7a1512', runner: '#a3201a', bloater: '#8fb52a', flyer: '#7d1f48', brute: '#7a1512', bull: '#8a1218' };
 const HINTS: Partial<Record<number, string>> = { 1: 'Walkers: slow, and they claw up close', 2: 'Leapers: they crouch, then pounce', 3: 'Bloaters: dodge the acid, jump the slam', 5: 'Harpies: when one shrieks above you, move' };
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -53,6 +54,29 @@ export function playEvent(game: Game, ev: GameEvent) {
       break;
     case 'puddle': fx.puddle(at(ev.p), ev.r, ev.life); break;
     case 'roar': audio.roar(at(ev.p)); jolt(player, ev.p, 0.5, 30); break;
+    case 'bellow':
+      audio.bellow(at(ev.p));
+      jolt(player, ev.p, 0.35, 30);
+      if (ev.b >= 0 && ev.b === game.world.nav.buildingAt(player.pos)) hud.banner('Cowardice is death!', 'Get out of the building');
+      break;
+    case 'stomp':
+      fx.shockwave(at(ev.p), BULL.stomp.reach);
+      fx.burst(at(ev.p, 0.2), { n: 36, color: '#8d7b62', speed: 7, size: 0.16, life: 0.9 });
+      audio.slam(_p);
+      jolt(player, ev.p, 1, 18);
+      break;
+    case 'ram': {
+      const { nav } = game.world;
+      fx.burst(at(ev.p, 2), { n: 44, color: '#cdbf9f', speed: 7, size: 0.18, life: 1.1 });
+      audio.crash(_p);
+      audio.slam(_p);
+      jolt(player, ev.p, 0.8, 25);
+      if (nav.buildingAt(player.pos) !== ev.b) break;
+      player.shakeAmt = 1.8; // plaster falls on those inside
+      _p.copy(player.pos).setY(player.pos.y + 2.4);
+      fx.burst(_p, { n: 40, color: '#d8d0bc', speed: 2.2, size: 0.07, life: 1.2, gravity: 7 });
+      break;
+    }
     case 'punch':
       fx.burst(at(ev.p), { n: 14, color: '#b9ab92', speed: 4, size: 0.09 });
       audio.slam(_p);

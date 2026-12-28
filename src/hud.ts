@@ -4,14 +4,14 @@ import { $ } from './dom.ts';
 import { Feed } from './feed.ts';
 import type { Game } from './main.ts';
 import type { Online } from './online.ts';
-import type { ZombieState, ZombieType } from './sim/types.ts';
+import { TYPES, TYPE_NAMES, type ZombieState, type ZombieType } from './sim/types.ts';
 import type { Point } from './sim/util.ts';
 import { colorOf } from './teammate.ts';
 
 const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minimap
 const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Knife' : WEAPONS[k].name);
-const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e' };
-const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3 };
+const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
+const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
 const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
@@ -76,7 +76,7 @@ export class Hud {
   reset() { this.vig = 0; this.feed.clear(); this.el.team.replaceChildren(); this.el.board.hidden = this.el.lag.hidden = true; this.warn(''); for (const k of ['banner', 'toast', 'marker', 'hurtDir'] as const) this.el[k].classList.remove('on'); }
 
   update(dt: number) {
-    const { player, weapons, live: { waves, zombies }, score, online, mapOnly } = this.game;
+    const { player, weapons, live: { waves, zombies }, score, online, mapOnly, bullOnly } = this.game;
     const hp = Math.ceil(player.hp);
     this.#text('hp', String(hp));
     this.el.hud.classList.toggle('low', hp <= 30);
@@ -88,9 +88,9 @@ export class Hud {
 
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
-    this.#text('wave', mapOnly ? 'Map test' : over ? `New game in ${Math.ceil(waves.timer)}` : fight ? `Wave ${waves.n}` : `Wave ${waves.n + 1} in ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', mapOnly ? 'No zombies' : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : 'Press Enter to start now');
-    this.#drawBosses(zombies.filter((z) => z.type === 'brute' && z.state !== 'dead'));
+    this.#text('wave', mapOnly ? 'Map test' : bullOnly ? 'Bull test' : over ? `New game in ${Math.ceil(waves.timer)}` : fight ? `Wave ${waves.n}` : `Wave ${waves.n + 1} in ${Math.max(0, Math.ceil(waves.timer))}`);
+    this.#text('waveNote', mapOnly ? 'No zombies' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'No other zombies' : 'Press Enter for another one') : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : 'Press Enter to start now');
+    this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
     if (online) this.#drawTeam(online, over);
     this.#text('score', score.toLocaleString('en-US'));
 
@@ -124,6 +124,7 @@ export class Hud {
     this.el.scope.hidden = !scoped;
     this.el.cross.hidden = scoped;
 
+    document.body.classList.toggle('dazed', player.dazed > 0);
     this.vig = Math.max(0, this.vig - dt * 1.4);
     this.el.vignette.style.opacity = String(Math.max(this.vig, hp <= 30 ? 0.45 + Math.sin(this.game.time * 5) * 0.15 : 0));
 
@@ -136,8 +137,9 @@ export class Hud {
     const { bosses } = this.el;
     if (bosses.children.length !== list.length) {
       bosses.replaceChildren(...list.map(() => { const li = document.createElement('li'); li.className = 'bar'; li.append(document.createElement('i')); return li; }));
-      bosses.dataset.label = list.length > 1 ? `${list.length} Brutes` : 'Brute';
     }
+    const kinds = TYPE_NAMES.map((k) => [TYPES[k].name, list.filter((z) => z.type === k).length] as const).filter(([, n]) => n);
+    bosses.dataset.label = kinds.map(([name, n]) => (n > 1 ? `${n} ${name}s` : name)).join(', ');
     list.forEach((z, i) => { (bosses.children[i].firstElementChild as HTMLElement).style.transform = `scaleX(${z.health})`; });
   }
 

@@ -6,7 +6,7 @@ import type { Collision } from '../src/sim/collision.ts';
 import { KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { ROLL } from '../src/sim/roll.ts';
 
-interface Body { stamina: number; aim: number; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
+interface Body { stamina: number; aim: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
 interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
   readonly aiming: boolean; readonly scoped: boolean;
@@ -45,7 +45,7 @@ function setup(weapon: WeaponKind) {
   if (weapon !== 'knife') weapons.take(weapon);
   weapons.select(weapon);
   run(1);
-  return { player, weapons, blows, toasts, run };
+  return { game, player, weapons, blows, toasts, run };
 }
 
 test('guns do not fire or use ammunition during a roll, but work afterwards', () => {
@@ -111,4 +111,28 @@ test('the other guns still aim while they are reloaded', () => {
     run(STEP, { aim: true });
     assert.ok(weapons.reloading > 0 && weapons.aiming && !weapons.scoped, kind);
   }
+});
+
+test('on the horns of a bull, or dazed, the player goes where it goes and cannot fight', () => {
+  const { game, player, weapons, run } = setup('pistol'), full = weapons.ammo.pistol.mag, from = player.pos.clone();
+  const bull = { id: 7, state: 'charge', pos: from.clone(), yaw: 0 };
+  Object.assign(game, { live: { zombies: [bull] }, audio: { ...(game as { audio: object }).audio, hurt() { } } });
+  player.seize(bull.id);
+  bull.pos.x += 1;
+  run(0.2, { fire: true, move: true });
+  assert.ok(Math.abs(player.pos.x - bull.pos.x) < 1e-6 && player.pos.z > from.z + 3, 'in front of it');
+  player.feel(10, null, 0, 5);
+  assert.equal(player.held, -1, 'thrown off, even before the page sees the bull stop');
+  run(1.5);
+  player.seize(bull.id);
+  bull.state = 'recover';
+  run(STEP);
+  assert.ok(player.held === -1 && !player.helpless, 'let go when it stops');
+  assert.equal(weapons.ammo.pistol.mag, full);
+
+  player.daze(0.5);
+  run(0.4, { fire: true });
+  assert.equal(weapons.ammo.pistol.mag, full);
+  run(0.3, { fire: true });
+  assert.ok(weapons.ammo.pistol.mag < full);
 });

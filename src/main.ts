@@ -11,10 +11,11 @@ import { GrenadeView } from './grenades.ts';
 import { PickupView } from './pickups.ts';
 import { playEvent } from './events.ts';
 import { Lobby } from './lobby.ts';
-import { ORDER, type Wound } from './sim/weapons.ts';
+import { GUNS, ORDER, WEAPONS, type Wound } from './sim/weapons.ts';
 import type { GameEvent, Host, HostPlayer } from './sim/host.ts';
 import { TYPE_NAMES, type ZombieState } from './sim/types.ts';
 import { Horde, type Zombie } from './sim/zombies.ts';
+import { BULL } from './sim/bull.ts';
 import { Waves, type WaveStatus } from './sim/waves.ts';
 import { Pickups, type Drop } from './sim/pickups.ts';
 import type { Online } from './online.ts';
@@ -72,6 +73,7 @@ export class Game implements Host, LiveView {
   stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
   input = { keys: new Set<string>(), fire: false, aim: false };
   fieldT = 0;
+  bullCalled = false;
   strikeDelay = 0;
 
   renderer: THREE.WebGLRenderer;
@@ -204,6 +206,7 @@ export class Game implements Host, LiveView {
     this.player.torch = false; // F turns it on
     this.player.reset(nav.cellX(home), nav.cellZ(home));
     this.fieldT = 0;
+    this.bullCalled = false;
     this.hud.reset();
     this.input.keys.clear();
     this.input.fire = this.input.aim = false;
@@ -231,6 +234,26 @@ export class Game implements Host, LiveView {
   }
   /** `npm run map`: a single player game without zombies, to look at the map. Never in a build. */
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
+  /** `npm run bull`: the same with a bull and nothing else, to try that boss. */
+  get bullOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'bull' && !this.online; }
+
+  /** Puts a bull in front of the player, in plain view if there is such a place. */
+  callBull() {
+    const { world, player: { pos, eye, yaw } } = this, { nav } = world, at = new THREE.Vector3();
+    this.bullCalled = true;
+    for (const k of GUNS) { this.weapons.take(k); this.weapons.addAmmo(k, WEAPONS[k].max); } // no horde to get any from
+    for (const far of [20, 16, 24, 12]) for (let i = 0; i < 24; i++) {
+      const way = yaw + Math.PI + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 12), x = pos.x + Math.sin(way) * far, z = pos.z + Math.cos(way) * far;
+      const room = [0, 1, 2, 3, 4, 5, 6, 7].every((k) => nav.canStand(x + Math.cos(k * Math.PI / 4) * BULL.room, z + Math.sin(k * Math.PI / 4) * BULL.room, pos.y));
+      if (!room || !nav.playable(nav.index(x, z)) || !world.hasLineOfSight(eye, at.set(x, nav.heightAt(x, z) + 2, z))) continue;
+      this.horde.spawn('bull', x, z, 1);
+      this.hud.banner('Boss fight', 'The Bull: sidestep its charge, run when it rears up, stay out of the buildings');
+      return;
+    }
+    const spot = this.waves.findSpawn();
+    if (spot) this.horde.spawn('bull', spot.x, spot.z, 1);
+    else this.bullCalled = false; // next time, then
+  }
 
   enterOnline(online: Online) {
     this.online?.dispose();
@@ -315,12 +338,14 @@ export class Game implements Host, LiveView {
       if (['Space', 'AltLeft', 'Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       input.keys.add(e.code);
+      if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(e.code)) return;
       const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
       if (digit) this.weapons.select(ORDER[Number(digit[1]) - 1]);
       else if (e.code === 'KeyG') this.weapons.toss();
       else if (e.code === 'KeyR') this.weapons.reload();
       else if (e.code === 'KeyV') this.toggleView();
       else if (e.code === 'KeyF') this.player.toggleTorch();
+      else if (e.code === 'Enter' && this.bullOnly) { if (!this.horde.aliveCount) this.callBull(); }
       else if (e.code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
     });
     addEventListener('keyup', (e) => input.keys.delete(e.code));
@@ -342,7 +367,7 @@ export class Game implements Host, LiveView {
       this.player.look(e.movementX, e.movementY, 0.0021 * this.settings.sens);
       this.weapons.sway(e.movementX, e.movementY);
     });
-    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY) this.weapons.cycle(Math.sign(e.deltaY)); }, { passive: true });
+    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless) this.weapons.cycle(Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!this.locked && this.state === 'playing') this.setState('paused'); });
 
     addEventListener('pointerdown', () => this.audio.unlock(), { once: true }); // menu music starts with the first click
@@ -386,6 +411,7 @@ export class Game implements Host, LiveView {
   }
 
   readInput(): Input {
+    if (this.player.helpless) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, stab: false };
     const k = this.input.keys, on = (...c: string[]) => c.some((x) => k.has(x));
     return {
       x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0),
@@ -417,7 +443,8 @@ export class Game implements Host, LiveView {
         ? !this.fogSchedule.event && this.clock >= 10 ? this.fogSchedule.start(this.clock) : this.fogSchedule.update(this.clock)
         : this.fogSchedule.update(this.clock);
       if (fog) this.emit({ e: 'fog' });
-      if (!this.mapOnly) this.waves.update(dt);
+      if (this.bullOnly) { if (!this.bullCalled) this.callBull(); }
+      else if (!this.mapOnly) this.waves.update(dt);
       this.horde.update(dt);
       this.pickups.update(dt);
       this.grenades.update(dt);

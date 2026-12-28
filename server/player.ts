@@ -52,6 +52,8 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   battery = BATTERY.cells; // as the page reports it: the light is only on its own screen
   acidT = 0;
   outside = 0;  // seconds out of the horde's reach
+  held = -1;    // the zombie that carries them along
+  dazedTo = 0;  // the room's `time` until which they can do nothing
   idle = 0;     // seconds without touching the mouse
   seq = 0;      // number of the last teleport
   slack = 0;    // metres the player may still move
@@ -91,6 +93,8 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   get alive() { return this.hp > 0; }
   get vest() { return this.armor > 0; }
+  /** On the horns of a bull, or dazed. */
+  get helpless() { return this.held >= 0 || this.room.time < this.dazedTo; }
 
   /** Puts the player somewhere. Positions they sent before hearing of it are ignored. */
   place(pos: THREE.Vector3, why: PlaceReason) {
@@ -108,13 +112,14 @@ export class ServerPlayer implements HostPlayer, PlayerState {
       this.onGround = true;
       this.sprinting = this.aiming = this.reloading = false;
       this.rollYaw = this.rollFacing = 0;
+      this.held = -1; this.dazedTo = 0;
       this.outside = 0; this.acidT = 0; this.cool = BURST; this.tossCool = 0;
     }
     this.send({ t: 'place', why, seq: this.seq, p: pos.toArray() });
   }
 
   move(m: Move) {
-    if (!this.alive || m.seq !== this.seq) return;
+    if (!this.alive || m.seq !== this.seq || this.held >= 0) return;
     if (m.yaw !== this.yaw || m.pitch !== this.pitch) this.idle = 0;
     this.yaw = m.yaw; this.pitch = m.pitch; this.battery = m.battery;
     this.weapon = m.weapon === 'knife' || this.guns.includes(m.weapon) ? m.weapon : FIRST;
@@ -130,7 +135,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   /** Checks a shot against rate of fire, ammunition and position; null when it is not allowed. */
   takeShot({ w, o, d: towards, s, seed, at }: Untrusted<ShotMessage>): (Shot & { at: number }) | null {
-    if (!this.alive || this.roll > 0 || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
+    if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
     if (this.cool < 0 || this.ammo[w] <= 0) return null;
     const d = WEAPONS[w], origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...towards);
     if (origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;
@@ -143,7 +148,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   /** Checks a blow with the knife, which began a moment before it lands; null when it is not allowed. */
   takeCut({ b, o, d, at }: Untrusted<CutMessage>): (Cut & { at: number }) | null {
-    if (!this.alive || !isBlow(b) || !isTriple(o) || !isTriple(d) || !isNumber(at)) return null;
+    if (!this.alive || this.helpless || !isBlow(b) || !isTriple(o) || !isTriple(d) || !isNumber(at)) return null;
     const { lands, rate } = KNIFE[b], began = this.room.time - lands, origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...d);
     if (began < this.cutAt - BURST || origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;
     this.cutAt = Math.max(began, this.cutAt) + rate;
@@ -153,7 +158,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   /** Checks a throw; null when it is not allowed. */
   takeToss({ o, d }: Untrusted<TossMessage>) {
-    if (!this.alive || !isTriple(o) || !isTriple(d) || this.grenades <= 0 || this.tossCool > 0) return null;
+    if (!this.alive || this.helpless || !isTriple(o) || !isTriple(d) || this.grenades <= 0 || this.tossCool > 0) return null;
     const origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...d);
     if (origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;
     this.grenades--;
@@ -169,6 +174,23 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.slack += knock / 5 + lift; // being thrown is not cheating
     this.send({ t: 'hurt', n: amount, hp: this.hp, armor: this.armor, from: from && [from.x, from.y, from.z], knock, lift });
     if (!this.alive) this.room.onDown(this);
+  }
+
+  /** From now on the zombie decides where they are. The page does the same once it sees that moment. */
+  seize(by: number) {
+    this.held = by;
+    this.roll = 0;
+    this.onGround = this.sprinting = this.aiming = false;
+    this.room.emit({ e: 'held', id: this.id, by });
+  }
+  release() {
+    this.held = -1;
+    this.slack = Math.max(this.slack, 8); // the page lets go a moment later, somewhere else
+  }
+
+  daze(seconds: number) {
+    this.dazedTo = this.room.time + seconds;
+    this.send({ t: 'daze', s: seconds });
   }
 
   heal(n: number) { if (this.alive) this.hp = Math.min(this.maxHp, this.hp + n); }
@@ -197,12 +219,13 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.vel.lerp(this.last.subVectors(this.pos, this.last).divideScalar(TICK).setY(0), 0.4);
     this.last.copy(this.pos);
     if (!this.alive) return;
+    if (this.held >= 0) this.eye.copy(this.pos).setY(this.pos.y + EYE);
     this.idle += TICK;
 
     // Rooftops and the woods cannot be reached by the horde, so they are not a refuge.
     const { nav } = this.room.world, c = nav.index(this.pos.x, this.pos.z, this.pos.y);
     const refuge = !nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0;
-    this.outside = refuge ? this.outside + TICK : 0;
+    this.outside = refuge && this.held < 0 ? this.outside + TICK : 0;
     if (this.outside > 5) { this.outside -= 0.5; this.damage(6, null); }
   }
 }

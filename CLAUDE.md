@@ -22,6 +22,7 @@ Balance numbers change often. The code is right and these files point to it; do 
 
     npm start             # the game, with Vite
     npm run map           # the same without zombies, to look around the map
+    npm run bull          # nothing but the Bull, to try that boss
     npm run server        # multiplayer server on :8080, in a second terminal; Vite forwards /ws to it
     npm run typecheck
     npm test              # node --test, about 30 tests of the rules and the server
@@ -40,7 +41,7 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `facade.ts` and `hall.ts` the outside and inside of the buildings, `weathering.ts` the stains on the outside.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go, `bull` its attacks.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that rebuild and measure the map, written in Portuguese.
 
