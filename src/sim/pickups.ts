@@ -13,7 +13,7 @@ export function soak(p: { armor: number }, amount: number) {
 }
 
 /** The flashlight's battery. cells: the most it holds, and what everyone starts with; lasts: seconds of light in one cell; drop: cells per drop. */
-export const BATTERY = { cells: 10, lasts: 12, drop: 3 };
+export const BATTERY = { cells: 10, lasts: 12, drop: 2 };
 /** How many cells still have something in them, as the HUD shows them. */
 export const cellsLeft = (p: { battery: number }) => Math.ceil(p.battery);
 /** What is in the battery with a drop added. */
@@ -73,13 +73,13 @@ export class Pickups {
     const low = killer.hp < 45, roll = Math.random();
     const gun = Math.random() < zombie.def.arms ? this.anyGun() : undefined;
     if (zombie.def.boss) this.scatter(zombie, [...GUNS.filter((k) => this.host.players.some((p) => p.guns.includes(k))), 'med', 'battery', ...(gun ? [gun] : [])]);
-    else if (zombie.type === 'bloater') { this.drop(gun ?? this.anyAmmo(), x, z, y); if (low) beside('med', 1); if (roll < 0.35) beside('vest', -1); else if (roll < 0.6) beside('battery', -1); }
+    else if (zombie.type === 'bloater') { this.drop(gun ?? this.anyAmmo(), x, z, y); if (low) beside('med', 1); if (roll < 0.35) beside('vest', -1); else if (roll < 0.5) beside('battery', -1); }
     else if (gun) this.drop(gun, x, z, y);
     else if (roll < (low ? 0.16 : 0.07)) this.drop('med', x, z, y);
     else if (roll < 0.3) this.drop(this.anyAmmo(), x, z, y);
     else if (roll < 0.36) this.drop('grenade', x, z, y);
     else if (roll < 0.44) this.drop('vest', x, z, y);
-    else if (roll < 0.56) this.drop('battery', x, z, y);
+    else if (roll < 0.52) this.drop('battery', x, z, y);
   }
 
   /** Where something ends up that falls beside a zombie in the building: not behind a wall. -1 outdoors. */
