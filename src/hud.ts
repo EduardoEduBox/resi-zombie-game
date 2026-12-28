@@ -1,4 +1,5 @@
 import { ORDER, WEAPONS, isGunDrop, type WeaponKind } from './sim/weapons.ts';
+import { BATTERY, cellsLeft } from './sim/pickups.ts';
 import { $ } from './dom.ts';
 import { Feed } from './feed.ts';
 import type { Game } from './main.ts';
@@ -11,7 +12,7 @@ const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minima
 const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Knife' : WEAPONS[k].name);
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3 };
-const IDS = ['hud', 'hp', 'armor', 'stamina', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
+const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
 
@@ -34,6 +35,7 @@ export class Hud {
     this.game = game;
     this.el = Object.fromEntries(IDS.map((k) => [k, $(k)])) as Elements;
     this.el.slots.innerHTML = ORDER.map((k, i) => `<li data-k="${k}"><kbd>${i + 1}</kbd>${nameOf(k)}</li>`).join('');
+    this.el.cells.replaceChildren(...Array.from({ length: BATTERY.cells }, () => document.createElement('i')));
     this.slotEls = [...this.el.slots.querySelectorAll('li')];
     this.grenades.innerHTML = '<kbd>G</kbd>Grenades <span></span>';
     this.el.slots.append(this.grenades);
@@ -80,6 +82,9 @@ export class Hud {
     this.el.hud.classList.toggle('low', hp <= 30);
     this.#text('armor', String(Math.ceil(player.armor)));
     this.el.stamina.style.transform = `scaleX(${player.stamina})`;
+    this.el.torch.hidden = !player.torch;
+    const cells = cellsLeft(player);
+    [...this.el.cells.children].forEach((c, i) => c.classList.toggle('on', i < cells));
 
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
@@ -189,7 +194,7 @@ export class Hud {
       g.fillStyle = color; g.beginPath(); g.arc(player.pos.x + dx, player.pos.z + dz, r, 0, 7); g.fill();
       g.lineWidth = 0.35; g.strokeStyle = '#0b1018'; g.stroke();
     };
-    for (const p of pickups.list) dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : '#ffe08a');
+    for (const p of pickups.list) dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a');
     if (online) for (const m of online.team.values()) if (m.alive) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
     for (const z of zombies) if (z.state !== 'dead') dot(z.pos.x, z.pos.z, DOT_SIZE[z.type] ?? 1.5, DOT[z.type]);
     g.restore();

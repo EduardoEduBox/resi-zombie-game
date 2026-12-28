@@ -13,7 +13,7 @@ export type KillerKind = WeaponKind | 'grenade';
 /** The guns that have to be found, and one of them lying on the ground. The bare name of a gun is ammunition for it. */
 export type FoundKind = Exclude<GunKind, 'pistol'>;
 export type GunDrop = `gun-${FoundKind}`;
-export type PickupKind = GunKind | GunDrop | 'med' | 'grenade' | 'vest';
+export type PickupKind = GunKind | GunDrop | 'med' | 'grenade' | 'vest' | 'battery';
 export type SupplyKind = GunKind | 'wave';
 
 export interface WeaponDef {

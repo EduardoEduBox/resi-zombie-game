@@ -77,8 +77,8 @@ Zombies rarely leave a gun behind (`gun-shotgun` and so on, a `GunDrop`; the bar
 - A drop is a medkit or ammo for **one** gun that someone in the game has (`anyAmmo`); in single player each is equally
   likely. Whoever lacks that gun leaves it on the ground. Clearing a wave gives everyone ammo for all the guns they have.
 - `lootFrom` in `src/sim/pickups.ts` has the drop chances. Medkits get likelier when the killer is badly
-  hurt. Bloaters always drop ammo, or a gun instead. Brutes drop one of each ammo in use and a medkit, and more during the fight,
-  see [ZOMBIES.md](ZOMBIES.md).
+  hurt. Bloaters always drop ammo, or a gun instead. Brutes drop one of each ammo in use, a medkit and a battery, and more
+  ammo during the fight, see [ZOMBIES.md](ZOMBIES.md).
 - `wants` in `src/sim/pickups.ts` says whether a drop is of use to a player. `src/pickups.ts` draws each kind with its own model and ring colour.
 
 The browser counts magazine and reserve separately. The server counts only the total per weapon
@@ -105,6 +105,18 @@ up, and whoever wears a full one leaves the next on the ground.
 - Blows without a direction, such as acid underfoot or leaving the condo, go past it.
 - It is gone after a new game or after coming back from being down.
 - Everyone sees it on the body: the snapshot says whether a player wears one, `hurt` how much is left.
+
+## Flashlight battery
+
+The flashlight (F) takes from its battery while it is on, and goes out when that is empty. `BATTERY` in
+`src/sim/pickups.ts` has the number of cells, how long one lasts and how many a drop gives.
+
+- Every kind of zombie can leave a battery behind, and a Brute always does. Whoever has all cells left leaves it on the ground.
+- A new game and coming back from being down bring a full one. Nothing else recharges it, also not clearing a wave.
+- The HUD shows the cells above health and armor, only while the light is on (`#torch` in `index.html`).
+- The light is only on its owner's screen, so the page keeps count (`Player.battery`) and reports it with every move. The
+  server only uses it to tell whether a drop is wanted.
+- `npm run map` uses up nothing, as no zombies are there to drop any.
 
 ## Adding a gun
 
