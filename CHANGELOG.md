@@ -9,8 +9,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 ## 0.14.1
 
-- Everything at the edges of the screen is a quarter smaller: health, armor, flashlight, ammo, weapons, score, wave, team, kills
-  and the minimap. The crosshair and the messages in the middle keep their size.
+- The plates for health, armor, flashlight and ammo are a quarter smaller.
 
 ## 0.14.0
 
