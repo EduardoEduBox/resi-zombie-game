@@ -65,6 +65,7 @@ export type SimEvent =
   | { e: 'puddle'; p: Triple; r: number; life: number }
   | { e: 'drop'; id: number; k: PickupKind; p: Triple }
   | { e: 'gone'; id: number }
+  | { e: 'fog' }
   | { e: 'wave'; n: number; count: number; bosses: number }
   | { e: 'clear'; n: number };
 

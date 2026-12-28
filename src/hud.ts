@@ -169,7 +169,7 @@ export class Hud {
 
   #drawMap() {
     const g = this.map, S = this.mapSize, { player, live: { zombies, pickups }, online, world, daylight, camera } = this.game;
-    const m = world.minimap, k = S / 2 / MAP_RADIUS;
+    const m = world.minimap, k = S / 2 / MAP_RADIUS, fog = this.game.fogAmount;
     const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
     const start = -Math.PI / 2 - halfFov, end = -Math.PI / 2 + halfFov;
     g.save();
@@ -186,6 +186,9 @@ export class Hud {
     g.translate(-player.pos.x, -player.pos.z);
     g.globalAlpha = daylight.map;
     g.drawImage(m.canvas, m.x0, m.z0, m.span, m.span);
+    g.globalAlpha = fog * 0.8;
+    g.fillStyle = '#9ca7a9';
+    g.fillRect(player.pos.x - MAP_RADIUS, player.pos.z - MAP_RADIUS, MAP_RADIUS * 2, MAP_RADIUS * 2);
     g.globalAlpha = 1;
     const dot = (x: number, z: number, r: number, color: string) => {
       // Threats beyond the edge are pinned to the rim.
@@ -195,9 +198,11 @@ export class Hud {
       g.fillStyle = color; g.beginPath(); g.arc(player.pos.x + dx, player.pos.z + dz, r, 0, 7); g.fill();
       g.lineWidth = 0.35; g.strokeStyle = '#0b1018'; g.stroke();
     };
-    for (const p of pickups.list) dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : '#ffe08a');
+    const visibility = (x: number, z: number) => 1 - Math.min(1, fog * 1.25) * Math.min(1, Math.max(0, (Math.hypot(x - player.pos.x, z - player.pos.z) - 8) / 25));
+    for (const p of pickups.list) { g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : '#ffe08a'); }
+    g.globalAlpha = 1;
     if (online) for (const m of online.team.values()) if (m.alive) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
-    for (const z of zombies) if (z.state !== 'dead') dot(z.pos.x, z.pos.z, DOT_SIZE[z.type] ?? 1.5, DOT[z.type]);
+    for (const z of zombies) if (z.state !== 'dead') { g.globalAlpha = visibility(z.pos.x, z.pos.z); dot(z.pos.x, z.pos.z, DOT_SIZE[z.type] ?? 1.5, DOT[z.type]); }
     g.restore();
     g.fillStyle = '#f2ecdc';
     g.beginPath(); g.moveTo(S / 2, S / 2 - 7); g.lineTo(S / 2 + 5, S / 2 + 5); g.lineTo(S / 2, S / 2 + 2); g.lineTo(S / 2 - 5, S / 2 + 5); g.fill();

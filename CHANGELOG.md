@@ -9,6 +9,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 ## 0.13.0
 
+- Fog can roll in during a game, obscuring distant views and minimap markers for a few minutes. In multiplayer, everyone shares the same weather.
 - Building exteriors are weathered with stained, aged plaster and darker plinths; their shape and openings are unchanged.
 - Press Left Alt while moving to roll in that direction, at a cost of 40% energy. Teammates can see the roll too.
 - The body rolls in the chosen direction, and the first-person view turns with it. Guns cannot fire until the roll ends.
