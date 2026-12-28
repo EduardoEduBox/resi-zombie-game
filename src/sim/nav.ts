@@ -19,6 +19,7 @@ const BUCKETS = 256;      // must exceed the largest single edge cost
 const INF = 0x7fffffff;
 const EAST = [1, 0] as const;
 const BY_HOUSE = 2;       // no way through this cell because of the building; whether a point in it is free, atHouse() tells
+const NARROW = 60;        // what a step costs something large where it hardly fits: as much as a detour of six
 const REACH = 0.9;        // a floor this far above the feet still counts as the one stood on
 export const COST_PER_METRE = 20;
 
@@ -93,6 +94,27 @@ export class NavGrid {
   }
 
   /**
+   * The same ground for something large. It has no way into the buildings, and goes where it has this much room
+   * on every side as long as there is such a way: anything else would cut off parts of the map, and be a refuge.
+   */
+  roomy(room: number): NavGrid {
+    const { w, outdoors, blocked, cost, offsets } = this, nav: NavGrid = Object.create(this), r = Math.ceil(room / CELL), around: number[] = [];
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i, j) * CELL <= room) around.push(i + j * w);
+    nav.blocked = blocked.slice().fill(1, outdoors);
+    nav.cost = cost.slice().fill(0, outdoors * 8);
+    nav.joined = new Uint8Array(blocked.length);
+    nav.dist = new Int32Array(blocked.length).fill(INF);
+    for (let c = r * w + r; c < outdoors - r * w - r; c++) {
+      if (blocked[c] || !around.some((o) => blocked[c + o])) continue;
+      for (let d = 0; d < 8; d++) { // every step that leads to this cell
+        const from = (c - offsets[d]) * 8 + d;
+        if (cost[from]) nav.cost[from] = Math.min(BUCKETS - 1, cost[from] + NARROW);
+      }
+    }
+    return nav;
+  }
+
+  /**
    * Fixes the playable region (everything that can walk to x,z) and the places in it where
    * zombies may appear: flat, low, away from walls and not under a roof or a tree.
    */
@@ -119,6 +141,12 @@ export class NavGrid {
 
   /** Is the cell part of the playable region? */
   playable(c: number) { return c >= 0 && !!this.main?.[c]; }
+
+  /** Number of the building whose hall or stairs a point is in, or -1. */
+  buildingAt({ x, y, z }: { x: number; y: number; z: number }) {
+    const c = this.indoorCell(x, z, y);
+    return c < 0 ? -1 : Math.floor((c - this.outdoors) / this.size);
+  }
 
   /** Is the cell in a building? */
   indoors(c: number) { return c >= this.outdoors; }
@@ -370,6 +398,8 @@ export class NavGrid {
     if (c >= 0 && this.blocked[c] === BY_HOUSE) { // along a wall: on to whichever cell beside it is closest to the target
       let best = -1;
       for (const o of this.offsets) if (!this.blocked[c + o] && this.dist[c + o] < (best < 0 ? INF : this.dist[best])) best = c + o;
+      // At a doorway the way goes on inside. Back to the cell in front of it would be back and forth for ever.
+      if (best >= 0 && this.joined[best]) for (const [m] of this.joints.get(best)!) if (this.dist[m] < this.dist[best]) best = m;
       if (best >= 0) return towards(this, best, x, z, out);
     }
     if (c < 0 || this.blocked[c] || this.dist[c] === INF) {
@@ -378,7 +408,7 @@ export class NavGrid {
       return towards(this, c, x, z, out);
     }
     // Look a few cells ahead so motion is smooth instead of snapping to 45 degrees.
-    let n = c;
+    let n = c, first = c;
     for (let s = 0; s < 3; s++) {
       let best = -1, bd = this.dist[n];
       const offsets = n < this.outdoors ? this.offsets : this.inner;
@@ -390,8 +420,12 @@ export class NavGrid {
       if (this.joined[n]) for (const [m] of this.joints.get(n)!) if (this.dist[m] < bd) { bd = this.dist[m]; best = m; }
       if (best < 0) break;
       n = best;
+      if (!s) first = n;
     }
-    return n !== c && towards(this, n, x, z, out);
+    if (n === c) return false;
+    towards(this, n, x, z, out);
+    // Not across the corner of a ledge too high to climb: that is what the way goes around.
+    return this.canStand(x + out.x * CELL, z + out.z * CELL, y ?? this.ground[c]) || towards(this, first, x, z, out);
   }
 
   /** Can something standing at height y move onto this point? */

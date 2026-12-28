@@ -520,6 +520,11 @@ h3 {
   font-weight: 700;
 }
 
+#feed .bull {
+  color: #ff5fa2;
+  font-weight: 700;
+}
+
 #feed .bad {
   color: #ff9a86;
 }
@@ -933,6 +938,15 @@ h3 {
   height: 100%;
   background: var(--lamp);
   transform-origin: left;
+}
+
+/* Dazed by the stomp of a bull */
+#stage {
+  transition: filter .35s;
+}
+
+.dazed #stage {
+  filter: blur(3px) saturate(.5);
 }
 
 #vignette {

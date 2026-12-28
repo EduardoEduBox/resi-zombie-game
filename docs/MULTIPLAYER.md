@@ -17,6 +17,8 @@ One Node.js process with up to `MAX_ROOMS` rooms of 16 players. Hosting is in
 - Players move themselves, so controls feel immediate. The server only limits distance (`slack`) and sends
   them back with `place` when they go too far. **Anything that throws a player must add to `slack`**, as
   `ServerPlayer.damage` does, or being hit looks like cheating.
+- On the horns of a Bull the server moves the player (`held`): it ignores their `move`, and the page, told by the event
+  `held`, puts them on the horns it draws. The message `daze` makes the page give up its controls for a while.
 - Rolling uses the same client-side energy and movement as single player. Its speed must stay within the
   server's movement limit, and movement reports carry its progress, direction and starting orientation for
   other players' animations. Start and end are reported immediately so the server can reject shots during a roll.

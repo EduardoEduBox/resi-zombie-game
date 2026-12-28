@@ -221,9 +221,9 @@ export class Audio {
   groan(type: ZombieType, pos: Spot, dying = false) {
     if (!this.#ready('groan', dying ? 0.05 : 0.35)) return;
     const ctx = this.ctx!;
-    const base = { walker: 95, runner: 210, bloater: 52, flyer: 330, brute: 42 }[type] * (0.85 + Math.random() * 0.3);
+    const base = { walker: 95, runner: 210, bloater: 52, flyer: 330, brute: 42, bull: 58 }[type] * (0.85 + Math.random() * 0.3);
     const dur = dying ? 0.6 : 0.9 + Math.random() * 0.6;
-    const out = this.#out(pos, type === 'brute' ? 0.9 : type === 'bloater' ? 0.65 : 0.4);
+    const out = this.#out(pos, type === 'brute' || type === 'bull' ? 0.9 : type === 'bloater' ? 0.65 : 0.4);
     const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = type === 'flyer' ? 1700 : type === 'runner' ? 1100 : 480; f1.Q.value = 2.2;
     f1.connect(out);
     for (const det of [1, 1.017]) {
@@ -259,6 +259,13 @@ export class Audio {
     const o = this.#out(pos, 1, 90);
     for (const [hz, v] of [[92, 0.7], [137, 0.45], [61, 0.7]]) this.#tone(o, { dur: 1.5, type: 'sawtooth', from: hz * 1.35, to: hz * 0.6, vol: v * 0.5, attack: 0.16 });
     this.#hiss(o, { dur: 1.4, type: 'bandpass', from: 900, to: 260, q: 1.4, vol: 1 });
+  }
+  /** A bull before it charges: a snort, then a bellow that rises for as long as it paws the ground. */
+  bellow(pos: Spot) {
+    if (!this.#ready('bellow', 0.4)) return;
+    const o = this.#out(pos, 1, 70);
+    for (const t of [0, 0.42]) this.#hiss(o, { t, dur: 0.3, type: 'bandpass', from: 1400, to: 380, q: 1.1, vol: 0.9 });
+    for (const [hz, v] of [[58, 0.6], [87, 0.4], [118, 0.25]]) this.#tone(o, { t: 0.7, dur: 1.4, type: 'sawtooth', from: hz * 0.8, to: hz * 1.7, vol: v * 0.6, attack: 0.5 });
   }
   crash(pos: Spot) {
     if (!this.#ready('crash', 0.05)) return;

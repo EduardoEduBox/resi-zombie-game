@@ -26,6 +26,8 @@ The server's reader is small on purpose and stops with an error when it meets so
   only there.
 - `nav.updateField(targets)` measures the way from every cell to the nearest player. Zombies follow it with
   `nav.steer`, so one update serves the whole horde. Each room has its own, through `world.fork()`.
+- `world.wide` is the same grid for the Bull (`nav.roomy`): no way into the buildings, and narrow places cost extra. They
+  are not closed, because that cuts the map apart: east of the wall there would be a refuge.
 - Zombies climb ledges and cars up to `CLIMB` and fall up to `DROP`.
 - Rooftops and the woods are out of their reach. Players who stay there lose health after 5 seconds, so that
   they are not a refuge.
@@ -33,6 +35,8 @@ The server's reader is small on purpose and stops with an error when it meets so
   height of whoever they belong to: in the building it tells the storey.
 
 ## Tools
+
+`npm run bull` is like `npm run map` with a Bull in front of you (`bullOnly` in `src/main.ts`).
 
 `npm run map` starts the game without zombies: single player has no waves, and rooftops and the woods cost no
 health. A fog event starts after 10 seconds for testing. Rooms on the server are not affected. It only exists

@@ -1,20 +1,25 @@
 import * as THREE from 'three';
-import { box, ball, rock, cone, sheet, merge, makeMaterial, sharedMaterial } from './lowpoly.ts';
+import { box, ball, rock, cone, sheet, hull, bent, merge, makeMaterial, sharedMaterial } from './lowpoly.ts';
 import type { ZombieType } from './sim/types.ts';
+import type { Triple } from './sim/util.ts';
 
 // Rig convention: feet at y=0, facing +Z. Limbs hang down -Y from their pivot, so a negative
 // rotation.x swings a limb forward, and a positive one leans the torso forward.
 
 export type RigKind = ZombieType | 'survivor';
 type Part = 'torso' | 'hips' | 'head' | 'armL' | 'armR' | 'fore' | 'thigh' | 'shin';
-type ExtraPart = 'glow' | 'rock';
+type ExtraPart = 'glow' | 'rock' | 'neck' | 'limb' | 'claw' | 'tail';
+/** Joints that can be somewhere else than in a body that walks upright; x is for the left one of a pair. */
+type JointName = 'hips' | 'torso' | 'head' | 'arm' | 'fore' | 'leg' | 'shin' | 'neck' | 'limb' | 'claw' | 'tail';
+/** Which way the lower half of an arm or a leg folds in a ragdoll: from and to, in radians. */
+interface Folds { fore: [number, number]; shin: [number, number] }
 /** Lengths of the limbs, and how far to the side they are attached. */
-interface Dims { hip: number; thigh: number; torso: number; shoulder: number; legX: number; arm: number }
+interface Dims { hip: number; thigh: number; torso: number; shoulder: number; legX: number; arm: number; joints?: Partial<Record<JointName, Triple>>; folds?: Folds }
 interface Eyes { color: string; x: number; y: number; z: number; s: number }
 type Parts = Record<Part, THREE.BufferGeometry[]> & Partial<Record<ExtraPart, THREE.BufferGeometry[]>> & { dims: Dims; eyes?: Eyes };
 type Geometry = Record<Part, THREE.BufferGeometry> & Partial<Record<ExtraPart, THREE.BufferGeometry>>;
 interface Template { geo: Geometry; dims: Dims; eyes?: Eyes }
-const PARTS: (Part | ExtraPart)[] = ['torso', 'hips', 'head', 'armL', 'armR', 'fore', 'thigh', 'shin', 'glow', 'rock'];
+const PARTS: (Part | ExtraPart)[] = ['torso', 'hips', 'head', 'armL', 'armR', 'fore', 'thigh', 'shin', 'glow', 'rock', 'neck', 'limb', 'claw', 'tail'];
 
 const pick = <T>(a: T[], i: number) => a[i % a.length];
 
@@ -205,6 +210,68 @@ function bruteParts(v: number): Parts {
   };
 }
 
+/**
+ * A starved bull on four legs, as large as a real one: `scale` makes it three times that. The hips are its hind end, the torso
+ * reaches forward from them, the arms are its front legs. An arm grows out of its back, and its head hangs upside down.
+ */
+function bullParts(v: number): Parts {
+  const skin = pick(['#7c4240', '#754a40'], v), pale = pick(['#9d6059', '#94685c'], v), raw = '#7c2426', dark = '#3a1012', moss = '#66703a', bone = '#d8c7a0', horn = '#8f7a58', hoof = '#241c1a', gut = ['#c25c5c', '#a8434a', '#cf7a6e'];
+  const both = <T>(f: (s: number) => T[]) => [-1, 1].flatMap(f);
+  const guts = Array.from({ length: 11 }, (_, i) => ball(0.052 + (i % 3) * 0.012, gut[i % 3], { p: [Math.sin(i * 2.4) * 0.1, -0.1 - (i % 4) * 0.045, 0.36 + (i / 11) * 0.3], detail: 0, jitter: 0.12 }));
+  const spine = Array.from({ length: 13 }, (_, i) => { const z = -0.2 + i * 0.12; return cone(0.034, 0.1, i % 3 ? skin : bone, { p: [0, 0.31 + Math.max(0, 0.1 - Math.abs(z - 1) * 0.16), z], r: [-0.5, 0, 0] }); });
+  const hooves = (y: number, z: number) => [-0.034, 0.034].map((x) => box(0.058, 0.1, 0.13, hoof, { p: [x, y + 0.05, z], tx: 0.75, tz: 0.6 }));
+  return {
+    dims: {
+      hip: 1.05, thigh: 0.5, torso: 1.2, shoulder: 0.17, legX: 0.15, arm: 0.5, folds: { fore: [0, 2.2], shin: [-1.6, 0.4] },
+      joints: { hips: [0, 1.05, -0.55], arm: [0.17, -0.04, 1.1], fore: [0, -0.5, 0], leg: [0.15, -0.02, 0], shin: [0, -0.5, -0.12], neck: [0, 0.14, 1.3], head: [0, 0, 0.8], limb: [0.04, 0.3, 0.98], claw: [0, 0.52, 0], tail: [0, 0.16, -0.27] },
+    },
+    eyes: { color: '#ff4a1f', x: 0.075, y: -0.33, z: 0.155, s: 0.03 },
+    torso: [
+      hull([[0.02, -0.26, 0.1, 0.14], [0.05, -0.1, 0.19, 0.24], [0.1, 0.1, 0.19, 0.2], [0.15, 0.28, 0.13, 0.14], [0.17, 0.42, 0.09, 0.1]], skin),
+      hull([[0.19, 0.3, 0.1, 0.1], [0.2, 0.75, 0.11, 0.11]], pale), // all that holds the two halves together
+      hull([[0.1, 0.62, 0.11, 0.18], [0.03, 0.72, 0.18, 0.3], [0.03, 0.92, 0.2, 0.34], [0.07, 1.08, 0.19, 0.34], [0.08, 1.26, 0.15, 0.27], [0.08, 1.42, 0.09, 0.16]], skin),
+      ball(0.17, dark, { p: [0, 0.03, 0.5], s: [0.7, 0.95, 1.35] }), ...guts,
+      ...bent([[0.03, -0.2, 0.42, 0.034], [0.09, -0.36, 0.45, 0.032], [0.02, -0.44, 0.54, 0.03], [-0.07, -0.33, 0.6, 0.032], [-0.03, -0.16, 0.62, 0.034]], gut[0]), // a loop that hangs out
+      ...bent([[-0.05, -0.18, 0.38, 0.026], [-0.08, -0.37, 0.36, 0.022], [-0.06, -0.5, 0.39, 0.016]], gut[1]),
+      ...both((s) => [0.42, 0.52, 0.62].flatMap((z, i) => bent([[s * 0.04, 0.25, z, 0.02], [s * 0.17, 0.16, z + 0.01, 0.02], [s * 0.2, -0.02, z + 0.03, 0.018], [s * (0.15 - i * 0.01), -0.17 - i * 0.03, z + 0.05, 0.012]], bone, { seg: 5 }))),
+      ...both((s) => [0.76, 0.86, 0.96].flatMap((z) => bent([[s * 0.13, 0.25, z, 0.018], [s * 0.2, 0.08, z, 0.022], [s * 0.185, -0.12, z, 0.018]], pale, { seg: 5 }))), // those still under the skin
+      ...both((s) => [
+        sheet([[s * 0.12, 0.05, 0.36], [s * 0.15, -0.12, 0.4], [s * 0.1, -0.24, 0.34], [s * 0.13, -0.06, 0.24]], raw), sheet([[s * 0.17, -0.16, 0.7], [s * 0.15, -0.36, 0.66], [s * 0.1, -0.3, 0.8]], raw),
+        ball(0.15, skin, { p: [s * 0.13, 0.03, 1.1], s: [0.75, 1.5, 0.95] }), rock(0.07, moss, { p: [s * 0.18, 0.12, 0.93], s: [0.4, 1, 1.2], jitter: 0.2 }),
+        rock(0.055, moss, { p: [s * 0.16, 0.16, 0.06], s: [0.5, 1, 1.3], jitter: 0.2 }), rock(0.05, raw, { p: [s * 0.19, -0.03, 1.2], s: [0.4, 1.2, 0.8] }), rock(0.045, dark, { p: [s * 0.185, 0.0, -0.06], s: [0.4, 1.3, 0.8] }),
+      ]),
+      ball(0.17, skin, { p: [0, 0.27, 0.98], s: [0.75, 0.75, 1.3] }), rock(0.08, moss, { p: [-0.06, 0.36, 1.08], s: [1, 0.5, 1.2], jitter: 0.2 }), rock(0.09, raw, { p: [0.04, 0.33, 0.97], s: [1.1, 0.5, 1.1] }), ...spine,
+    ],
+    hips: [ball(0.19, skin, { p: [0, 0.08, -0.04], s: [0.95, 0.95, 1] }), ...both((s) => [ball(0.075, pale, { p: [s * 0.14, 0.24, 0.08], s: [0.8, 0.9, 1.3], detail: 0 }), ball(0.05, pale, { p: [s * 0.08, 0.16, -0.23], detail: 0 })])],
+    neck: [
+      hull([[0.0, -0.1, 0.12, 0.2], [0.03, 0.12, 0.115, 0.155], [0.05, 0.35, 0.095, 0.12], [0.04, 0.58, 0.085, 0.105], [0.0, 0.84, 0.08, 0.09]], skin),
+      ...Array.from({ length: 7 }, (_, i) => cone(0.03, 0.085, i % 2 ? skin : bone, { p: [0, 0.19 - i * 0.016, 0.02 + i * 0.11], r: [-0.4, 0, 0] })),
+      ...both((s) => [...bent([[s * 0.08, -0.08, 0, 0.026], [s * 0.075, -0.05, 0.4, 0.022], [s * 0.05, -0.05, 0.78, 0.018]], raw, { seg: 5 }), rock(0.055, moss, { p: [s * 0.095, 0.08, 0.16 + (s + 1) * 0.12], s: [0.4, 0.9, 1.3], jitter: 0.2 })]),
+    ],
+    head: [ // from the chin, which hangs from the neck, down to the crown
+      hull([[0.0, -0.09, 0.07, 0.08], [0.02, 0.04, 0.09, 0.115], [0.035, 0.2, 0.08, 0.105], [0.03, 0.32, 0.125, 0.12], [0.01, 0.44, 0.12, 0.115], [-0.01, 0.55, 0.06, 0.06]], skin, { r: [Math.PI / 2, 0, 0] }),
+      box(0.125, 0.15, 0.05, '#1c0607', { p: [0, -0.04, 0.125], r: [0.12, 0, 0] }), box(0.155, 0.03, 0.06, raw, { p: [0, 0.045, 0.115] }), box(0.155, 0.03, 0.06, raw, { p: [0, -0.125, 0.13] }),
+      ...[-0.045, -0.015, 0.015, 0.045].flatMap((x) => [cone(0.014, 0.045, bone, { p: [x, 0.015, 0.145], r: [Math.PI, 0, 0] }), cone(0.014, 0.045, bone, { p: [x, -0.095, 0.155] })]),
+      box(0.12, 0.09, 0.05, pale, { p: [0, -0.19, 0.125] }),
+      ...both((s) => [
+        ball(0.02, '#140405', { p: [s * 0.032, -0.19, 0.155], detail: 0 }), ball(0.045, '#140405', { p: [s * 0.075, -0.33, 0.12], s: [1, 1, 0.8] }), box(0.08, 0.025, 0.05, pale, { p: [s * 0.075, -0.385, 0.13], r: [0, 0, s * 0.3] }),
+        sheet([[s * 0.1, -0.4, 0], [s * 0.2, -0.33, 0.03], [s * 0.31, -0.36, 0.02], [s * 0.24, -0.43, 0.03], [s * 0.13, -0.46, 0.02]], raw),
+        ...bent([[s * 0.09, -0.47, 0, 0.045], [s * 0.2, -0.5, 0.01, 0.042], [s * 0.3, -0.58, 0.04, 0.036], [s * 0.33, -0.7, 0.1, 0.025]], horn, { jitter: 0.12 }), ...bent([[s * 0.33, -0.7, 0.1, 0.025], [s * 0.28, -0.81, 0.17, 0.004]], '#4a3a2a'),
+      ]),
+      rock(0.05, moss, { p: [0.06, -0.47, 0.08], s: [1, 1, 0.6], jitter: 0.2 }),
+    ],
+    ...Object.fromEntries((['armL', 'armR'] as const).map((k, i) => [k, [
+      ...bent([[0, 0.06, 0, 0.095], [0, -0.2, 0.02, 0.07], [0, -0.48, 0, 0.045]], skin), ball(0.062, pale, { p: [0, -0.5, 0.01], detail: 0 }), rock(0.045, i ? raw : moss, { p: [i ? -0.05 : 0.05, -0.18, 0.03], s: [0.5, 1.4, 0.9], jitter: 0.15 }),
+    ]])) as Pick<Parts, 'armL' | 'armR'>,
+    fore: [...bent([[0, 0, 0, 0.05], [0, -0.22, 0, 0.034], [0, -0.42, 0, 0.036]], skin), ball(0.046, pale, { p: [0, -0.43, 0], detail: 0 }), ...bent([[0, -0.43, 0, 0.036], [0, -0.5, 0.03, 0.04]], raw), ...hooves(-0.57, 0.05)],
+    thigh: [...bent([[0, 0.08, 0, 0.13], [0, -0.2, 0.07, 0.1], [0, -0.48, -0.1, 0.045]], skin), ball(0.055, pale, { p: [0, -0.5, -0.12], detail: 0 }), rock(0.05, dark, { p: [0.07, -0.12, 0.03], s: [0.5, 1.4, 1] })],
+    shin: [...bent([[0, 0, 0, 0.046], [0, -0.22, 0.03, 0.034], [0, -0.4, 0.05, 0.036]], skin), ball(0.045, pale, { p: [0, -0.4, 0.05], detail: 0 }), ...bent([[0, -0.4, 0.05, 0.036], [0, -0.46, 0.08, 0.04]], raw), ...hooves(-0.53, 0.1)],
+    limb: [...bent([[0, -0.06, 0, 0.1], [0, 0.22, 0, 0.066], [0, 0.5, 0, 0.05]], skin), ball(0.064, pale, { p: [0, 0.52, 0], detail: 0 }), ...bent([[0.045, 0.02, 0.03, 0.02], [0.04, 0.45, 0.02, 0.014]], raw, { seg: 4 }), rock(0.035, dark, { p: [-0.05, 0.3, 0.02], s: [0.5, 1.4, 1] })],
+    claw: [...bent([[0, 0, 0, 0.052], [0.01, -0.24, 0, 0.036], [0, -0.42, 0, 0.044]], skin), ball(0.055, pale, { p: [0, -0.44, 0], detail: 0 }), ...[-0.035, 0.035].flatMap((x) => bent([[x, -0.46, 0, 0.032], [x * 1.3, -0.56, 0.02, 0.026], [x, -0.65, 0.05, 0.004]], hoof)), ...bent([[0, -0.42, -0.03, 0.02], [0, -0.52, -0.06, 0.004]], hoof)],
+    tail: [...bent([[0, 0.02, 0.03, 0.036], [0, -0.1, -0.09, 0.028], [0, -0.36, -0.15, 0.018], [0, -0.6, -0.16, 0.016]], skin), ...[-0.02, 0.0, 0.02].map((x, i) => cone(0.034, 0.26, '#2c1a17', { p: [x, -0.7 - i * 0.02, -0.16 + x], r: [Math.PI + x * 6, 0, x * 5] }))],
+  };
+}
+
 /** One jacket per player; the first is the single-player look. */
 export const JACKETS = ['#b5452f', '#2f6fb5', '#d19a2a', '#4f8f4a', '#7d4fa3', '#2f9a94', '#c2608c', '#8a8f98'];
 
@@ -232,8 +299,8 @@ function survivorParts(v: number): Parts {
   };
 }
 
-const BUILDERS: Record<RigKind, (v: number) => Parts> = { walker: walkerParts, runner: runnerParts, bloater: bloaterParts, flyer: flyerParts, brute: bruteParts, survivor: survivorParts };
-const VARIANTS: Record<RigKind, number> = { walker: 12, runner: 3, bloater: 2, flyer: 3, brute: 2, survivor: JACKETS.length };
+const BUILDERS: Record<RigKind, (v: number) => Parts> = { walker: walkerParts, runner: runnerParts, bloater: bloaterParts, flyer: flyerParts, brute: bruteParts, bull: bullParts, survivor: survivorParts };
+const VARIANTS: Record<RigKind, number> = { walker: 12, runner: 3, bloater: 2, flyer: 3, brute: 2, bull: 2, survivor: JACKETS.length };
 const cache = new Map<string, Template>();
 const eyeGeo = new THREE.BoxGeometry(1, 1, 1);
 const glowMats = new Map<string, THREE.MeshBasicMaterial>();
@@ -274,6 +341,11 @@ export class Rig {
   shinR: LimbMesh;
   /** What a brute holds over its head before throwing it. */
   rock?: LimbMesh;
+  // Only a bull has these: the arm on its back is a limb, which ends in a claw.
+  neck?: LimbMesh;
+  limb?: LimbMesh;
+  claw?: LimbMesh;
+  tail?: LimbMesh;
   glow?: THREE.Mesh;
 
   /** @param look any whole number; picks one of the kind's variants */
@@ -289,17 +361,21 @@ export class Rig {
       return m;
     };
     this.root.scale.setScalar(scale);
-    this.hips = mesh(geo.hips, this.root, 0, dims.hip);
-    this.torso = mesh(geo.torso, this.hips, 0, 0.06);
-    this.head = mesh(geo.head, this.torso, 0, dims.torso + 0.04, 0.02);
-    this.armL = mesh(geo.armL, this.torso, dims.shoulder, dims.torso - 0.08);
-    this.armR = mesh(geo.armR, this.torso, -dims.shoulder, dims.torso - 0.08);
-    this.foreL = mesh(geo.fore, this.armL, 0, -dims.arm);
-    this.foreR = mesh(geo.fore, this.armR, 0, -dims.arm);
-    this.legL = mesh(geo.thigh, this.hips, dims.legX, -0.02);
-    this.legR = mesh(geo.thigh, this.hips, -dims.legX, -0.02);
-    this.shinL = mesh(geo.shin, this.legL, 0, -dims.thigh + 0.02);
-    this.shinR = mesh(geo.shin, this.legR, 0, -dims.thigh + 0.02);
+    /** Attaches a part at its joint: a special one if there is any, or else where people have it. */
+    const joint = (g: THREE.BufferGeometry, parent: THREE.Object3D, name: JointName, side: number, usual: Triple) => { const [x, y, z] = dims.joints?.[name] ?? usual; return mesh(g, parent, x * side, y, z); };
+    this.hips = joint(geo.hips, this.root, 'hips', 1, [0, dims.hip, 0]);
+    this.torso = joint(geo.torso, this.hips, 'torso', 1, [0, 0.06, 0]);
+    if (geo.neck) this.neck = joint(geo.neck, this.torso, 'neck', 1, [0, 0, 0]);
+    this.head = joint(geo.head, this.neck ?? this.torso, 'head', 1, [0, dims.torso + 0.04, 0.02]);
+    const arm = (g: THREE.BufferGeometry, side: number) => joint(g, this.torso, 'arm', side, [dims.shoulder, dims.torso - 0.08, 0]), fore = (of: LimbMesh) => joint(geo.fore, of, 'fore', 1, [0, -dims.arm, 0]);
+    this.armL = arm(geo.armL, 1); this.armR = arm(geo.armR, -1);
+    this.foreL = fore(this.armL); this.foreR = fore(this.armR);
+    const leg = (side: number) => joint(geo.thigh, this.hips, 'leg', side, [dims.legX, -0.02, 0]), shin = (of: LimbMesh) => joint(geo.shin, of, 'shin', 1, [0, -dims.thigh + 0.02, 0]);
+    this.legL = leg(1); this.legR = leg(-1);
+    this.shinL = shin(this.legL); this.shinR = shin(this.legR);
+    if (geo.limb) this.limb = joint(geo.limb, this.torso, 'limb', 1, [0, 0, 0]);
+    if (geo.claw && this.limb) this.claw = joint(geo.claw, this.limb, 'claw', 1, [0, 0, 0]);
+    if (geo.tail) this.tail = joint(geo.tail, this.hips, 'tail', 1, [0, 0, 0]);
     if (eyes) for (const s of [-1, 1]) {
       const e = new THREE.Mesh(eyeGeo, glowMat(eyes.color));
       e.scale.set(eyes.s, eyes.s, 0.03);

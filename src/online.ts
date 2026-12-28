@@ -120,6 +120,7 @@ export class Online {
     if (!player.alive) hud.banner('You are down', this.waves.phase === 'fight' ? 'You return when the wave is cleared' : '');
   }
 
+  daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
   mark({ head, kill }: Message<'mark'>) { this.game.weapons.landed(head, kill); }
   got({ k }: Message<'got'>) { this.game.player.collect(k); }
 
@@ -143,6 +144,7 @@ export class Online {
         break;
       }
       case 'kill': hud.feed.kill(ev, { color: textColorOf(ev.by), mine: ev.by === this.id }); break;
+      case 'held': if (ev.id === this.id && game.player.alive) game.player.seize(ev.by); break;
       case 'down': hud.feed.note(ev.id === this.id ? 'You are down' : `${ev.name} is down`, 'bad'); break;
       case 'joined': hud.feed.note(`${ev.name} joined`); break;
       case 'left': hud.feed.note(`${ev.name} left`); break;
@@ -191,7 +193,7 @@ export class Online {
     const { player: p, weapons } = this.game, rolling = p.roll > 0;
     if (this.sendT > 0 && rolling === this.reportedRolling) return;
     this.sendT = rolling !== this.reportedRolling ? TICK : Math.max(this.sendT + TICK, 0);
-    if (p.alive) {
+    if (p.alive && p.held < 0) { // on the horns of a bull, the server knows better
       this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery }));
       this.reportedRolling = rolling;
     }

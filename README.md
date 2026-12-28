@@ -7,6 +7,7 @@ Low-poly, wave-based zombie shooter in three.js, set in the condo from `condo.gl
     npm install
     npm start        # opens the game in the browser
     npm run map      # the same without zombies, to look around the map
+    npm run bull     # nothing but a Bull, the boss that no wave has yet
     npm run build    # static build in dist/
     npm test         # game rules and multiplayer server
     npm run typecheck
@@ -44,6 +45,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Zombie attacks | the `switch` in `Zombie.update`, `src/sim/zombies.ts` |
 | Boss waves: how often, how many at most | `BOSS_EVERY` and `MOST_BOSSES` in `src/sim/waves.ts` |
 | Boss punch and rock | `'punch'` and `'throw'` in `src/sim/zombies.ts`, damage of the rock in `src/sim/rocks.ts` |
+| The Bull's charge, stomp, and how it brings a building down on people | `BULL` in `src/sim/bull.ts` |
 | Height and circling distance of the flying harpies | `HOVER` and `RING` in `src/sim/zombies.ts` |
 | Zombie and player looks | `src/characters.ts` |
 | Field of view before a player changes it, and how much aiming narrows it | `settings` in `src/main.ts`, `AIM_ZOOM` in `src/player.ts` |

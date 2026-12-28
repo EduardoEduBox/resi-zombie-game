@@ -20,7 +20,7 @@ const MAP = 1, BODY = 2;
 /** Collision groups: bodies touch the map, but neither each other nor themselves. */
 const groups = (is: number, touches: number) => (is << 16) | touches;
 
-type Limb = 'hips' | 'torso' | 'head' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'legL' | 'legR' | 'shinL' | 'shinR';
+type Limb = 'hips' | 'torso' | 'head' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'legL' | 'legR' | 'shinL' | 'shinR' | 'neck' | 'limb' | 'claw' | 'tail';
 interface Joint {
   /** What it hangs from. */
   to?: Limb;
@@ -32,10 +32,11 @@ interface Joint {
   stiff?: number;
   damp?: number;
 }
-/** Every limb after the one it hangs from. */
+/** Every limb after the one it hangs from. Only a bull has a neck, a tail, and a limb with a claw on its back. */
 const LIMBS: Record<Limb, Joint> = {
   hips: { mass: 0.18 },
   torso: { to: 'hips', mass: 0.3, stiff: 60, damp: 9 },
+  neck: { to: 'torso', mass: 0.08, stiff: 4, damp: 3 },
   head: { to: 'torso', mass: 0.08, stiff: 45, damp: 8 },
   armL: { to: 'torso', mass: 0.05, stiff: 4, damp: 3 },
   armR: { to: 'torso', mass: 0.05, stiff: 4, damp: 3 },
@@ -45,8 +46,21 @@ const LIMBS: Record<Limb, Joint> = {
   legR: { to: 'hips', mass: 0.09, stiff: 14, damp: 5 },
   shinL: { to: 'legL', mass: 0.05, bend: [0, 2.3], damp: 2 },
   shinR: { to: 'legR', mass: 0.05, bend: [0, 2.3], damp: 2 },
+  limb: { to: 'torso', mass: 0.04, stiff: 4, damp: 3 },
+  claw: { to: 'limb', mass: 0.03, stiff: 3, damp: 2 },
+  tail: { to: 'hips', mass: 0.02, stiff: 2, damp: 2 },
 };
-const NAMES = Object.keys(LIMBS) as Limb[];
+/** The limbs a rig has, and how they hang together. */
+function jointsOf(rig: Rig) {
+  const { folds } = rig.dims, out = {} as Record<Limb, Joint>;
+  for (const name of Object.keys(LIMBS) as Limb[]) {
+    if (!rig[name]) continue;
+    out[name] = { ...LIMBS[name] };
+    if (name === 'head' && rig.neck) out.head = { to: 'neck', mass: 0.08, stiff: 3, damp: 2 }; // hangs down as it did before
+    if (folds && out[name].bend) out[name].bend = name.startsWith('fore') ? folds.fore : folds.shin;
+  }
+  return out;
+}
 const { AngX, AngY, AngZ } = RAPIER.JointAxis;
 // Rapier 0.21 hands out spherical joints as generic ones, which lack this method but can use it.
 const { configureMotorPosition } = RAPIER.SphericalImpulseJoint.prototype;
@@ -102,6 +116,8 @@ export class Ragdoll {
   owner: Ragdolls;
   rig: Rig;
   loose?: { part: THREE.Object3D; body: RAPIER.RigidBody; home: THREE.Matrix4 };
+  joints: Record<Limb, Joint>;
+  names: Limb[];
   bodies = {} as Record<Limb, RAPIER.RigidBody>;
   // The rig's root stays where it was; the hips move away from it.
   #toRoot: THREE.Matrix4;
@@ -112,6 +128,8 @@ export class Ragdoll {
   constructor(owner: Ragdolls, rig: Rig, { vel, blow, at }: Push, loose?: THREE.Object3D) {
     this.owner = owner;
     this.rig = rig;
+    this.joints = jointsOf(rig);
+    this.names = Object.keys(this.joints) as Limb[];
     const { world } = owner, scale = rig.root.scale.x;
     rig.torso.scale.setScalar(1); // a bloater may be breathing in
     rig.root.updateWorldMatrix(true, true);
@@ -130,12 +148,14 @@ export class Ragdoll {
       return body;
     };
 
-    for (const name of NAMES) {
-      const { to, mass, bend, stiff = 0, damp = 0 } = LIMBS[name], part = rig[name];
+    for (const name of this.names) {
+      const { to, mass, bend, stiff = 0, damp = 0 } = this.joints[name], part = rig[name]!;
       if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
       const body = (this.bodies[name] = solid(part, part.geometry.boundingBox!, mass));
       const { min, max } = part.geometry.boundingBox!;
-      this.#tips[name] = new THREE.Vector3(0, max.y > -min.y ? max.y : min.y, 0).multiplyScalar(scale * SNUG);
+      const tip = (this.#tips[name] = new THREE.Vector3()), far = (k: 'x' | 'y' | 'z') => (max[k] > -min[k] ? max[k] : min[k]);
+      const along = part === rig.neck ? 'z' : 'y'; // the only one that does not hang down or stand up
+      tip[along] = far(along) * scale * SNUG;
       if (!to) continue;
       const anchor = vec(_p.copy(part.position).multiplyScalar(scale));
       if (bend) {
@@ -161,10 +181,10 @@ export class Ragdoll {
   /** Half of a blow moves the whole body, the other half the limb it hit. */
   #strike(blow: Point, at?: Point) {
     let hit = this.bodies.torso, near = Infinity;
-    for (const name of NAMES) {
+    for (const name of this.names) {
       const body = this.bodies[name], d = at ? _p.copy(body.worldCom()).distanceTo(at) : Infinity;
       if (d < near) { near = d; hit = body; }
-      body.applyImpulse(vec(_p.copy(blow).multiplyScalar(0.5 * LIMBS[name].mass)), true);
+      body.applyImpulse(vec(_p.copy(blow).multiplyScalar(0.5 * this.joints[name].mass)), true);
     }
     hit.applyImpulse(vec(_p.copy(blow).multiplyScalar(0.5)), true);
   }
@@ -175,7 +195,7 @@ export class Ragdoll {
     this.#draw();
     const { x, y, z } = this.bodies.hips.linvel();
     if (this.age > ENOUGH || (this.age > STILL && Math.hypot(x, y, z) < 1)) this.freeze();
-    else if (this.age > CALM) for (const name of NAMES) this.bodies[name].setAngularDamping(1 + (this.age - CALM) * 12);
+    else if (this.age > CALM) for (const name of this.names) this.bodies[name].setAngularDamping(1 + (this.age - CALM) * 12);
   }
 
   /**
@@ -185,8 +205,8 @@ export class Ragdoll {
   #free() {
     const { map } = this.owner, cut = {} as Record<Limb, boolean>;
     const crossed = (a: THREE.Vector3, b: THREE.Vector3) => { const far = b.sub(a).length(); return far > 0.01 && !!map.raycast(a, b.divideScalar(far), far); };
-    for (const name of NAMES) {
-      const { to } = LIMBS[name], body = this.bodies[name];
+    for (const name of this.names) {
+      const { to } = this.joints[name], body = this.bodies[name];
       if (!to || name === 'torso') continue; // these keep the body from falling out of the world
       _p.copy(body.translation());
       cut[name] = cut[to] || crossed(_size.copy(this.bodies[to].translation()), _mid.copy(_p))
@@ -200,11 +220,11 @@ export class Ragdoll {
     const { bodies, rig, loose } = this;
     this.pos.copy(bodies.hips.translation());
     rig.hips.position.copy(this.pos).applyMatrix4(this.#toRoot);
-    for (const name of NAMES) {
-      const { to } = LIMBS[name];
+    for (const name of this.names) {
+      const { to } = this.joints[name];
       // Limbs only turn, so that they stay attached however hard the body is hit.
       _q.copy(to ? _r.copy(bodies[to].rotation()).invert() : this.#turnRoot);
-      rig[name].quaternion.copy(_q.multiply(_r.copy(bodies[name].rotation())));
+      rig[name]!.quaternion.copy(_q.multiply(_r.copy(bodies[name].rotation())));
     }
     if (loose) {
       const back = _q.copy(bodies.torso.rotation()).invert();
@@ -218,7 +238,7 @@ export class Ragdoll {
     const { list, world } = this.owner, i = list.indexOf(this);
     if (i < 0) return;
     list.splice(i, 1);
-    for (const name of NAMES) world.removeRigidBody(this.bodies[name]);
+    for (const name of this.names) world.removeRigidBody(this.bodies[name]);
     if (this.loose) world.removeRigidBody(this.loose.body);
   }
 
@@ -226,7 +246,7 @@ export class Ragdoll {
   dispose() {
     this.freeze();
     const { rig, loose } = this;
-    for (const name of NAMES) rig[name].quaternion.identity();
+    for (const name of this.names) rig[name]!.quaternion.identity();
     rig.hips.position.set(0, rig.dims.hip, 0);
     if (loose) loose.home.decompose(loose.part.position, loose.part.quaternion, loose.part.scale);
   }

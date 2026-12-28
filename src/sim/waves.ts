@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Host } from './host.ts';
-import type { ZombieType } from './types.ts';
+import { TYPES, type ZombieType } from './types.ts';
 
 const BREAK = 12; // seconds between waves
 const BOSS_EVERY = 4, MOST_BOSSES = 16;
@@ -80,7 +80,7 @@ export class Waves implements WaveStatus {
     this.spawnT -= dt;
     if (this.queue.length && this.spawnT <= 0 && horde.aliveCount < this.maxAlive) {
       const p = this.findSpawn();
-      if (p) { const type = this.queue.pop()!; horde.spawn(type, p.x, p.z, type === 'brute' ? this.bossScale : this.hpScale); }
+      if (p) { const type = this.queue.pop()!; horde.spawn(type, p.x, p.z, TYPES[type].boss ? this.bossScale : this.hpScale); }
       this.spawnT = Math.max(0.35, 1.3 - this.n * 0.08) / this.pace;
     }
     if (!this.queue.length && horde.aliveCount === 0) {
