@@ -51,6 +51,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Wave size and mix, also per number of players | `Waves.roster` and `Waves.start` in `src/sim/waves.ts` |
 | Minutes of day, sunset, night and dawn, and which one a game begins with | `MINUTES` and `START` in `src/sim/daytime.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
+| Size of the HUD | `--hud-size` in `src/style.css` |
 | Reach and width of the flashlight | `#light` in `src/main.ts` |
 | Multiplayer countdown, time between games, idle limit | the constants at the top of `server/room.ts` |
 
