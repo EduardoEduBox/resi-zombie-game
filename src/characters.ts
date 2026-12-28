@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, ball, rock, cone, sheet, hull, bent, merge, makeMaterial, sharedMaterial } from './lowpoly.ts';
+import { box, ball, rock, cone, sheet, hull, bent, madeOf, merge, makeMaterial, sharedMaterial } from './lowpoly.ts';
+import type { SurfaceMaterial } from './surfaces.ts';
 import type { ZombieType } from './sim/types.ts';
 import type { Triple } from './sim/util.ts';
 
@@ -299,8 +300,18 @@ function survivorParts(v: number): Parts {
   };
 }
 
+/** What the colours above stand for; all the others are skin. */
+const MADE = {
+  cloth: ['#3f5f86', '#9a8f7a', '#7c3b3b', '#4a6b4c', '#2f3646', '#4b4034', '#35383b', '#2b221c', '#5b4a35', '#1f1f22', '#1f2a3d', '#5b2230', '#2c3a2a', '#c96a1e', '#33302f', '#e9e2c0',
+    '#3a3547', '#4a3a34', '#2f3d42', '#39404d', '#4a4034', '#241f1c', '#4d5a43', '#3c4735', '#3b4150', '#2b1d15', ...JACKETS],
+  rubber: ['#2a2522', '#231f1d', '#26292e'],
+  raw: ['#6e1512', '#8c2f2c', '#7d2742', '#8f2f2b', '#7c2426', '#3a1012', '#2a0b09', '#260b09', '#c25c5c', '#a8434a', '#cf7a6e', '#140405', '#1c0607'],
+  bone: ['#d9cfb4', '#e6dfc6', '#e3d8bd', '#ddd2ba', '#d8c7a0', '#8f7a58', '#241c1a', '#1d1714', '#30382a', '#4a3a2a'],
+  earth: ['#66703a', '#6b4f38'], concrete: ['#77716a', '#5f5a55'],
+} as const;
+
 const BUILDERS: Record<RigKind, (v: number) => Parts> = { walker: walkerParts, runner: runnerParts, bloater: bloaterParts, flyer: flyerParts, brute: bruteParts, bull: bullParts, survivor: survivorParts };
-const VARIANTS: Record<RigKind, number> = { walker: 12, runner: 3, bloater: 2, flyer: 3, brute: 2, bull: 2, survivor: JACKETS.length };
+export const VARIANTS: Record<RigKind, number> = { walker: 12, runner: 3, bloater: 2, flyer: 3, brute: 2, bull: 2, survivor: JACKETS.length };
 const cache = new Map<string, Template>();
 const eyeGeo = new THREE.BoxGeometry(1, 1, 1);
 const glowMats = new Map<string, THREE.MeshBasicMaterial>();
@@ -310,11 +321,11 @@ const glowMat = (color: string) => {
   return m;
 };
 
-function template(kind: RigKind, v: number) {
+export function template(kind: RigKind, v: number) {
   const key = `${kind}:${v}`;
   let t = cache.get(key);
   if (!t) {
-    const p = BUILDERS[kind](v);
+    const p = madeOf('flesh', MADE, () => BUILDERS[kind](v));
     const geo = {} as Geometry;
     for (const k of PARTS) { const part = p[k]; if (part) geo[k] = merge(part); }
     cache.set(key, (t = { geo, dims: p.dims, eyes: p.eyes }));
@@ -322,11 +333,11 @@ function template(kind: RigKind, v: number) {
   return t;
 }
 
-export type LimbMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+export type LimbMesh = THREE.Mesh<THREE.BufferGeometry, SurfaceMaterial>;
 
 export class Rig {
   dims: Dims;
-  material: THREE.MeshLambertMaterial;
+  material: SurfaceMaterial;
   root = new THREE.Group();
   hips: LimbMesh;
   torso: LimbMesh;

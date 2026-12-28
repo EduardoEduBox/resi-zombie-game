@@ -24,7 +24,7 @@ function setup(weapon: WeaponKind) {
   const none = () => { }, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
-    scene: new THREE.Scene(), camera, world: map, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
+    scene: new THREE.Scene(), camera, world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
     hud: { warn: none, hurt: none, hitmarker: none, toast: (s: string) => { toasts.push(s); } },
     audio: { step: none, click: none, reload: none, cycle: none, shot: none, whoosh: (b: Blow) => { blows.push(b); } },
     fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none },

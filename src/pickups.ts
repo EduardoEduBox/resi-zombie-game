@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, cone, merge, sharedMaterial, tube } from './lowpoly.ts';
+import { box, cone, madeOf, merge, sharedMaterial, tube } from './lowpoly.ts';
 import { grenadeShape } from './grenades.ts';
 import { gunShape } from './guns.ts';
 import { lifeOf, type Drop } from './sim/pickups.ts';
@@ -48,7 +48,7 @@ export class PickupView {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
-    this.geo = geo ??= {
+    this.geo = geo ??= madeOf('metal', { cloth: ['#2c3a55', '#3d4f72', '#4a6190'], paint: ['#5d6b3c', '#e9dfc0', '#ece8de', '#c62a22', '#c8321f', '#23272d', '#3fd45f'] }, () => ({
       pistol: merge(pistolAmmo()),
       shotgun: merge(shotgunAmmo()),
       smg: merge(smgAmmo()),
@@ -64,7 +64,7 @@ export class PickupView {
         ...[-0.12, 0, 0.12].map((x) => box(0.1, 0.09, 0.05, '#3d4f72', { p: [x, -0.13, 0.12] })),
         ...[-0.13, 0.13].map((x) => box(0.08, 0.14, 0.18, '#2c3a55', { p: [x, 0.25, 0] })),
       ]),
-    };
+    }));
   }
 
   sync(list: Drop[]) {

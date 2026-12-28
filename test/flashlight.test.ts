@@ -22,7 +22,7 @@ const { cells, drop: GAIN, lasts } = BATTERY, STEP = 1 / 20;
 function page(over: object = {}) {
   const none = () => { }, toasts: string[] = [];
   const game = {
-    scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), world: map, online: null, time: 0, settings: { fov: 75 }, input: {}, stats: {},
+    scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: {}, stats: {},
     hud: { warn: none, toast: (s: string) => { toasts.push(s); } }, audio: { step: none, click: none, pickup: none }, ...over,
   };
   const player = new Player(game);

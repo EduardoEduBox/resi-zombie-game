@@ -25,6 +25,11 @@ import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
 import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
 import { Grenades, type Grenade } from './sim/grenades.ts';
+import { Picture } from './post.ts';
+import { Air } from './air.ts';
+import { Stains } from './stains.ts';
+import { Lamps } from './lamps.ts';
+import { obstaclesOf, placeProps, type Obstacle } from './props.ts';
 import { Daylight } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { Audio } from './audio.ts';
@@ -83,11 +88,17 @@ export class Game implements Host, LiveView {
   camera: THREE.PerspectiveCamera;
   daylight!: Daylight;
   torch!: THREE.SpotLight;
+  picture: Picture;
 
   // Everything below is made by load(), once the map is there.
   world!: World;
   audio!: Audio;
   fx!: Effects;
+  lamps!: Lamps;
+  air!: Air;
+  stains!: Stains;
+  /** What stands about that the rules do not know of. */
+  obstacles: Obstacle[] = [];
   player!: Player;
   players!: Player[];
   weapons!: Weapons;
@@ -110,15 +121,14 @@ export class Game implements Host, LiveView {
   online: Online | null = null;
 
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
     $('stage').append(this.renderer.domElement);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 340);
     this.scene.add(this.camera);
     this.#light();
+    this.picture = new Picture(this.renderer, this.scene, this.camera);
     addEventListener('resize', () => this.resize());
     this.applyQuality();
   }
@@ -138,13 +148,16 @@ export class Game implements Host, LiveView {
     if (this.renderer.shadowMap.enabled !== high) {
       this.renderer.shadowMap.enabled = high;
       this.daylight.light.castShadow = high;
+      if (this.lamps) this.lamps.shadows = this.fx.flash.castShadow = high;
       this.scene.traverse((o) => { const { material } = o as Partial<THREE.Mesh>; if (material) for (const m of [material].flat()) m.needsUpdate = true; });
     }
+    this.picture.high = high;
     this.resize();
   }
 
   resize() {
     this.renderer.setSize(innerWidth, innerHeight);
+    this.picture.setSize(...this.renderer.getDrawingBufferSize(new THREE.Vector2()).toArray());
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
   }
@@ -159,6 +172,12 @@ export class Game implements Host, LiveView {
     this.audio.volume = this.settings.volume;
     this.audio.musicVolume = this.settings.music;
     this.fx = new Effects(this.scene, nav);
+    const props = placeProps(nav, { x: nav.cellX(this.world.home), z: nav.cellZ(this.world.home) });
+    this.lamps = new Lamps(this.scene, props);
+    this.lamps.shadows = this.fx.flash.castShadow = this.settings.quality === 'high';
+    this.air = new Air(this.scene, this.lamps, props.manholes, this.world.headlights());
+    this.stains = new Stains(this.scene, this.world, props.manholes);
+    this.obstacles = obstaclesOf(props);
     this.ragdolls = new Ragdolls(this.world);
     this.player = new Player(this);
     this.player.thirdPerson = store.get('third', false);
@@ -198,6 +217,7 @@ export class Game implements Host, LiveView {
     this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
     this.horde.clear();
     this.fx.clear();
+    this.stains.clear();
     this.pickups.clear();
     this.acid.clear();
     this.rocks.clear();
@@ -505,6 +525,7 @@ export class Game implements Host, LiveView {
 
   frame(now: number) {
     const dt = Math.min(0.05, (now - (this.lastT ?? now)) / 1000);
+    this.picture.pace(now - (this.lastT ?? now));
     this.lastT = now;
     if (this.touch?.upright && !this.online && this.state === 'playing') { /* until the phone is turned */ }
     else if (this.online || this.state === 'playing' || this.state === 'dying') { if (dt > 0) this.step(dt); }
@@ -523,7 +544,11 @@ export class Game implements Host, LiveView {
     this.torch.visible = this.player.torch;
     this.torch.intensity = this.daylight.torch;
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);
-    this.renderer.render(this.scene, this.camera);
+    this.lamps.update(dt, this.time, f, this.daylight.uniforms.stars.value);
+    this.air.update(dt, this.time, this.camera.position, this.daylight.uniforms.stars.value, this.daylight.bright, this.renderer.domElement.height * this.picture.scale / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2, this.fx);
+    this.stains.update(dt);
+    this.zombieView.draw(this.camera, this.world);
+    this.picture.render(dt, this.time);
   }
 }
 

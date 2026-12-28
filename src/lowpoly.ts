@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Triple } from './sim/util.ts';
+import { surfaceId, surfaceMaterial, type Surface } from './surfaces.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Everything that moves is assembled from flat-shaded primitives, merged per limb with the
@@ -7,13 +8,30 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 const _c = new THREE.Color();
 
+/** What the shapes being built right now are made of, by their colour, and what the rest is. */
+let made: { rest: Surface; of: Map<string, Surface> } = { rest: 'metal', of: new Map() };
+/** Builds shapes whose colours mean something: `of` lists the colours of each surface. */
+export function madeOf<T>(rest: Surface, of: Partial<Record<Surface, readonly string[]>>, build: () => T): T {
+  const before = made;
+  made = { rest, of: new Map((Object.entries(of) as [Surface, string[]][]).flatMap(([s, colors]) => colors.map((c): [string, Surface] => [c, s]))) };
+  try { return build(); } finally { made = before; }
+}
+const surfaceOf = (color: string) => surfaceId(made.of.get(color) ?? made.rest);
+
 /** Position, rotation and scale of a part, and how much its triangles differ in brightness. */
 export interface PartOptions { p?: Triple; r?: Triple; s?: Triple; jitter?: number }
 /** tx and tz: how much wider the top is than the bottom. */
 export interface BoxOptions extends PartOptions { tx?: number; tz?: number }
 
-function finish(geo: THREE.BufferGeometry, color: string, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], jitter = 0.07 }: PartOptions = {}) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
+/** @param sizes of a box: its edges can be seen, so that they look rounded and worn */
+function finish(geo: THREE.BufferGeometry, color: string, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], jitter = 0.07 }: PartOptions = {}, sizes?: Triple) {
+  const g = geo.index ? geo.toNonIndexed() : geo, count = g.attributes.position.count, edge = new Float32Array(count * 4);
+  if (sizes) {
+    const [w, h, d] = sizes.map((v, i) => v * s[i]), faces = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]], { uv } = g.attributes;
+    for (let i = 0; i < count; i++) { const [a, b] = faces[Math.floor(i / 6)]; edge.set([uv.getX(i) * a, uv.getY(i) * b, a, b], i * 4); }
+  }
+  g.setAttribute('edge', new THREE.BufferAttribute(edge, 4));
+  g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(count).fill(surfaceOf(color)), 1));
   g.deleteAttribute('uv');
   g.applyMatrix4(new THREE.Matrix4().compose(
     new THREE.Vector3(...p),
@@ -32,6 +50,9 @@ function finish(geo: THREE.BufferGeometry, color: string, { p = [0, 0, 0], r = [
   return g;
 }
 
+/** Any other shape in one colour. */
+export const painted = (g: THREE.BufferGeometry, color: string) => finish(g, color, { jitter: 0 });
+
 /** Box whose top can be narrower or wider than its bottom. */
 export function box(w: number, h: number, d: number, color: string, o: BoxOptions = {}) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -40,7 +61,7 @@ export function box(w: number, h: number, d: number, color: string, o: BoxOption
     const a = g.attributes.position;
     for (let i = 0; i < a.count; i++) if (a.getY(i) > 0) { a.setX(i, a.getX(i) * tx); a.setZ(i, a.getZ(i) * tz); }
   }
-  return finish(g, color, o);
+  return finish(g, color, o, [w, h, d]);
 }
 export const ball = (r: number, color: string, o: PartOptions & { detail?: number } = {}) => finish(new THREE.IcosahedronGeometry(r, o.detail ?? 1), color, o);
 export const rock = (r: number, color: string, o: PartOptions = {}) => finish(new THREE.DodecahedronGeometry(r, 0), color, o);
@@ -96,11 +117,14 @@ export type Paint = string | { f?: string; b?: string; s: string; t?: string };
 export class Faces {
   pos: number[] = [];
   col: number[] = [];
+  surf: number[] = [];
 
   tri(a: Triple, b: Triple, c: Triple, color: string, shade = 1) {
     this.pos.push(...a, ...b, ...c);
     _c.set(color).multiplyScalar(shade);
     for (let i = 0; i < 3; i++) this.col.push(_c.r, _c.g, _c.b);
+    const s = surfaceOf(color);
+    this.surf.push(s, s, s);
   }
   quad(a: Triple, b: Triple, c: Triple, d: Triple, color: string, shade = 1) { this.tri(a, b, c, color, shade); this.tri(a, c, d, color, shade); }
   /** Something flat on a plane. */
@@ -121,10 +145,13 @@ export class Faces {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(this.surf.length * 4), 4));
+    g.setAttribute('surf', new THREE.Float32BufferAttribute(this.surf, 1));
     g.computeVertexNormals();
     return g;
   }
 }
 
-export const makeMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+/** For small things that move. */
+export const makeMaterial = () => surfaceMaterial({ detail: 1.6 });
 export const sharedMaterial = makeMaterial();

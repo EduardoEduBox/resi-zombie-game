@@ -4,8 +4,9 @@ import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
 import { FIRST, GRENADE, GUNS, KNIFE, ORDER, START, WEAPONS, castCut, castShot, fireShot, landCut, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { Shells } from './shells.ts';
 import type { Triple } from './sim/util.ts';
-import { BLOOD } from './events.ts';
+import { BLOOD } from './blood.ts';
 
 /** Where a weapon is held, seen from the eye: at the hip, and while aiming. */
 const HIP: Record<WeaponKind, Triple> = {
@@ -38,6 +39,10 @@ export class Weapons {
   /** The knife in first person: held like a gun, with the fist moving inside. */
   knife = new THREE.Group();
   fist = makeFist();
+  shells: Shells;
+  #turn = new THREE.Vector2(); // how far the gun lags behind the view, and how fast it catches up
+  #spin = new THREE.Vector2();
+  #look = new THREE.Vector2();
 
   guns: GunKind[] = [...START];
   ammo = fullLoad();
@@ -64,6 +69,7 @@ export class Weapons {
 
   constructor(game: Game) {
     this.game = game;
+    this.shells = new Shells(game.scene, game.world.nav);
     // Built small and close to the eye: it looks the same, but does not poke through walls.
     this.view.scale.setScalar(0.35);
     game.camera.add(this.view);
@@ -305,7 +311,7 @@ export class Weapons {
       const { i, end, hit, wall } = pellet;
       if (i % 2 === 0) fx.tracer(_muzzle, end);
       this.#blood(pellet);
-      if (!hit && wall) fx.burst(end, { n: d.pellets > 1 ? 2 : 4, color: '#cdbf9f', speed: 1.8, size: 0.04, life: 0.45 });
+      if (!hit && wall) this.#strike(pellet, d.pellets > 1);
     };
     if (game.online) {
       castShot(shot, world, hitTest, draw);
@@ -317,12 +323,34 @@ export class Weapons {
 
     fx.muzzleFlash(_muzzle, d.pellets > 1 ? 1.7 : 1);
     this.flashT = 0.045;
+    _dir.set(0, 0, -1).applyQuaternion(game.camera.quaternion);
+    for (let i = 0; i < (d.pellets > 1 ? 4 : 2); i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.12 + i * 0.1), { dark: 0.25, thick: 0.2, size: 0.07, grow: 0.5, life: 0.9, up: 0.25, spread: 0.04 });
+    if (kind === 'pistol' || kind === 'smg') this.shells.throw(player.tp > 0.5 ? _muzzle : _p.copy(_muzzle).addScaledVector(_dir, -0.16), game.camera, false);
+    else setTimeout(() => this.shells.throw(_p.copy(game.camera.position).addScaledVector(_dir.set(0.12, -0.1, -0.35).applyQuaternion(game.camera.quaternion), 1), game.camera, kind === 'shotgun'), 420);
     this.bloom = Math.min(0.045, this.bloom + d.bloom);
     this.kick = Math.min(2.4, this.kick + d.kick);
     player.recoil += d.kick;
     player.pitch = Math.min(1.45, player.pitch + d.kick * 0.007);
     player.yaw += (Math.random() - 0.5) * d.kick * 0.008;
     audio.shot(kind);
+  }
+
+  /** What a shot does to what it hits, by what that is made of. */
+  #strike({ end, dir, wall }: Pellet, many: boolean) {
+    const { fx, world, stains, air } = this.game, n = wall!.face!.normal.clone(), what = world.surfaceAt(end, dir), k = many ? 0.5 : 1, num = (x: number) => Math.ceil(x * k);
+    if (n.dot(dir) > 0) n.negate();
+    if (what === 'metal') {
+      fx.burst(end, { n: num(9), color: '#ffb858', shine: 7, speed: 4, size: 0.013, life: 0.35, dir: n });
+      stains.add('hole', end, n, 0.07, '#8d8f92');
+    } else if (what === 'wood') {
+      fx.burst(end, { n: num(8), color: '#8a5a30', speed: 2.6, size: 0.035, life: 0.7, dir: n });
+      stains.add('chip', end, n, 0.13, '#a9753f', 1.7);
+    } else if (what === 'leaf') fx.burst(end, { n: num(6), color: '#4f7a32', speed: 1.4, size: 0.05, life: 1, gravity: 4, dir: n });
+    else {
+      fx.burst(end, { n: num(5), color: '#cdbf9f', speed: 1.8, size: 0.03, life: 0.45, dir: n });
+      air.puff(end, { dark: 0.1, thick: many ? 0.22 : 0.4, size: 0.14, grow: 0.9, life: 0.8, up: 0.2, spread: 0.05 });
+      stains.add('hole', end, n, 0.12, '#5d574e');
+    }
   }
 
   /** Feedback for an attack that hit. */
@@ -352,6 +380,19 @@ export class Weapons {
       lerp(hz, sz, aim) + wz * up + this.kick * 0.045,
     );
     g.rotation.set(this.kick * 0.075 + rx * up - lift * 0.8 - this.run * 0.3, this.run * 0.65 + ry * up, rz * up + this.run * 0.15);
+    // The gun is heavy: it lags behind a turn, swings past, and settles.
+    if (dt > 0) {
+      const dx = THREE.MathUtils.clamp(p.yaw - this.#look.x, -0.3, 0.3), dy = THREE.MathUtils.clamp(p.pitch - this.#look.y, -0.3, 0.3), loose = 1 - aim * 0.75;
+      this.#look.set(p.yaw, p.pitch);
+      this.#turn.x = THREE.MathUtils.clamp(this.#turn.x - dx * 0.45, -0.16, 0.16); this.#turn.y = THREE.MathUtils.clamp(this.#turn.y - dy * 0.45, -0.12, 0.12);
+      for (const axis of ['x', 'y'] as const) { this.#spin[axis] += (-this.#turn[axis] * 190 - this.#spin[axis] * 17) * dt; this.#turn[axis] += this.#spin[axis] * dt; }
+      const t = this.game.time, breath = 1 - bob;
+      g.rotation.y += this.#turn.x * loose + Math.sin(t * 0.9) * 0.006 * breath * loose;
+      g.rotation.x += this.#turn.y * loose + Math.sin(t * 1.4) * 0.007 * breath * loose;
+      g.rotation.z += (this.#turn.x * 0.7 + Math.sin(p.phase) * 0.022 * bob) * loose;
+      g.position.x += this.#turn.x * 0.14 * loose; g.position.y += Math.sin(t * 1.4) * 0.0018 * breath;
+      this.shells.update(dt);
+    }
     this.swayX *= Math.exp(-dt * 9); this.swayY *= Math.exp(-dt * 9);
 
     if (!gun) { poseFist(this.fist, this.swing); return; }

@@ -1,5 +1,8 @@
 import { Rig } from './characters.ts';
-import { Vector3, type Scene } from 'three';
+import { Color, Vector3, type Camera, type Scene } from 'three';
+import { BONES, HordeView, MOST_WOUNDS, type Drawn } from './horde.ts';
+import { VARIANTS } from './characters.ts';
+import { BLOOD } from './blood.ts';
 import type { Ragdoll, Ragdolls } from './ragdoll.ts';
 import type { Collision } from './sim/collision.ts';
 import { hitTestRig, poseZombie } from './sim/pose.ts';
@@ -12,10 +15,7 @@ const BLOW = 1.1;       // speed a bullet or pellet gives a body of normal weigh
 const HARDEST = 6;      // and what a whole shotgun blast gives at most
 const TELEPORT = 20;    // metres per second; whatever is faster did not walk there
 
-interface Shown {
-  rig: Rig;
-  /** How much of the glow of being hit is left. */
-  heat: number;
+interface Shown extends Drawn {
   z: ZombieState;
   /** Was it standing when last drawn? In single player `z` itself has changed by then. */
   stood: boolean;
@@ -26,6 +26,18 @@ interface Shown {
   doll?: Ragdoll;
   /** How far below its place the body is drawn. */
   low: number;
+  /** Something solid is in front of it. */
+  behind: boolean;
+}
+
+/** What makes it look different from others of its kind follows from its id, like its size and speed. */
+function lookOf({ id, type, look }: ZombieState) {
+  const r = (n: number) => { const h = Math.sin(id * 12.9898 + look * 0.37 + n * 78.233) * 43758.5453; return h - Math.floor(h); };
+  const grey = 0.72 + r(1) * 0.5, warm = (r(2) - 0.5) * 0.3, dye = new Color().setHSL(r(3), 0.35 * r(4), 0.5).multiplyScalar(1.6 + r(5) * 1.2);
+  return {
+    skin: new Color(grey * (1 + warm), grey * (1 - Math.abs(warm) * 0.3), grey * (1 - warm)), cloth: dye, blood: new Color(BLOOD[type]).multiplyScalar(0.55),
+    offset: r(6) * 9, dirt: 0.25 + r(7) * 0.65, bulk: 0.93 + r(8) * 0.16,
+  };
 }
 
 /** Draws whatever zombies it is given, be they simulated here or received from the server. */
@@ -34,11 +46,15 @@ export class ZombieView {
   ragdolls: Ragdolls;
   nav: Collision['nav'];
   shown = new Map<number, Shown>();
+  view = new HordeView();
+  #checked = 0;
 
   constructor(scene: Scene, ragdolls: Ragdolls, nav: Collision['nav']) {
     this.scene = scene;
     this.ragdolls = ragdolls;
     this.nav = nav;
+    this.view.prepare();
+    scene.add(this.view.group);
   }
 
   sync(list: ZombieState[], time: number, dt: number) {
@@ -48,15 +64,14 @@ export class ZombieView {
       let s = this.shown.get(z.id);
       const known = !!s;
       if (!s) {
-        s = { rig: new Rig(z.type, { look: z.look }), heat: 0, z, stood: false, vel: new Vector3(), blow: new Vector3(), at: new Vector3(), low: 0 };
-        this.scene.add(s.rig.root);
+        s = { rig: new Rig(z.type, { look: z.look, ownMaterial: false }), type: z.type, variant: z.look % VARIANTS[z.type], look: lookOf(z), scars: [], dead: 0, behind: false, heat: 0, z, stood: false, vel: new Vector3(), blow: new Vector3(), at: new Vector3(), low: 0 };
         this.shown.set(z.id, s);
       }
       const died = s.stood && z.state === 'dead';
       s.stood = z.state !== 'dead';
       s.z = z;
       s.heat = Math.max(0, s.heat - dt * 7);
-      s.rig.material.emissive.setRGB(s.heat * 0.7, s.heat * 0.22, s.heat * 0.16);
+      s.dead = z.state === 'dead' ? z.t + 0.001 : 0;
       if (died) this.#drop(s);
       if (s.doll) this.#lie(s, s.doll, dt);
       else { // also those that were dead before this page saw them
@@ -98,6 +113,35 @@ export class ZombieView {
     if (!s) return;
     s.blow.addScaledVector(_dir.fromArray(dir), BLOW);
     s.at.fromArray(at);
+    this.#scar(s);
+  }
+
+  /** Leaves a wound where the shot landed, on the limb nearest to there. */
+  #scar(s: Shown) {
+    let best = Infinity;
+    const scar = { bone: 1, at: new Vector3() };
+    s.rig.root.updateMatrixWorld(true);
+    BONES.forEach((name, bone) => {
+      const part = s.rig[name];
+      if (!part?.visible) return;
+      if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+      const p = part.worldToLocal(_was.copy(s.at)), on = part.geometry.boundingBox!.clampPoint(p, _dir), d = on.distanceTo(p);
+      if (d < best) { best = d; scar.bone = bone; scar.at.copy(on); }
+    });
+    if (s.scars.length >= MOST_WOUNDS) s.scars.shift();
+    s.scars.push(scar);
+  }
+
+  /** Hands all of them to the graphics card. */
+  draw(camera: Camera, map: Pick<Collision, 'hasLineOfSight'>) {
+    // Whether something hides one is looked up for a few of them per frame, and only for those far enough away.
+    const list = [...this.shown.values()], n = Math.min(6, list.length);
+    for (let i = 0; i < n; i++) {
+      const s = list[this.#checked++ % list.length], p = s.rig.root.position, h = 1.7 * s.rig.root.scale.y;
+      s.behind = p.distanceTo(camera.position) > 14 && !s.doll && [[0, h], [0.7, h * 0.5], [-0.7, h * 0.5]].every(([side, up]) =>
+        !map.hasLineOfSight(camera.position, _was.set(p.x + side * Math.cos(s.z.yaw), p.y + up, p.z + side)));
+    }
+    this.view.draw(list, camera, (d) => (d as Shown).behind);
   }
 
   /** Nearest zombie on a ray, as drawn. */

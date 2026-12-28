@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeArm } from './guns.ts';
-import { box, merge, sharedMaterial } from './lowpoly.ts';
+import { box, madeOf, merge, sharedMaterial } from './lowpoly.ts';
 import type { Track } from './reload.ts';
 import type { Triple } from './sim/util.ts';
 import { KNIFE, type Blow, type BlowDef } from './sim/weapons.ts';
@@ -15,12 +15,12 @@ const LYING: Triple = [-Math.PI / 2, 0, 0]; // what was up points forward
 let geo: THREE.BufferGeometry | undefined;
 /** Points down -Z with the edge below, and the fist around the origin. */
 export function makeKnife() {
-  geo ??= merge([
+  geo ??= madeOf('metal', { wood: [GRIP], rubber: [DARK] }, () => merge([
     box(0.03, 0.038, 0.13, GRIP, { p: [0, 0, 0.01] }), ...[-0.025, 0.01, 0.045].map((z) => box(0.033, 0.041, 0.01, DARK, { p: [0, 0, z] })),
     box(0.034, 0.044, 0.018, STEEL, { p: [0, 0, 0.083] }), box(0.03, 0.078, 0.014, DARK, { p: [0, -0.004, -0.062] }),
     box(0.012, 0.15, 0.04, STEEL, { p: [0, 0.01, -0.144], r: LYING }), box(0.012, 0.075, 0.04, STEEL, { p: [0, 0.01, -0.256], r: LYING, tz: 0.15, tx: 0.4 }),
     box(0.006, 0.15, 0.018, EDGE, { p: [0, -0.018, -0.144], r: LYING }), box(0.006, 0.06, 0.018, EDGE, { p: [0, -0.009, -0.248], r: [-Math.PI / 2 + 0.3, 0, 0], tz: 0.3 }),
-  ]);
+  ]));
   const knife = new THREE.Mesh(geo, sharedMaterial);
   knife.castShadow = true;
   return knife;

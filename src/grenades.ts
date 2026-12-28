@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { ball, box, merge, sharedMaterial, tube } from './lowpoly.ts';
+import { ball, box, madeOf, merge, sharedMaterial, tube } from './lowpoly.ts';
 import type { Grenade } from './sim/grenades.ts';
 
 let geo: THREE.BufferGeometry | undefined;
 /** Also lies on the ground as a drop, larger. */
-export const grenadeShape = () => (geo ??= merge([
+export const grenadeShape = () => (geo ??= madeOf('metal', { paint: ['#5f7040'] }, () => merge([
   ball(0.075, '#5f7040', { s: [1, 1.2, 1] }), tube(0.028, 0.034, 0.05, '#8b9098', { p: [0, 0.1, 0] }),
   box(0.022, 0.11, 0.016, '#a9b1bf', { p: [0.045, 0.07, 0], r: [0, 0, 0.35] }),
-]));
+])));
 const lampGeo = new THREE.SphereGeometry(0.035, 6, 5), lampMat = new THREE.MeshBasicMaterial({ color: '#ff3b24' });
 
 /** Draws the grenades in a list. */

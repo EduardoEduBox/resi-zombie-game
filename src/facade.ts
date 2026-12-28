@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Faces, type Space } from './lowpoly.ts';
+import { Faces, madeOf, type Space } from './lowpoly.ts';
 import { Aged, type Finish } from './weathering.ts';
 import { DOOR_WALL, OPENINGS, OUTLINE, PLAN, SHELL, WINDOWS, around, innerRim, level, lift, type Edge, type Rect, type Rim } from './sim/building.ts';
 import type { Triple } from './sim/util.ts';
@@ -84,7 +84,10 @@ function balcony(out: Faces) {
   }
 }
 
-export function facadeShape() {
+export const facadeShape = () => madeOf('concrete', {
+  plaster: [WALL.f, SIDE, WALL.r, RED, SLATE, WALL.fs, WALL.fw, PARAPET], paint: [FRAME], glass: [GLASS, GREY, TEAL, CREAM], cloth: ['#8f8d8a', '#a19e9a'],
+}, buildFacade);
+function buildFacade() {
   const out = new Aged(FINISH);
   // Walls, parapet, cap, plinth and paving.
   ring(out, 0, -THICK, 0.6, H - 0.15, (k) => WALL[k], { doors: true });
@@ -142,7 +145,8 @@ export function facadeShape() {
 const EARTH = '#a08a6e', GREENS = ['#4c5a30', '#57663a', '#434f2b'];
 
 /** The ground of the lots, up to where the scan goes on. Where that has only treetops, a hedge closes the gap below them. */
-export function groundShape(edges: Edge[]) {
+export const groundShape = (edges: Edge[]) => madeOf('earth', { leaf: GREENS }, () => buildGround(edges));
+function buildGround(edges: Edge[]) {
   const out = new Faces(), noise = (i: number) => 0.93 + 0.14 * Math.abs(Math.sin(i * 12.9898) % 1);
   for (const { lot, rect, rim } of edges) {
     const at = (u: number, y: number, v: number) => lot.site.toWorld(u, y, v), { u0, u1, v0, v1 } = level(rect);
@@ -185,7 +189,8 @@ function without(a: Rect, b: Rect): Rect[] {
 }
 
 /** What closes the gate and the windows of the hall while nobody is close enough to look in. */
-export function shutShape() {
+export const shutShape = () => madeOf('glass', {}, buildShut);
+function buildShut() {
   const out = new Faces(), dark = '#1c2126', g = OPENINGS[0];
   out.plate(facing(iz - 0.12), -g.half, g.half, 0, g.y1, 0, dark);
   for (const h of WINDOWS) out.plate(facing(PLAN.outer - 0.06), -h.half, h.half, h.y0, h.y1, 0, dark);
