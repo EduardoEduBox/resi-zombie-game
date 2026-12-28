@@ -25,6 +25,8 @@ export interface HostPlayer {
   onGround: boolean;
   /** How many they carry. */
   readonly grenades: number;
+  /** Cells left for the flashlight. */
+  readonly battery: number;
   /** The guns they have. */
   readonly guns: readonly GunKind[];
   /** Seconds until acid may burn again. */
