@@ -370,6 +370,8 @@ export class NavGrid {
     if (c >= 0 && this.blocked[c] === BY_HOUSE) { // along a wall: on to whichever cell beside it is closest to the target
       let best = -1;
       for (const o of this.offsets) if (!this.blocked[c + o] && this.dist[c + o] < (best < 0 ? INF : this.dist[best])) best = c + o;
+      // At a doorway the way goes on inside. Back to the cell in front of it would be back and forth for ever.
+      if (best >= 0 && this.joined[best]) for (const [m] of this.joints.get(best)!) if (this.dist[m] < this.dist[best]) best = m;
       if (best >= 0) return towards(this, best, x, z, out);
     }
     if (c < 0 || this.blocked[c] || this.dist[c] === INF) {
@@ -378,7 +380,7 @@ export class NavGrid {
       return towards(this, c, x, z, out);
     }
     // Look a few cells ahead so motion is smooth instead of snapping to 45 degrees.
-    let n = c;
+    let n = c, first = c;
     for (let s = 0; s < 3; s++) {
       let best = -1, bd = this.dist[n];
       const offsets = n < this.outdoors ? this.offsets : this.inner;
@@ -390,8 +392,12 @@ export class NavGrid {
       if (this.joined[n]) for (const [m] of this.joints.get(n)!) if (this.dist[m] < bd) { bd = this.dist[m]; best = m; }
       if (best < 0) break;
       n = best;
+      if (!s) first = n;
     }
-    return n !== c && towards(this, n, x, z, out);
+    if (n === c) return false;
+    towards(this, n, x, z, out);
+    // Not across the corner of a ledge too high to climb: that is what the way goes around.
+    return this.canStand(x + out.x * CELL, z + out.z * CELL, y ?? this.ground[c]) || towards(this, first, x, z, out);
   }
 
   /** Can something standing at height y move onto this point? */
