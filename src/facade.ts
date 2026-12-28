@@ -9,9 +9,9 @@ import type { Triple } from './sim/util.ts';
 const { hw, hl, slot, slotDepth, recess, recessDepth, roof, height: H, wall: THICK } = SHELL;
 const ix = hw - recessDepth, iz = hl - slotDepth;
 
-const PINK = '#c4647a', DARK = '#7d8085', CAP = '#b9b7b3', ROOF = '#a39d98', TAN = '#b8a894', SIDE = '#c6c8cb', FRAME = '#e8e8e6';
+const PINK = '#92595a', DARK = '#62615d', CAP = '#aaa69d', ROOF = '#928d84', TAN = '#a99a82', SIDE = '#c2bbae', FRAME = '#cbc6ba';
 const GLASS = '#2b2e31', GREY = '#74787c', BROWN = '#8d7a5f', CREAM = '#b9b19b'; // what can be seen in the windows
-const WALL = { f: '#d3d5d8', s: SIDE, b: '#a7a9ab', bs: '#999b9d', bp: PINK, fs: '#8b8e92', fw: '#5b5e62' };
+const WALL = { f: '#c8c1b4', s: SIDE, b: '#aaa397', bs: '#968f84', bp: PINK, fs: '#817d75', fw: '#55534e' };
 type Kind = keyof typeof WALL;
 /** What kind of wall begins at each corner of the outline: front, side, back, and the slots in the front and the back. */
 const KINDS: Kind[] = ['f', 's', 's', 's', 's', 's', 'b', 'bs', 'bp', 'bs', 'b', 's', 's', 's', 's', 's', 'f', 'fs', 'fw', 'fs'];
@@ -29,6 +29,19 @@ const grown = (o: number) => OUTLINE.map(([u, v], i) => {
 });
 
 const plain: Space = (u, y, v) => [u, y, v];
+const fract = (n: number) => n - Math.floor(n);
+function weatheredWall(out: Faces, a: number[], b: number[], y0: number, y1: number, color: string, segment: number) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]), columns = Math.max(1, Math.ceil(length / 0.32)), rows = Math.max(1, Math.ceil((y1 - y0) / 0.32));
+  for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
+    const u0 = i / columns, u1 = (i + 1) / columns, low = y0 + (y1 - y0) * j / rows, high = y0 + (y1 - y0) * (j + 1) / rows;
+    const x = a[0] + (b[0] - a[0]) * (u0 + u1) / 2, z = a[1] + (b[1] - a[1]) * (u0 + u1) / 2, y = (low + high) / 2;
+    const stain = Math.max(0, Math.sin(x * 1.7 + z * 1.1 + segment) * Math.sin(y * 2.8 - z * 0.4));
+    const damp = Math.max(0, 1 - y / 1.1), flecks = fract(Math.sin(segment * 12.9898 + i * 78.233 + j * 37.719) * 43758.5453);
+    const shade = 1.02 - stain * 0.13 - damp * 0.12 - flecks * 0.035;
+    const point = (t: number, h: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, h, a[1] + (b[1] - a[1]) * t];
+    out.quad(point(u0, low), point(u1, low), point(u1, high), point(u0, high), color, shade);
+  }
+}
 /** A wall across the building, looking in and looking out. */
 const facing = (v: number): Space => (u, y, d) => [u, y, v + d], behind = (v: number): Space => (u, y, d) => [-u, y, v - d];
 /** The wall at the end of the front slot, from outside. */
@@ -37,11 +50,12 @@ const doorWall = facing(iz);
 const side = (s: number, u: number): Space => (a, y, d) => [s * (u + d), y, -s * a];
 
 /** A band around the building, from `o` to `i` metres outside the outline. */
-function ring(out: Faces, o: number, i: number, y0: number, y1: number, color: (k: Kind) => string, { inner = false, bottom = false, doors = false } = {}) {
+function ring(out: Faces, o: number, i: number, y0: number, y1: number, color: (k: Kind) => string, { inner = false, bottom = false, doors = false, weathered = false } = {}) {
   const O = grown(o), I = grown(i), n = O.length;
   for (let k = 0; k < n; k++) {
     const j = (k + 1) % n, [a, b, r, s] = [O[k], O[j], I[k], I[j]], c = color(KINDS[k]);
     if (doors && k === DOOR_WALL) for (const h of around(b[0], y0, y1, OPENINGS)) out.plate(doorWall, h.u0, h.u1, h.y0, h.y1, o, c);
+    else if (weathered) weatheredWall(out, a, b, y0, y1, c, k);
     else out.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], c);
     // On top, unless the gate goes through it.
     if (!(doors && k === DOOR_WALL && OPENINGS.some((h) => y1 > h.y0 && y1 < h.y1))) out.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [s[0], y1, s[1]], [r[0], y1, r[1]], c);
@@ -80,11 +94,11 @@ function balcony(out: Faces) {
 export function facadeShape() {
   const out = new Faces();
   // Walls, parapet, cap, plinth and paving.
-  ring(out, 0, -THICK, 0.6, H - 0.15, (k) => WALL[k], { doors: true });
+  ring(out, 0, -THICK, 0.6, H - 0.15, (k) => WALL[k], { doors: true, weathered: true });
   const I = grown(-THICK);
   I.forEach((r, k) => { const s = I[(k + 1) % I.length]; out.quad([s[0], roof, s[1]], [r[0], roof, r[1]], [r[0], H - 0.15, r[1]], [s[0], H - 0.15, s[1]], '#a9a6a2'); });
   ring(out, 0.16, -0.33, H - 0.15, H, (k) => (k === 'bp' ? PINK : CAP), { inner: true, bottom: true });
-  ring(out, SHELL.plinth, 0, 0, 0.6, (k) => (k === 'fw' ? '#4d5054' : '#8a8a87'), { doors: true });
+  ring(out, SHELL.plinth, 0, 0, 0.6, (k) => (k === 'fw' ? '#4d4b46' : '#77736b'), { doors: true, weathered: true });
   ring(out, 0.45, 0, 0, 0.12, () => TAN);
 
   const R = grown(-0.2).map(([u, v]) => new THREE.Vector2(u, v));

@@ -39,8 +39,8 @@ Change a number in `PLAN` or above it, and walls, stairs, collision, paths and m
 
 ## Rules from the owner
 
-- **The outside is approved. Do not change it without asking.** Compared with the approved model only the wall at
-  the end of the front slot differs, where the gate and the balcony are.
+- **The outside structure is approved.** Its finish may be weathered without changing its shape; dimensions, openings
+  and architectural details still need approval. The plaster and plinth now have restrained grime and age.
 - The photos and scans in `referencias/` are a model to build from. The game never loads them, and they are
   **not in the repository and must not be added**: it is public, and they are private. `.gitignore` has them.
   What matters about them is written down below.
