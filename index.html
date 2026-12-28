@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Resi Game</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2310161f'/%3E%3Crect x='3' y='2' width='10' height='14' fill='%23d8d2c4'/%3E%3Crect x='6.5' y='2' width='3' height='14' fill='%23b5452f'/%3E%3C/svg%3E">
 </head>
@@ -16,7 +16,7 @@
     <div id="marker"><i></i><i></i><i></i><i></i></div>
     <div id="reloadBar"><i></i></div>
 
-    <div class="top">
+    <div class="top" data-key="Enter">
       <strong id="wave"></strong>
       <span id="waveNote"></span>
       <ul id="bosses" aria-label="Boss health"></ul>
@@ -43,6 +43,22 @@
       </div>
     </div>
 
+    <!-- Only on a touch screen. src/touch.ts: a button stands for a key or a mouse button -->
+    <div id="touch">
+      <div id="stick"><svg viewBox="0 0 100 100"><path d="M43 14l7-8 7 8M43 86l7 8 7-8M14 43l-8 7 8 7M86 43l8 7-8 7"/></svg><i id="knob"></i></div>
+      <button type="button" id="run" data-key="ShiftLeft" aria-label="Sprint"><svg viewBox="0 0 24 24"><circle cx="15.6" cy="3.6" r="2.3"/><path d="M13.6 7.6l-3 6 3.8 2.8-1.6 5.4M10.6 13.6l-2 4-5.4.4M13.6 7.6l-4.4.2-2.6 3.6M13.8 8.4l2.4 3 3.6-.6"/></svg></button>
+      <button type="button" id="reload" data-key="KeyR" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M4 11a8.2 8.2 0 0 1 14.6-4M20 13a8.2 8.2 0 0 1-14.6 4M19.4 2.4v5h-5M4.6 21.6v-5h5"/></svg></button>
+      <button type="button" id="aim" data-mouse="aim" aria-label="Aim, or stab with the knife"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><path d="M12 1v6.4M12 16.6V23M1 12h6.4M16.6 12H23M12 12h.01"/></svg></button>
+      <button type="button" id="fire" data-mouse="fire" aria-label="Shoot, or slash with the knife"><svg viewBox="0 0 24 24"><path d="M5.2 14.2l4.6 4.6 8.4-8.4c2-2 2.9-4.7 3-7.6-2.9.1-5.6 1-7.6 3zM4.2 15.2l4.6 4.6-1.9 1.9-4.6-4.6zM16.8 14.6l4.6.8-3.4 1.2 1.4 3.6-3.8-2.8-.8 2.4-.8-3.2zM9.4 7.2l-.8-4.6-1.2 3.4-3.6-1.4 2.8 3.8-2.4.8 3.2.8z"/></svg></button>
+      <button type="button" id="jump" data-key="Space" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 2.5l8 9h-4.5v10h-7v-10H4z"/></svg></button>
+      <button type="button" id="throw" data-key="KeyG" aria-label="Throw a grenade"><svg viewBox="-3 0 20 16"><path d="M5 0h7v2l2 6-1 1-2-5H9v1a5.5 5.5 0 1 1-4 0z"/></svg></button>
+      <button type="button" id="roll" data-key="AltLeft" aria-label="Roll"><svg viewBox="0 0 24 24"><path d="M4.6 13.6a7.6 7.6 0 1 1 13.2 2M21.6 14.4l-4 1.8-1.6-4.2M3 21.5h18"/><circle cx="12" cy="11" r="3.4"/></svg></button>
+      <button type="button" id="pause" data-do="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4.2v16H6zM13.8 4H18v16h-4.2z"/></svg></button>
+      <button type="button" id="light" data-key="KeyF" aria-label="Flashlight"><svg viewBox="0 0 24 24"><path d="M2 9.5h9l4-3v11l-4-3H2zM17.5 11h5v2h-5zM17 7.6l4-2.6 1 1.6-4 2.6zM17 16.4l4 2.6 1-1.6-4-2.6z"/></svg></button>
+      <button type="button" id="view" data-key="KeyV" aria-label="First or third person"><svg viewBox="0 0 24 24"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button type="button" id="scores" data-key="Tab" aria-label="Scores"><svg viewBox="0 0 24 24"><path d="M9 4h6v16H9zM2 11h6v9H2zM16 8h6v12h-6z"/></svg></button>
+    </div>
+
     <div id="scope" hidden><i></i><i></i><b></b></div>
     <div id="banner"><strong id="bannerTitle"></strong><span id="bannerNote"></span></div>
     <div id="toast" role="status"></div>
@@ -66,6 +82,7 @@
     <p>The car park is quiet. It will not stay that way. Hold the condo for as many waves as you can.</p>
     <div class="row"><button id="play" class="primary">Play</button><button id="multi">Multiplayer</button><span id="best"></span></div>
     <div class="cols">
+      <p class="thumb">Left thumb walks, right thumb looks around. Slide off the fire button to aim while you shoot. Tap sprint or aim once to keep it on.</p>
       <dl class="keys">
         <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
         <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
@@ -82,7 +99,7 @@
         <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
       </dl>
       <form class="settings" onsubmit="return false">
-        <label>Mouse sensitivity<input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
+        <label><span><span class="mouse">Mouse</span><span class="thumb">Look</span> sensitivity</span><input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
         <label><span>Field of view <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>
         <label>Effects volume<input type="range" name="volume" min="0" max="1" step="0.05"></label>
       <label>Music volume<input type="range" name="music" min="0" max="1" step="0.05"></label>
@@ -118,7 +135,7 @@
     <p class="online">The game goes on while this menu is open.</p>
     <div class="row"><button id="resume" class="primary">Resume</button><button id="quit"></button></div>
     <form class="settings" onsubmit="return false">
-      <label>Mouse sensitivity<input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
+      <label><span><span class="mouse">Mouse</span><span class="thumb">Look</span> sensitivity</span><input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
       <label><span>Field of view <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>
       <label>Effects volume<input type="range" name="volume" min="0" max="1" step="0.05"></label>
       <label>Music volume<input type="range" name="music" min="0" max="1" step="0.05"></label>
@@ -133,6 +150,8 @@
     <dl id="overStats"></dl>
     <div class="row"><button id="again" class="primary">Play again</button><button id="toMenu">Menu</button></div>
   </section>
+
+  <section id="turn" role="status"><strong>Turn your phone sideways</strong></section>
 
   <div id="version"></div>
 

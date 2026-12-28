@@ -1,7 +1,7 @@
 import { ORDER, WEAPONS, isGunDrop, type WeaponKind } from './sim/weapons.ts';
 import { BATTERY, cellsLeft } from './sim/pickups.ts';
-import { $ } from './dom.ts';
-import { Feed } from './feed.ts';
+import { $, TOUCH } from './dom.ts';
+import { Feed, ICONS, icon } from './feed.ts';
 import type { Game } from './main.ts';
 import type { Online } from './online.ts';
 import { TYPES, TYPE_NAMES, type ZombieState, type ZombieType } from './sim/types.ts';
@@ -10,6 +10,7 @@ import { colorOf } from './teammate.ts';
 
 const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minimap
 const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Knife' : WEAPONS[k].name);
+const START = TOUCH ? 'Tap here' : 'Press Enter';
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
 const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
@@ -34,9 +35,10 @@ export class Hud {
   constructor(game: Game) {
     this.game = game;
     this.el = Object.fromEntries(IDS.map((k) => [k, $(k)])) as Elements;
-    this.el.slots.innerHTML = ORDER.map((k, i) => `<li data-k="${k}"><kbd>${i + 1}</kbd>${nameOf(k)}</li>`).join('');
+    this.el.slots.innerHTML = ORDER.map((k, i) => `<li data-k="${k}" data-key="Digit${i + 1}"><kbd>${i + 1}</kbd>${nameOf(k)}</li>`).join('');
     this.el.cells.replaceChildren(...Array.from({ length: BATTERY.cells }, () => document.createElement('i')));
     this.slotEls = [...this.el.slots.querySelectorAll('li')];
+    if (TOUCH) for (const s of this.slotEls) { const k = s.dataset.k as WeaponKind; s.replaceChildren(icon(ICONS[k], nameOf(k))); }
     this.grenades.innerHTML = '<kbd>G</kbd>Grenades <span></span>';
     this.el.slots.append(this.grenades);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -89,7 +91,8 @@ export class Hud {
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
     this.#text('wave', mapOnly ? 'Map test' : bullOnly ? 'Bull test' : over ? `New game in ${Math.ceil(waves.timer)}` : fight ? `Wave ${waves.n}` : `Wave ${waves.n + 1} in ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', mapOnly ? 'No zombies' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'No other zombies' : 'Press Enter for another one') : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : 'Press Enter to start now');
+    this.#text('waveNote', mapOnly ? 'No zombies' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'No other zombies' : `${START} for another one`) : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : `${START} to start now`);
+    this.el.wave.parentElement!.classList.toggle('tap', this.cache.waveNote!.startsWith(START));
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
     if (online) this.#drawTeam(online, over);
     this.#text('score', score.toLocaleString('en-US'));
