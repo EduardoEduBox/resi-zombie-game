@@ -10,7 +10,7 @@ let map: Collision;
 before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
 
 function setup() {
-  const room = new Room({ code: 'TEST3', open: true, map }), inbox: ServerMessage[] = [];
+  const room = new Room({ code: 'TEST3', map }), inbox: ServerMessage[] = [];
   room.waves.update = () => {};
   const player = room.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const hurt = () => inbox.filter((m): m is Message<'hurt'> => m.t === 'hurt').at(-1);

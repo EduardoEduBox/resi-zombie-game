@@ -36,7 +36,7 @@ function page(over: object = {}) {
 
 /** A player on the server whose page reports a charge. */
 function room() {
-  const inbox: ServerMessage[] = [], r = new Room({ code: 'TEST7', open: true, map });
+  const inbox: ServerMessage[] = [], r = new Room({ code: 'TEST7', map });
   r.waves.update = () => {};
   const player = r.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const drop = () => { r.pickups.drop('battery', player.pos.x, player.pos.z); r.tick(); };

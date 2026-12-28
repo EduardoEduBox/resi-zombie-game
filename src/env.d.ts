@@ -1,8 +1,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** What invite links point to; the page's own address when left out. */
-  readonly VITE_SITE_URL?: string;
   readonly VITE_SERVER_URL?: string;
 }
 

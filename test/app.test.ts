@@ -64,23 +64,23 @@ test('nobody enters without a nickname', async () => {
   assert.equal(app.rooms.size, 0);
 });
 
-test('a room holds 16 players, and only open ones are listed', async () => {
+test('a room holds 16 players, and every room is listed', async () => {
   const host = await client('Host');
-  host.send({ t: 'create', open: false });
+  host.send({ t: 'create' });
   const { code } = await host.next('joined');
   await host.next('snapshot');
   const rest = await Promise.all(Array.from({ length: 16 }, (_, i) => client(`P${i}`)));
-  for (const c of rest) c.send({ t: 'join', code: code.toLowerCase() });
+  for (const c of rest) c.send({ t: 'join', code });
   const results = await Promise.all(rest.map((c) => Promise.race([c.next('joined').then(() => 'in'), c.next('error').then((m) => m.why)])));
   assert.equal(results.filter((r) => r === 'in').length, 15);
   assert.equal(results.filter((r) => r === 'full').length, 1);
 
   const other = await client('Other');
-  assert.deepEqual((await other.next('rooms')).list, []);
-  other.send({ t: 'create', open: true });
+  assert.deepEqual((await other.next('rooms')).list.map((r) => [r.code, r.players]), [[code, 16]]);
+  other.send({ t: 'create' });
   await other.next('joined');
   const third = await client('Third');
-  assert.equal((await third.next('rooms')).list.length, 1);
+  assert.equal((await third.next('rooms')).list.length, 2);
   third.send({ t: 'create' });
   assert.equal((await third.next('error')).why, 'busy');
   third.send({ t: 'join', code: 'NOPE2' });

@@ -10,9 +10,13 @@ balancer is needed. The instance accepts traffic from CloudFront only and has no
 ## Nobody playing, nothing running
 
 `idle-check.sh` runs on the instance every 30 seconds and switches it off after 5 minutes without
-anybody in a room. Opening the multiplayer menu wakes it, which takes about a minute. The page shows
-that it is waiting. If the game server stops answering for 15 minutes the instance also switches
-itself off.
+anybody in a room. Creating a room wakes it, which takes about a minute. Looking at the
+multiplayer menu does not. If the game server stops answering for 15 minutes the instance also
+switches itself off.
+
+While it starts, the page shows what the wake function (`WakeFunction` in `template.yaml`) tells it:
+the state of the instance and, from its console, what has started. Anybody can call that function and
+the console shows addresses and ids, so it only lets the names of started units through.
 
 ## Setting it up, once
 
@@ -44,7 +48,7 @@ The game is at the `Url` output of the stack.
 ## The address people use
 
 <https://almeidiano.github.io/resi-zombie-game/> is one small page, `pages/index.html`, that shows
-the CloudFront site inside it. No game files are on GitHub Pages. Invite links use this address.
+the CloudFront site inside it. No game files are on GitHub Pages.
 CloudFront lets only that site embed the game (`FramedBy`). If the stack is ever created again, put
 its new `Url` in `pages/index.html`.
 
@@ -59,6 +63,10 @@ that expire. Pull requests, forks included, cannot use it. Do not create access 
 
 Every push to `main` deploys. If the instance is running it restarts, which **ends the games in
 progress**. If it is asleep it stays asleep and starts with the new version next time.
+
+Pushing does not apply changes to `template.yaml`, the wake function included. For those, run the
+command of step 2 again. It also picks up the newest Amazon Linux image, and a new image replaces the
+instance: a running game ends, and the next start takes a few minutes longer.
 
 ## Which instance
 

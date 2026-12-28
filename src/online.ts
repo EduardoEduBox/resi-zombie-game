@@ -28,7 +28,6 @@ export class Online {
   game: Game;
   net: Net;
   code: string;
-  open: boolean;
   id: number;
   past = new Snapshots<Snapshot>();
   queue: [number, GameEvent][] = []; // events waiting for the drawn moment to catch up with them
@@ -50,11 +49,10 @@ export class Online {
   ahead?: number; // how far the server's clock is ahead of this one, in seconds
   drawn?: number; // when the last frame was drawn, in seconds
 
-  constructor(game: Game, net: Net, { code, open, you, pickups }: Message<'joined'>) {
+  constructor(game: Game, net: Net, { code, you, pickups }: Message<'joined'>) {
     this.game = game;
     this.net = net;
     this.code = code;
-    this.open = open;
     this.id = you;
     this.pickups = { list: pickups.map(({ k, ...p }) => ({ ...p, kind: k })) };
   }

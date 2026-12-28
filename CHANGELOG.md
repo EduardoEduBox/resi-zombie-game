@@ -7,6 +7,14 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.19.0
+
+- The multiplayer server only starts when someone creates a room. Opening the multiplayer menu just looks for open rooms.
+- While the server starts, a log shows what is happening on AWS: the state of the machine, what has started on it, and
+  whether the game answers.
+- Invite links, room codes to type in and hidden rooms are gone. Every room is in the list of open rooms.
+- Whoever loses the connection finds their room in the list for half a minute, even if nobody else is in it.
+
 ## 0.18.0
 
 - The game can fill the whole screen: turn on "Play in fullscreen" in the settings. Esc pauses and leaves fullscreen, and

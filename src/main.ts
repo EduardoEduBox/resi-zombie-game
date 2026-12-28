@@ -181,8 +181,7 @@ export class Game implements Host, LiveView {
 
     this.lobby = new Lobby(this, store);
     this.#bind();
-    if (Lobby.invited) this.lobby.show(Lobby.invited);
-    else this.setState('menu');
+    this.setState('menu');
     this.renderer.setAnimationLoop((t) => this.frame(t));
   }
 

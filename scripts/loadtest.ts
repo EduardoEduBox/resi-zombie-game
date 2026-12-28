@@ -21,7 +21,7 @@ function bot(i: number, code?: string) {
     ws.binaryType = 'arraybuffer';
     let id = 0, seq = 0, pos: Point | null = null, last = 0, cool = 0;
     const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
-    ws.on('open', () => { send({ t: 'hello', v: PROTOCOL, name: `Bot ${i}` }); send(code ? { t: 'join', code } : { t: 'create', open: true }); });
+    ws.on('open', () => { send({ t: 'hello', v: PROTOCOL, name: `Bot ${i}` }); send(code ? { t: 'join', code } : { t: 'create' }); });
     ws.on('message', (raw, binary) => {
       const data = raw as ArrayBuffer; // see binaryType
       bytes += data.byteLength;

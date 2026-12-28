@@ -47,7 +47,10 @@ in the order or number of `TYPES`, `STATES` or `ORDER`. Old pages are then asked
 - Whoever does nothing for `IDLE_LIMIT` is removed. This also lets the instance switch off when someone
   leaves the game open. An empty room closes after `EMPTY_FOR`.
 - `/health` reports `idle`, the seconds since somebody last played. The instance switches itself off on it
-  after 5 minutes, and opening the multiplayer menu wakes it (`src/net.ts`).
+  after 5 minutes, and only creating a room wakes it (`Net.start` in `src/net.ts`). Opening the multiplayer menu
+  just tries to reach a server that is already running, to list its rooms.
+- Every room is in the list, and the list is the only way in. Empty ones are listed until they close, so that
+  someone who lost their connection finds the way back.
 
 ## Time of day
 

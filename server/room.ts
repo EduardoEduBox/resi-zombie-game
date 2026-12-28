@@ -26,7 +26,6 @@ const IDLE_LIMIT = 180;    // seconds without touching the mouse
 /** One game: up to 16 players against the same horde. Runs whether or not anyone is ready. */
 export class Room implements Host {
   code: string;
-  open: boolean;
   world: Collision;
   time = 0;
   began = 0;               // the `time` at which the current game began
@@ -48,9 +47,8 @@ export class Room implements Host {
   grenades: Grenades;
   fog = new Fog();
 
-  constructor({ code, open, map }: { code: string; open: boolean; map: Collision }) {
+  constructor({ code, map }: { code: string; map: Collision }) {
     this.code = code;
-    this.open = open;
     this.world = map.fork();
     this.horde = new Horde(this);
     this.waves = new Waves(this, { firstBreak: FIRST_BREAK });
@@ -77,7 +75,7 @@ export class Room implements Host {
     const player = new ServerPlayer(this, id, name, send);
     const at = this.#startFor(player);
     this.players.push(player);
-    send({ t: 'joined', code: this.code, open: this.open, you: id, pickups: this.pickups.list.map(({ kind, ...p }) => ({ ...p, k: kind })) });
+    send({ t: 'joined', code: this.code, you: id, pickups: this.pickups.list.map(({ kind, ...p }) => ({ ...p, k: kind })) });
     player.place(at, 'join');
     this.emit({ e: 'joined', name });
     this.rosterT = 0;

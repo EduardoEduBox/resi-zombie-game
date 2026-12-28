@@ -23,42 +23,69 @@ function dial() {
   });
 }
 
-/** Asks for the server to be started. True when something is there to start it. */
-async function wake() {
+/** Asks for the server to be started. Tells the state of its instance and what has started on it, or null when nothing is there to start it. */
+async function wake(): Promise<{ state: string; log?: string[] } | null> {
   try {
     const res = await fetch(WAKE_PATH, { method: 'POST', headers: { 'x-amz-content-sha256': EMPTY_SHA256 } });
-    return res.ok && !!(await res.json()).state;
-  } catch { return false; }
+    const answer = res.ok ? await res.json() : null;
+    return answer?.state ? answer : null;
+  } catch { return null; }
 }
+
+/** Takes one line of what happens while the server starts, and who says so. */
+export type Report = (from: 'ec2' | 'boot' | 'game', text: string) => void;
+const INSTANCE: Record<string, string> = {
+  stopped: 'stopped, because nobody was playing. Starting it takes about a minute',
+  stopping: 'stopping. It can only be started once it is off',
+  pending: 'pending',
+  running: 'running',
+};
 
 /** The connection to the server. */
 export class Net {
   handlers: Handlers;
   ws: WebSocket | null = null;
-  abandoned = false;
+  dialing: Promise<boolean> | null = null;
+  turn = 0; // goes up with close(), so that whatever was still waiting gives up
 
   constructor(handlers: Handlers) { this.handlers = handlers; }
 
   get open() { return this.ws?.readyState === WebSocket.OPEN; }
 
-  /** Connects, starting the server first if it is asleep. */
-  async connect(onStatus?: (seconds: number) => void) {
-    const since = performance.now();
-    this.abandoned = false;
-    for (let tries = 0; !this.abandoned; tries++) {
-      try {
-        const ws = await dial();
-        if (this.abandoned) { ws.close(); return false; }
-        this.#attach(ws);
-        return true;
-      } catch (err) {
-        if (this.abandoned) return false;
-        // Asking again now and then covers a server that was just shutting down the first time.
-        if (tries % 5 === 0 && !(await wake()) && tries === 0) throw err;
-        if (performance.now() - since > WAKE_FOR) throw err;
-        onStatus?.(Math.round((performance.now() - since) / 1000));
-        await wait(2500);
-      }
+  /** Tries once, and never starts the server. */
+  reach(): Promise<boolean> {
+    if (this.open) return Promise.resolve(true);
+    return this.dialing ??= this.#dial();
+  }
+
+  async #dial() {
+    const { turn } = this;
+    try {
+      const ws = await dial();
+      if (turn !== this.turn) { ws.close(); return false; }
+      this.#attach(ws);
+      return true;
+    } catch { return false; }
+    finally { if (turn === this.turn) this.dialing = null; }
+  }
+
+  /** Connects, starting the server first if it is asleep. False when close() came first. */
+  async start(report: Report) {
+    const { turn } = this, since = performance.now(), told = new Set<string>();
+    const say: Report = (from, text) => { if (turn === this.turn && !told.has(from + text)) { told.add(from + text); report(from, text); } };
+    for (let first = true; turn === this.turn; first = false) {
+      // Asking every time also covers a server that was just shutting down the first time.
+      const asked = wake().then((answer) => {
+        if (answer) say('ec2', INSTANCE[answer.state] ?? answer.state);
+        for (const line of answer?.log ?? []) say('boot', line);
+        return answer;
+      });
+      if (await this.reach()) { say('game', 'connected'); return true; }
+      const answer = await asked;
+      if (turn !== this.turn) break;
+      if ((first && !answer) || performance.now() - since > WAKE_FOR) throw new Error('unreachable');
+      if (answer?.state === 'running') say('game', 'does not answer yet');
+      await wait(2500);
     }
     return false;
   }
@@ -79,7 +106,8 @@ export class Net {
   send(m: ClientMessage | ArrayBuffer) { if (this.open) this.ws!.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); }
 
   close() {
-    this.abandoned = true;
+    this.turn++;
+    this.dialing = null;
     const ws = this.ws;
     this.ws = null;
     ws?.close();

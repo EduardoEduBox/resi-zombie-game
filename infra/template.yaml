@@ -216,7 +216,7 @@ Resources:
             Version: '2012-10-17'
             Statement:
               - { Effect: Allow, Action: ec2:DescribeInstances, Resource: '*' }
-              - { Effect: Allow, Action: ec2:StartInstances, Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}' }
+              - { Effect: Allow, Action: [ec2:StartInstances, ec2:GetConsoleOutput], Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}' }
   WakeFunction:
     Type: AWS::Lambda::Function
     Properties:
@@ -229,16 +229,27 @@ Resources:
       Environment: { Variables: { INSTANCE_ID: !Ref Server } }
       Code:
         ZipFile: |
-          const { EC2Client, DescribeInstancesCommand, StartInstancesCommand } = require('@aws-sdk/client-ec2');
+          const { EC2Client, DescribeInstancesCommand, GetConsoleOutputCommand, StartInstancesCommand } = require('@aws-sdk/client-ec2');
           const ec2 = new EC2Client({}), InstanceIds = [process.env.INSTANCE_ID];
+          // Anybody can read the answer, and the console shows addresses and ids: only the names of what started get out.
+          const bootLog = async (InstanceId, launched) => {
+            try {
+              const { Output, Timestamp } = await ec2.send(new GetConsoleOutputCommand({ InstanceId, Latest: true }));
+              if (!Output || Timestamp < launched) return []; // still from the last time it ran
+              const lines = Buffer.from(Output, 'base64').toString().replace(/\x1b\[[\d;]*[A-Za-z]/g, '').split(/[\r\n]+/);
+              return lines.slice(lines.findLastIndex((l) => l.includes('Booting Linux')) + 1)
+                .map((l) => /^\[ +OK +\] ((?:Started|Finished|Reached target) [\w .:@()\/'-]{1,90})$/.exec(l)?.[1])
+                .filter((l) => l && !/\d+[.-]\d+[.-]\d+[.-]\d+|i-[0-9a-f]{8}/.test(l)).slice(-60);
+            } catch (err) { console.warn(err); return []; } // the game starts without it, too
+          };
           exports.handler = async (event) => {
-            const reply = (statusCode, state) => ({ statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify({ state }) });
+            const reply = (statusCode, state, log = []) => ({ statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify({ state, log }) });
             if (event.requestContext?.http?.method !== 'POST') return reply(405, null);
             const { Reservations } = await ec2.send(new DescribeInstancesCommand({ InstanceIds }));
-            const state = Reservations[0].Instances[0].State.Name;
+            const { State: { Name: state }, LaunchTime } = Reservations[0].Instances[0];
             // While it is still stopping it cannot be started; the page asks again.
             if (state === 'stopped') await ec2.send(new StartInstancesCommand({ InstanceIds }));
-            return reply(200, state);
+            return reply(200, state, state === 'running' ? await bootLog(InstanceIds[0], LaunchTime) : []);
           };
   WakeUrl:
     Type: AWS::Lambda::Url

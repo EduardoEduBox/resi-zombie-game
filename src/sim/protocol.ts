@@ -66,8 +66,7 @@ export interface TossMessage { t: 'toss'; o: Triple; d: Triple }
 
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string }
-  | { t: 'rooms' | 'leave' }
-  | { t: 'create'; open: boolean }
+  | { t: 'rooms' | 'leave' | 'create' }
   | { t: 'join'; code: string }
   | ShotMessage
   | CutMessage
@@ -75,7 +74,7 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { t: 'rooms'; list: RoomSummary[] }
-  | { t: 'joined'; code: string; open: boolean; you: number; pickups: ({ id: number; k: PickupKind; t: number } & Point)[] }
+  | { t: 'joined'; code: string; you: number; pickups: ({ id: number; k: PickupKind; t: number } & Point)[] }
   | { t: 'error'; why: Refusal }
   | { t: 'kicked'; why: KickReason }
   | { t: 'place'; why: PlaceReason; seq: number; p: Triple }
