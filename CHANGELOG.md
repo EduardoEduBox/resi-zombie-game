@@ -7,6 +7,15 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.12.0
+
+- The flashlight runs on a battery of ten cells. It only uses them up while it is on, and goes out with the last one: a full
+  battery is about enough for one night. Turn the light off with F to save it.
+- While the flashlight is on, its cells are shown in green above health and armor.
+- Zombies drop batteries, a Brute always. Each gives three cells, has a green ring and shows as a green dot on the minimap.
+- A new game starts with a full battery, and so does coming back from being down.
+- In multiplayer the flashlight is off when a new game starts in the same room, as it already was in single player.
+
 ## 0.11.0
 
 - The slash with the knife is one smooth sweep, from left to right. It hits a moment later than before, just as often.
