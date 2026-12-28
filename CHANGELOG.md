@@ -7,6 +7,13 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.21.0
+
+- A plainer main menu: Play Singleplayer, Play Multiplayer, Options, Controls and Credits, as white words without boxes.
+- Volume, graphics and fullscreen are under Options. The keys, mouse sensitivity and field of view are under Controls.
+  The pause menu still has all settings in one place.
+- Credits lists the people who contributed to the game on GitHub, and keeps itself up to date.
+
 ## 0.20.0
 
 - The game can be played on phones and tablets, held sideways. They get their own HUD: a stick to walk, buttons for sprint,

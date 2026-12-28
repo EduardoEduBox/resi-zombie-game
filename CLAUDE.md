@@ -38,10 +38,11 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   game that runs on the server, `ragdoll.ts` the falling bodies (Rapier, never on the server),
   `touch.ts` the buttons on phones, each of which stands for a key, `reload.ts` hands and gun parts while reloading, `knife.ts` the knife and its motion,
   `daylight.ts` sky and light, which only follow `src/sim/daytime.ts` and change no rules,
+  `credits.ts` the contributors, asked from GitHub when the credits are opened,
   `facade.ts` and `hall.ts` the outside and inside of the buildings, `weathering.ts` the stains on the outside.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that rebuild and measure the map, written in Portuguese.
 

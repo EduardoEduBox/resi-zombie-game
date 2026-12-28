@@ -11,6 +11,7 @@ import { GrenadeView } from './grenades.ts';
 import { PickupView } from './pickups.ts';
 import { describeBosses, playEvent } from './events.ts';
 import { Lobby } from './lobby.ts';
+import { showCredits } from './credits.ts';
 import { GUNS, ORDER, WEAPONS, type Wound } from './sim/weapons.ts';
 import type { GameEvent, Host, HostPlayer } from './sim/host.ts';
 import { TYPE_NAMES, type ZombieState } from './sim/types.ts';
@@ -43,7 +44,7 @@ export type Store = typeof store;
 /** `fov` is the field of view from top to bottom, in degrees. */
 interface Settings { sens: number; fov: number; volume: number; music: number; quality: 'high' | 'low'; fullscreen: boolean }
 /** Also written to the page's data-state, which decides what style.css shows. */
-type GameState = 'loading' | 'menu' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
+type GameState = 'loading' | 'menu' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
 /** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, or stabs with the knife. */
 export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; stab: boolean }
@@ -399,30 +400,45 @@ export class Game implements Host, LiveView {
     $('play').onclick = $('again').onclick = () => this.play(true);
     $('resume').onclick = () => this.play(false);
     $('multi').onclick = () => this.lobby.show();
+    for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.onclick = () => this.#go(b.dataset.go as GameState);
     $('quit').textContent = 'Quit to menu';
     $('quit').onclick = $('toMenu').onclick = () => {
       if (this.online) { this.online.leave(); this.exitOnline(); return; }
       this.reset(); this.setState('menu');
     };
 
-    const s = this.settings;
-    for (const root of document.querySelectorAll('.settings')) {
-      const [sens, fov, vol, music, qual] = ['sens', 'fov', 'volume', 'music', 'quality'].map((n) => root.querySelector<HTMLInputElement | HTMLSelectElement>(`[name=${n}]`)!);
-      const full = root.querySelector<HTMLInputElement>('[name=fullscreen]')!;
-      full.parentElement!.hidden = !document.fullscreenEnabled; // such as on an iPhone
-      const degrees = root.querySelector<HTMLOutputElement>('[name=degrees]')!;
-      const sync = () => { sens.value = String(s.sens); fov.value = String(s.fov); degrees.value = `${s.fov}°`; vol.value = String(s.volume); music.value = String(s.music); qual.value = s.quality; full.checked = s.fullscreen; };
-      sync();
-      root.addEventListener('input', () => {
-        s.sens = +sens.value; s.fov = +fov.value; this.#preview(); s.volume = +vol.value; this.audio.setVolume(s.volume);
-        s.music = +music.value; this.audio.setMusicVolume(s.music);
-        if (qual.value !== s.quality) { s.quality = qual.value as Settings['quality']; this.applyQuality(); }
-        if (full.checked !== s.fullscreen) { s.fullscreen = full.checked; this.fullscreen(s.fullscreen); }
+    // The main menu spreads them over two screens and the pause menu has them all, so every form may have others.
+    const s = this.settings, fields = document.querySelectorAll<HTMLInputElement>('.settings [name]');
+    const sync = () => {
+      for (const el of fields) {
+        if (el.name === 'fullscreen') el.checked = s.fullscreen;
+        else el.value = el.name === 'degrees' ? `${s.fov}°` : String(s[el.name as keyof Settings]);
+      }
+    };
+    sync();
+    for (const el of fields) {
+      if (el.name === 'fullscreen') el.parentElement!.hidden = !document.fullscreenEnabled; // such as on an iPhone
+      el.oninput = () => {
+        switch (el.name) {
+          case 'sens': s.sens = +el.value; break;
+          case 'fov': s.fov = +el.value; this.#preview(); break;
+          case 'volume': s.volume = +el.value; this.audio.setVolume(s.volume); break;
+          case 'music': s.music = +el.value; this.audio.setMusicVolume(s.music); break;
+          case 'quality': s.quality = el.value as Settings['quality']; this.applyQuality(); break;
+          case 'fullscreen': s.fullscreen = el.checked; this.fullscreen(s.fullscreen); break;
+        }
         store.set('settings', s);
-        document.dispatchEvent(new Event('settings'));
-      });
-      document.addEventListener('settings', sync);
+        sync();
+      };
     }
+  }
+
+  /** From the main menu to one of its screens, or back. The keyboard goes along. */
+  #go(to: GameState) {
+    const from = this.state;
+    this.setState(to);
+    if (to === 'credits') showCredits(store);
+    document.querySelector<HTMLElement>(to === 'menu' ? `#menu [data-go=${from}]` : `#${to} [data-go]`)?.focus({ preventScroll: true });
   }
 
   /** Shows a new field of view behind the pause menu, where the camera otherwise stands still. */
@@ -502,7 +518,7 @@ export class Game implements Host, LiveView {
       this.weapons.view.visible = false;
       this.player.rig.root.visible = false;
     }
-    const f = ['menu', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
+    const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
     this.daylight.update(dayPart(this.live.clock), f, this.fogAmount);
     this.torch.visible = this.player.torch;
     this.torch.intensity = this.daylight.torch;
