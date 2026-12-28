@@ -11,6 +11,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 - The game can be played on phones and tablets, held sideways. They get their own HUD: a stick to walk, buttons for sprint,
   aim, fire, jump, roll, grenades, reload, flashlight, view, scores and pause, and a bar of weapons to tap.
+- Holding the sprint button runs ahead without the stick. A tap keeps sprint on for the stick.
 - A finger anywhere else looks around. Sliding off the fire button aims while shooting.
 - Phones start in fullscreen where the browser allows it, which can be turned off in the settings.
 - With a mouse and keyboard, nothing changes.

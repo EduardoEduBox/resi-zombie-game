@@ -25,9 +25,10 @@ Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space 
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the settings fills the screen while playing. Esc leaves it, and Resume goes back.
 
-On a phone or tablet, held sideways, the same keys are buttons on the screen: a stick to walk, sprint and aim (tap to
-turn on or off), fire, jump, roll, grenade, reload, flashlight, view, scores and pause. Tap a weapon to take it in hand. A finger
-anywhere else looks around, and so does one that slides off the fire button. "Tap here to start now" begins the next wave.
+On a phone or tablet, held sideways, the same keys are buttons on the screen: a stick to walk, sprint (hold to run
+ahead, tap to keep it on for the stick), aim (tap to turn on or off), fire, jump, roll, grenade, reload, flashlight, view,
+scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks around, and so does one that slides off the fire
+button. "Tap here to start now" begins the next wave.
 
 Play online: <https://almeidiano.github.io/resi-zombie-game/>
 

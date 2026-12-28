@@ -8,7 +8,8 @@ const TURN = 0.005;   // radians the view turns per pixel a finger moves, before
 const SWAY = 2.4;     // a finger moves fewer pixels than a mouse, so the gun follows it more
 const DEAD = 0.16;    // share of the way in which the stick does nothing, for a thumb that only rests on it
 const TRAVEL = 0.6;   // how far the knob goes, as a share of the radius of its base
-const SPRINT = 'ShiftLeft', SCORES = 'Tab';
+const TAP = 250;      // ms after which a finger on the sprint button holds it, instead of tapping it
+const SPRINT = 'ShiftLeft', AHEAD = 'KeyW', SCORES = 'Tab';
 
 /** Where a stick points when the thumb is this far from its middle. `reach` is the way to full speed. */
 export function tilt(dx: number, dy: number, reach: number) {
@@ -19,7 +20,7 @@ export function tilt(dx: number, dy: number, reach: number) {
 }
 
 /** One finger on the screen. It belongs to what it first touched, wherever it goes from there. */
-interface Finger { x: number; y: number; el: HTMLElement | null }
+interface Finger { x: number; y: number; el: HTMLElement | null; since: number; wasOn: boolean }
 
 /**
  * The buttons of a touch screen. Each stands for a key (`data-key`) or a mouse button (`data-mouse`), so the game has
@@ -57,15 +58,16 @@ export class Touch {
     if (game.state !== 'playing' || this.upright || e.button !== 0) return;
     const el = (e.target as Element).closest<HTMLElement>('#stick, [data-key], [data-mouse], [data-do]');
     if (el && [...fingers.values()].some((f) => f.el === el)) return;
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, el });
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, el, since: performance.now(), wasOn: input.keys.has(SPRINT) });
     if (!el) return;
     el.classList.add('held');
     const { key, mouse } = el.dataset;
     if (el === this.stick) this.#push(e);
-    else if (key === SPRINT || key === SCORES) { // these stay on until the next tap
-      if (input.keys.has(key)) input.keys.delete(key);
-      else { input.keys.add(key); if (key === SPRINT && game.weapons.gun) input.aim = false; } // nobody runs while aiming
-    } else if (key) game.press(key);
+    else if (key === SPRINT) { // runs ahead by itself while held; see #up for a tap
+      input.keys.add(SPRINT).add(AHEAD);
+      input.aim = false; // nobody runs while aiming
+    } else if (key === SCORES) { if (!input.keys.delete(SCORES)) input.keys.add(SCORES); } // until the next tap
+    else if (key) game.press(key);
     else if (mouse === 'fire') { if (game.online && !game.player.alive) game.online.watchNext(); else input.fire = true; }
     else if (mouse === 'aim') { // the thumb is needed to look around, so a gun stays up; a stab is a blow like any other
       input.aim = !game.weapons.gun || !input.aim;
@@ -91,8 +93,11 @@ export class Touch {
     if (!f.el) return;
     f.el.classList.remove('held');
     const { key, mouse } = f.el.dataset;
-    if (f.el === this.stick) { this.#centre(); input.keys.delete(SPRINT); }
-    else if (key && key !== SPRINT && key !== SCORES) input.keys.delete(key);
+    if (f.el === this.stick) { this.#centre(); if (!this.run.classList.contains('held')) input.keys.delete(SPRINT); }
+    else if (key === SPRINT) { // a tap keeps it on for the stick, until the next one
+      input.keys.delete(AHEAD);
+      if (f.wasOn || performance.now() - f.since > TAP) input.keys.delete(SPRINT);
+    } else if (key && key !== SCORES) input.keys.delete(key);
     else if (mouse === 'fire') input.fire = false;
     else if (mouse === 'aim' && !weapons.gun) input.aim = false;
   }
