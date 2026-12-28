@@ -141,6 +141,7 @@ export class Player implements HostPlayer, SurvivorPose {
     if (lift) { this.knock.set(0, 0, 0); this.vy = lift; this.onGround = false; this.air = 1; this.flung = true; this.held = -1; } // online this comes before the page sees the bull stop
     if (from && knock) this.knock.add(_d.set(this.pos.x - from.x, 0, this.pos.z - from.z).normalize().multiplyScalar(knock));
     this.shakeAmt = Math.min(1, this.shakeAmt + amount / 45);
+    this.game.picture.hurt = Math.min(1, this.game.picture.hurt + 0.25 + amount / 40);
     this.game.audio.hurt();
     this.game.hud.hurt(from, amount);
   }
@@ -313,6 +314,11 @@ export class Player implements HostPlayer, SurvivorPose {
     });
     p.x = _seg.start.x; p.y = _seg.start.y - RADIUS; p.z = _seg.start.z;
     const lift = _seg.start.y - y0;
+    for (const o of this.game.obstacles) {
+      const dx = p.x - o.x, dz = p.z - o.z, far = Math.hypot(dx, dz), room = o.r + RADIUS;
+      if (far >= room || far < 0.01 || p.y > o.y + o.h || p.y < o.y - 1) continue;
+      p.x = o.x + (dx / far) * room; p.z = o.z + (dz / far) * room;
+    }
     if (lift < -0.002 && this.vy > 0) this.vy = 0;       // bumped the head
     this.onGround = floor && this.vy <= 0.01;
     if (this.onGround) this.vy = 0;
@@ -361,6 +367,7 @@ export class Player implements HostPlayer, SurvivorPose {
     const t = this.game.time, sh = this.shakeAmt * 0.05;
     const bob = Math.min(1, this.gait / WALK) * (1 - this.aim * 0.8) * (1 - this.tp);
     camera.rotation.set(this.pitch + this.recoil * 0.035 + Math.sin(t * 47) * sh, this.yaw + Math.sin(t * 39 + 1) * sh, Math.sin(t * 43 + 2) * sh, 'YXZ');
+    camera.rotation.z += Math.sin(this.phase) * (this.sprinting ? 0.011 : 0.004) * bob; // from one foot to the other
     if (this.dazed > 0) { // the world sways
       const k = Math.min(1, this.dazed / 0.7);
       camera.rotation.x += Math.sin(t * 2.1) * 0.07 * k;

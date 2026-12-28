@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from './main.ts';
 import type { Player } from './player.ts';
+import { BLOOD } from './blood.ts';
 import { BULL } from './sim/bull.ts';
 import type { GameEvent } from './sim/host.ts';
 import { TYPES, type ZombieType } from './sim/types.ts';
@@ -8,7 +9,8 @@ import { clamp, type Triple } from './sim/util.ts';
 import { Waves } from './sim/waves.ts';
 import { GRENADE, describeGrenades, describeSupply } from './sim/weapons.ts';
 
-export const BLOOD: Record<ZombieType, string> = { walker: '#7a1512', runner: '#a3201a', bloater: '#8fb52a', flyer: '#7d1f48', brute: '#7a1512', bull: '#8a1218' };
+/** The same once it lies on something. */
+const DRIED = Object.fromEntries(Object.entries(BLOOD).map(([k, c]) => [k, `#${new THREE.Color(c).multiplyScalar(0.42).getHexString()}`])) as typeof BLOOD;
 const HINTS: Partial<Record<number, string>> = { 1: 'Walkers: slow, and they claw up close', 2: 'Leapers: they crouch, then pounce', 3: 'Bloaters: dodge the acid, jump the slam', 5: 'Harpies: when one shrieks above you, move' };
 /** How to survive each boss. */
 const BOSS_HINTS: Partial<Record<ZombieType, string>> = { brute: "dodge the rocks, stay out of arm's reach", bull: 'sidestep the charge, jump the stomp, stay out of the buildings' };
@@ -32,11 +34,14 @@ export function playEvent(game: Game, ev: GameEvent) {
       game.zombieView.struck(ev.z, ev.p, ev.d);
       if (game.online && ev.by === game.online.id) break; // already shown when the trigger was pulled
       game.zombieView.flash(ev.z);
+      game.stains.splash(ev.p, ev.d, DRIED[ev.k]);
       fx.burst(at(ev.p), { n: ev.h ? 9 : 5, color: BLOOD[ev.k], speed: 2.6, size: 0.055, dir: _d.fromArray(ev.d) });
       break;
     case 'die':
       audio.groan(ev.k, at(ev.p), true);
       fx.burst(at(ev.at), { n: 16, color: BLOOD[ev.k], speed: 3.4, size: 0.08, life: 0.9 });
+      game.stains.drop('blood', at(ev.p), (ev.k === 'brute' || ev.k === 'bull' ? 3.4 : 1.5) * (0.8 + Math.random() * 0.6), DRIED[ev.k]);
+      game.stains.splash(ev.at, null, DRIED[ev.k]);
       if (ev.k === 'bloater') {
         fx.burst(at(ev.p, 1), { n: 40, color: '#a4e02c', speed: 5, size: 0.13, life: 1 });
         audio.splash(_p);
@@ -102,6 +107,8 @@ export function playEvent(game: Game, ev: GameEvent) {
       break;
     case 'boom':
       fx.explosion(at(ev.p));
+      game.stains.drop('dirt', at(ev.p), 4, '#0c0b0a');
+      for (let i = 0; i < 9; i++) game.air.puff(at(ev.p, 0.5), { dark: 0.8, thick: 0.5, size: 1.3, grow: 1.6, life: 2.6, up: 1.3, spread: 2 });
       audio.boom(at(ev.p));
       jolt(player, ev.p, 0.9, 20);
       break;

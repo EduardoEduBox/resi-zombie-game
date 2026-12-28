@@ -5,7 +5,7 @@ import type { Collision } from './sim/collision.ts';
 import type { NavGrid } from './sim/nav.ts';
 import type { Point } from './sim/util.ts';
 
-const MAX_PARTICLES = 420, MAX_TRACERS = 40;
+const MAX_PARTICLES = 480, MAX_TRACERS = 40;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3();
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 0, 1);
 
@@ -27,6 +27,8 @@ interface Burst {
   /** Where most of them go; everywhere when left out. */
   dir?: THREE.Vector3 | null;
   up?: number;
+  /** How much brighter than its colour: for sparks and fire. */
+  shine?: number;
 }
 
 /** Particles, tracers, muzzle light, acid and shock waves, all pooled. */
@@ -62,10 +64,10 @@ export class Effects {
     }
     scene.add(this.mesh);
 
-    const tracerGeo = new THREE.BoxGeometry(0.018, 0.018, 1);
+    const tracerGeo = new THREE.BoxGeometry(0.009, 0.009, 1);
     tracerGeo.translate(0, 0, 0.5);
     this.tracers = Array.from({ length: MAX_TRACERS }, () => {
-      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0 });
+      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd98a').multiplyScalar(5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0 });
       m.visible = false;
       scene.add(m);
       return m;
@@ -74,6 +76,10 @@ export class Effects {
     // Always in the scene: adding lights later would recompile every material mid-fight.
     this.flash = new THREE.PointLight('#ffb35c', 0, 14, 1);
     scene.add(this.flash);
+    this.flash.shadow.mapSize.set(256, 256);
+    this.flash.shadow.camera.near = 0.3;
+    this.flash.shadow.bias = -0.01;
+    this.flash.shadow.autoUpdate = false;
 
     this.ringGeo = new THREE.RingGeometry(0.86, 1, 28).rotateX(-Math.PI / 2);
     this.puddleMat = new THREE.MeshBasicMaterial({ color: '#8fd420', transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -81,8 +87,8 @@ export class Effects {
     this.globMat = new THREE.MeshBasicMaterial({ color: '#b7f23c' });
   }
 
-  burst(pos: Point, { n = 8, color = '#8c1713', speed = 3, size = 0.06, life = 0.6, gravity = 12, dir = null, up = 1 }: Burst = {}) {
-    _c.set(color);
+  burst(pos: Point, { n = 8, color = '#8c1713', speed = 3, size = 0.06, life = 0.6, gravity = 12, dir = null, up = 1, shine = 1 }: Burst = {}) {
+    _c.set(color).multiplyScalar(shine);
     for (let i = 0; i < n; i++) {
       const k = this.next;
       this.next = (k + 1) % MAX_PARTICLES;
@@ -114,6 +120,7 @@ export class Effects {
   muzzleFlash(pos: THREE.Vector3, power = 1) {
     this.flash.position.copy(pos);
     this.flash.intensity = 26 * power;
+    this.flash.shadow.needsUpdate = true;
   }
 
   shockwave({ x, y, z }: Point, radius: number, color = '#d8c9a4') {
@@ -131,14 +138,14 @@ export class Effects {
   /** Fireball, smoke, flying dirt and a flash. */
   explosion(pos: Point) {
     const p = new THREE.Vector3().copy(pos);
-    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a3c').multiplyScalar(8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.copy(p).y += 0.4;
     this.scene.add(m);
     this.rings.push({ m, t: 0, radius: 3.2 });
     const y = this.nav.floorBelow(p);
     if (Number.isFinite(y)) this.shockwave({ x: p.x, y, z: p.z }, 6, '#c9b48c');
-    this.burst(p, { n: 34, color: '#ffc04d', speed: 9, size: 0.13, life: 0.45, gravity: 6 });
-    this.burst(p, { n: 26, color: '#ff6a2b', speed: 6, size: 0.17, life: 0.6, gravity: 2 });
+    this.burst(p, { n: 34, color: '#ffc04d', shine: 6, speed: 9, size: 0.13, life: 0.45, gravity: 6 });
+    this.burst(p, { n: 26, color: '#ff6a2b', shine: 4, speed: 6, size: 0.17, life: 0.6, gravity: 2 });
     this.burst(p, { n: 30, color: '#4a4742', speed: 2.6, size: 0.34, life: 1.5, gravity: -1.2 });
     this.burst(p, { n: 22, color: '#6d5f4b', speed: 8, size: 0.08, life: 1.1 });
     this.muzzleFlash(p.setY(p.y + 1), 7);

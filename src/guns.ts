@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, tube, pipe, merge, sharedMaterial } from './lowpoly.ts';
+import { box, tube, pipe, madeOf, merge } from './lowpoly.ts';
+import { surfaceMaterial } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { GUNS, type GunKind } from './sim/weapons.ts';
 
@@ -45,7 +46,7 @@ const telescope = () => [
   ...[-0.065, -0.185].flatMap((z) => [tube(0.024, 0.024, 0.02, GREY, { p: [0, SCOPE, z], r: X90, seg: 10 }), box(0.022, 0.034, 0.02, GREY, { p: [0, 0.098, z] })]),
 ];
 
-const PARTS: Record<GunKind, GunParts> = {
+const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8322a'], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
   pistol: {
     body: [
       box(0.04, 0.05, 0.2, DARK, { p: [0, 0.03, -0.08] }), box(0.036, 0.13, 0.055, WOOD, { p: [0, -0.05, 0.0], r: [0.22, 0, 0] }),
@@ -110,14 +111,15 @@ const PARTS: Record<GunKind, GunParts> = {
     rounds: [tube(0.009, 0.009, 0.075, BRASS, { p: [0, -0.002, -0.14], r: X90 })],
     muzzle: [0, 0.062, -0.97], support: [0.01, -0.01, -0.36],
   },
-};
+}));
 const geo: Partial<Record<GunKind, Record<Shape, THREE.BufferGeometry>>> = {};
-const starGeo = new THREE.OctahedronGeometry(0.07, 0), starMat = new THREE.MeshBasicMaterial({ color: '#ffdf9a' });
+const starGeo = new THREE.OctahedronGeometry(0.07, 0), starMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc878').multiplyScalar(9) });
 
+const material = surfaceMaterial({ detail: 2.6, wear: 0.8, held: true });
 export function makeGun(kind: GunKind) {
   const p = PARTS[kind], shape = (geo[kind] ??= { body: merge(p.body), slide: merge(p.slide), mag: merge(p.mag), rounds: merge(p.rounds) });
   const g = new THREE.Group() as Gun;
-  const [body, slide, mag, rounds] = [shape.body, shape.slide, shape.mag, shape.rounds].map((s) => new THREE.Mesh(s, sharedMaterial));
+  const [body, slide, mag, rounds] = [shape.body, shape.slide, shape.mag, shape.rounds].map((s) => new THREE.Mesh(s, material));
   body.castShadow = slide.castShadow = mag.castShadow = true;
   mag.add(rounds);
   mag.visible = kind !== 'shotgun'; // a shell only shows on its way into the gun
@@ -138,11 +140,11 @@ export const gunShape = (kind: GunKind) => { const { body, slide, mag } = PARTS[
 let armGeo: THREE.BufferGeometry | undefined;
 /** Gloved forearm for the first-person view; the hand is at the origin, elbow towards +Z. */
 export function makeArm() {
-  armGeo ??= merge([
+  armGeo ??= madeOf('cloth', { rubber: ['#26292e', '#17191c'] }, () => merge([
     box(0.075, 0.08, 0.1, '#26292e', { p: [0, 0, 0.0] }), box(0.082, 0.085, 0.05, '#17191c', { p: [0, 0, 0.07] }),
     box(0.1, 0.1, 0.62, '#b5452f', { p: [0, -0.005, 0.39] }),
-  ]);
-  return new THREE.Mesh(armGeo, sharedMaterial);
+  ]));
+  return new THREE.Mesh(armGeo, material);
 }
 
 

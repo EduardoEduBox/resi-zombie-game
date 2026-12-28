@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Faces, ball, box, merge, tube, type Space } from './lowpoly.ts';
+import { Faces, ball, box, madeOf, merge, tube, type Space } from './lowpoly.ts';
 import { LEAVES, PLAN, SHELL, SITES, WINDOWS, around, floorOf, parapetAt, type Site } from './sim/building.ts';
 import type { Point, Triple } from './sim/util.ts';
 
@@ -442,6 +442,15 @@ function belongings(faces: Faces, solid: THREE.BufferGeometry[]) {
   spot(faces, leftWall, -(landing + 0.9), low + 1.95, 0.005, '#a79c84', [0.07, 0.12, 0.06, 0.1, 0.08]);
 }
 
+/** What the colours stand for; all the others are plaster. */
+const MADE = {
+  tile: [TILE, SLAB, TREAD, RISER, WHITE, '#cfc8b4', '#e6e3da', '#c9c6bd', '#dfe1df', '#eceeec', '#e8e8e4'], concrete: [GROUT, JOINT, SKIRT, '#9a9284', '#938b7e', '#b7b6b4'],
+  metal: [GRILLE, '#8f9598', '#d8c078', '#d8d3c4', '#8d9396', '#55585a', '#8a8d8d'], paint: ['#a3191c', '#d9d6cc', '#39434c'],
+  wood: [WOOD, CRIMSON, '#e4ddcc', '#e3dccb', '#e6e0d0', '#ded6c2', '#8d918f', '#a77f27', '#a59c8b', '#4a1c19', '#3a2724', '#8f6c22', '#f4f2ec'],
+  cloth: ['#1f4d9c', '#a5232a', '#245a35', '#1f5230', '#1f5c62', '#1a1b1d', '#1f6a5e', '#6a2222', '#b0201f', '#a01a24', '#c8641f', '#3a2620', '#7a4a34', '#a8763c', '#c9a66b', '#b57a45'],
+  leaf: ['#3f6b2f', '#35602c', '#2c5127', '#33522b', '#23391f', '#b3121f', '#c4202c', '#a01822'], glass: ['#d5dddd', '#cfdce0', '#c9d3d6', '#1d2733', '#17181a'],
+} as const;
+
 const REACH = 7, WARM = '#ffe2b0', SIGHT = 45; // how far the light of a lamp reaches, and from where one can see into a hall
 
 /** The inside of all buildings as it is seen, and its light. */
@@ -458,8 +467,10 @@ export class Halls {
   /** @param places a group for each building, in its own axes */
   constructor(material: THREE.Material, places: THREE.Group[], shutShape: THREE.BufferGeometry) {
     const faces = new Faces(), solid: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [];
-    for (let k = 0; k <= last; k++) { hall(k, faces, solid, glow, this.lamps); if (k < last) stairwell(k, faces, solid, glow, this.lamps); }
-    belongings(faces, solid);
+    madeOf('plaster', MADE, () => {
+      for (let k = 0; k <= last; k++) { hall(k, faces, solid, glow, this.lamps); if (k < last) stairwell(k, faces, solid, glow, this.lamps); }
+      belongings(faces, solid);
+    });
     const shape = merge([faces.geometry(), ...solid]), bulbs = merge(glow);
     this.views = places.map((place, k) => {
       const open = new THREE.Group(), mesh = new THREE.Mesh(shape, material), shut = new THREE.Mesh(shutShape, material);

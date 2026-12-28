@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { DayMoment, DayPart } from './sim/daytime.ts';
+import { shared } from './surfaces.ts';
 import { clamp, lerp, type Point } from './sim/util.ts';
 
 /** How a time of day looks. A light is a colour and a strength; the hemisphere has one colour from above and one from below. */
@@ -21,7 +22,7 @@ const DAY: Look = { sky: ['#3d7cc0', '#79aede', '#c3dbea', '#b6cddb', '#8c9fa9']
 const SUNSET: Look = { sky: ['#2c3c6b', '#8a6a86', '#f0955a', '#c98263', '#5c4a55'], fog: 0.009, hemi: ['#c99aa0', '#6e5a50', 1.7], light: ['#ff9a52', 3], stars: 0, torch: 3, map: 0.5 };
 /** Between sun and moon, when neither shines: the light changes places without anyone seeing it. */
 const DUSK: Look = { sky: ['#121a35', '#333a60', '#8a6478', '#57506b', '#2c2e44'], fog: 0.011, hemi: ['#8288b5', '#6a5f5a', 1.9], light: ['#000000', 0], stars: 0.35, torch: 5, map: 0.36 };
-const NIGHT: Look = { sky: ['#020306', '#05080e', '#0f131b', '#0c0f16', '#080a0f'], fog: 0.0125, hemi: ['#7387b0', '#6e6254', 0.35], light: ['#b4c4e6', 0], stars: 1, torch: 5, map: 0.18 };
+const NIGHT: Look = { sky: ['#020306', '#05080e', '#0f131b', '#0c0f16', '#080a0f'], fog: 0.0125, hemi: ['#5f7fc4', '#454c60', 0.95], light: ['#b4c4e6', 0], stars: 1, torch: 5, map: 0.18 };
 const DAWN: Look = { sky: ['#3a5688', '#9a92b4', '#f3b79a', '#cfa39a', '#6d6670'], fog: 0.0115, hemi: ['#b9a9c4', '#75655c', 1.8], light: ['#ffbd8a', 2.6], stars: 0, torch: 3, map: 0.5 };
 
 const SET = 0.7, RISE = 0.3; // when the sun goes in the sunset, and comes in the dawn
@@ -71,6 +72,9 @@ export class Daylight {
   torch = 0;
   /** How bright the minimap is at this time of day. */
   map = 0;
+  /** How bright it is outside. */
+  bright = new THREE.Color();
+  #frame = 0;
   uniforms = {
     sky: { value: SKY.map(() => new THREE.Color()) }, at: { value: SKY },
     body: { value: new THREE.Vector3() }, glow: { value: new THREE.Color() }, // the sun or the moon
@@ -105,7 +109,7 @@ export class Daylight {
           c = mix(c, vec3(0.86, 0.9, 1.0), texture2D(starMap, vec2(atan(d.z, d.x) / PI2 + 0.5, up)).r * stars);
           float s = max(dot(d, body), 0.0);
           c += glow * (pow(s, 10.0) * 0.05 + pow(s, 250.0) * 0.12 + smoothstep(0.9992, 0.9996, s)) * smoothstep(-0.02, 0.03, d.y);
-          gl_FragColor = vec4(c + (rand(gl_FragCoord.xy) - 0.5) / 255.0, 1.0); // the noise hides steps in the colours
+          gl_FragColor = vec4(pow(max(c, 0.0), vec3(2.2)), 1.0);
         }`,
     }));
     sky.frustumCulled = false;
@@ -131,6 +135,12 @@ export class Daylight {
     hemi.color.lerpColors(a.above, b.above, k);
     hemi.groundColor.lerpColors(a.below, b.below, k);
     light.color.lerpColors(a.light, b.light, k);
+    shared.envHigh.value.copy(u.sky.value[1]).convertSRGBToLinear();
+    shared.envLow.value.copy(u.sky.value[2]).convertSRGBToLinear();
+    shared.envFloor.value.copy(hemi.groundColor).multiplyScalar(0.12);
+    light.shadow.autoUpdate = false;
+    if (light.color.r > 0.002 && this.#frame++ % 3 === 0) light.shadow.needsUpdate = true; // at night there is nothing to see of them
+    this.bright.copy(light.color).multiplyScalar(0.4).add(hemi.color).multiplyScalar(0.3);
     u.glow.value.copy(light.color).multiplyScalar(1 - mist);
     this.torch = lerp(a.torch, b.torch, k);
     this.map = lerp(a.map, b.map, k);

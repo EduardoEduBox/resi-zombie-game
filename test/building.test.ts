@@ -33,7 +33,7 @@ WAY.push(TOP);
 /** The player of the browser, moved by its own rules through the real map, without a browser. */
 function walker(at: Triple, { y: ground, toLocal, toWorld } = SITE) {
   const none = () => {};
-  const game = { scene: new THREE.Scene(), world: map, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none } };
   const player = new Player(game), [x, y, z] = toWorld(...at);
   player.pos.set(x, y + 0.02, z);
   player.safe.copy(player.pos);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Faces, makeMaterial } from './lowpoly.ts';
+import { Faces } from './lowpoly.ts';
+import { surfaceMaterial, weave } from './surfaces.ts';
 import { SHELL } from './sim/building.ts';
 import { clamp, lerp, seeded, type Triple } from './sim/util.ts';
 
@@ -163,11 +164,10 @@ export class Aged extends Faces {
 
 /** For shapes made of Aged faces. */
 export function agedMaterial(anisotropy: number) {
-  const material = makeMaterial();
-  material.map = texture();
-  material.map.anisotropy = anisotropy;
+  const map = texture(), material = surfaceMaterial({ map, fixed: true, wear: 0.4 });
+  map.anisotropy = anisotropy;
   // All buildings share one shape, but not the same stains: each begins somewhere else on the
   // texture. With these two numbers neighbours are at least 3 m apart on it.
-  material.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x += fract(modelMatrix[3].x * 0.113 + modelMatrix[3].z * 0.03);'); };
+  material.onBeforeCompile = (s) => { weave(s); s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x += fract(modelMatrix[3].x * 0.113 + modelMatrix[3].z * 0.03);'); };
   return material;
 }
