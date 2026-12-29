@@ -173,7 +173,7 @@ export class Player implements HostPlayer, SurvivorPose {
 
   /** The flashlight uses up its battery and goes out with it. */
   #drain(dt: number) {
-    if (!this.torch || this.game.mapOnly) return; // no zombies, no batteries
+    if (!this.torch || this.game.mapOnly || this.game.gunsOnly) return; // no zombies, no batteries
     this.battery = Math.max(0, this.battery - dt / BATTERY.lasts);
     if (this.battery > 0) return;
     this.torch = false;
@@ -345,7 +345,7 @@ export class Player implements HostPlayer, SurvivorPose {
     if (inside && this.onGround && Math.abs(p.y - h) < 0.4) this.safe.copy(p);
 
     // Rooftops and the woods cannot be reached by the horde, so they are not a refuge.
-    const refuge = !this.game.mapOnly && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
+    const refuge = !this.game.mapOnly && !this.game.gunsOnly && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
     this.outside = refuge ? this.outside + dt : 0;
     hud.warn(this.outside > 0.5 ? `Get back to the condo${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
     if (this.outside > 5 && !this.game.online) { this.outside -= 0.5; this.damage(6, null); } // online, the server does this

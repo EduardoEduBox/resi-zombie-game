@@ -117,7 +117,13 @@ The flashlight (F) takes from its battery while it is on, and goes out when that
 - The HUD shows the cells above health and armor, only while the light is on (`#torch` in `index.html`).
 - The light is only on its owner's screen, so the page keeps count (`Player.battery`) and reports it with every move. The
   server only uses it to tell whether a drop is wanted.
-- `npm run map` uses up nothing, as no zombies are there to drop any.
+- `npm run map` and `npm run guns` use up nothing, as no zombies are there to drop any.
+
+## Trying weapons
+
+`npm run guns` starts a single player game without zombies, with every gun, full magazines, as much in reserve as can be
+carried, and all grenades. Ammo is used up as usual, and Enter fills everything again (`Weapons.fill`). A gun in `GUNS` is
+there by itself. Rooms on the server are not affected, and it only exists during development (`gunsOnly` in `src/main.ts`).
 
 ## Adding a gun
 

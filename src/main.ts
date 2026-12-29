@@ -284,6 +284,8 @@ export class Game implements Host, LiveView {
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
   /** `npm run bull`: the same with a bull and nothing else, to try that boss. */
   get bullOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'bull' && !this.online; }
+  /** `npm run guns`: no zombies, but every weapon with all the ammo it can hold, to try them. */
+  get gunsOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'guns' && !this.online; }
 
   /** Puts a bull in front of the player, in plain view if there is such a place. */
   callBull() {
@@ -327,7 +329,7 @@ export class Game implements Host, LiveView {
 
   play(fresh: boolean) {
     this.audio.unlock();
-    if (fresh) this.reset();
+    if (fresh) { this.reset(); if (this.gunsOnly) this.weapons.fill(); }
     this.setState('playing');
     this.lock();
   }
@@ -405,6 +407,7 @@ export class Game implements Host, LiveView {
     else if (code === 'KeyV') this.toggleView();
     else if (code === 'KeyF') this.player.toggleTorch();
     else if (code === 'Enter' && this.bullOnly) { if (!this.horde.aliveCount) this.callBull(); }
+    else if (code === 'Enter' && this.gunsOnly) this.weapons.fill();
     else if (code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
   }
 
@@ -533,7 +536,7 @@ export class Game implements Host, LiveView {
         : this.fogSchedule.update(this.clock);
       if (fog) this.emit({ e: 'fog' });
       if (this.bullOnly) { if (!this.bullCalled) this.callBull(); }
-      else if (!this.mapOnly) this.waves.update(dt);
+      else if (!this.mapOnly && !this.gunsOnly) this.waves.update(dt);
       this.horde.update(dt);
       this.pickups.update(dt);
       this.grenades.update(dt);

@@ -3,14 +3,14 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { GUNS, KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { GRENADE, GUNS, KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { ROLL } from '../src/sim/roll.ts';
 
 interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
 interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
   readonly aiming: boolean; readonly scoped: boolean;
-  take(k: GunKind): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
+  grenades: number; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
 }
 const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
 const [{ Player }, { Weapons }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms }];
@@ -63,6 +63,16 @@ test('the rifle hits harder than the SMG, and is harder to hold down', () => {
   const { rifle, smg } = WEAPONS, climb = (kind: GunKind, seconds: number) => { const { player, run } = setup(kind), from = player.pitch; run(seconds, { fire: true }); return player.pitch - from; };
   assert.ok(rifle.damage > smg.damage && rifle.auto);
   for (const seconds of [STEP, 1]) assert.ok(climb('rifle', seconds) > climb('smg', seconds) * 1.3, `after ${seconds} s`);
+});
+
+test('npm run guns gives every gun with all it can hold, also in the middle of a reload', () => {
+  const { weapons, run } = setup('shotgun'), full = Object.fromEntries(GUNS.map((k) => [k, { mag: WEAPONS[k].mag, reserve: WEAPONS[k].max }]));
+  weapons.ammo.shotgun.mag = 1;
+  weapons.reload();
+  run(WEAPONS.shotgun.reload / 2);
+  weapons.fill();
+  run(WEAPONS.shotgun.reload * 2);
+  assert.deepEqual([weapons.ammo, weapons.grenades], [full, GRENADE.max]);
 });
 
 test('without the energy there is no stab, but still a slash', () => {
