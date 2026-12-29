@@ -6,8 +6,9 @@ import { makeGunSet, type GunSet } from './guns.ts';
 import type { Swing } from './knife.ts';
 import { makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { PlayerState } from './sim/protocol.ts';
-import { GUNS, KNIFE, SECONDARY, WEAPONS, type Blow, type GunKind } from './sim/weapons.ts';
+import { GRENADE, GUNS, KNIFE, SECONDARY, WEAPONS, type Blow, type GunKind } from './sim/weapons.ts';
 import { lerp } from './sim/util.ts';
+import type { Held } from './throw.ts';
 
 const FASTEST = 16; // metres per second a body may keep; more was a teleport or a hiccup
 const _to = new THREE.Vector3();
@@ -45,7 +46,9 @@ export class Teammate implements SurvivorPose {
   gunMount: THREE.Group;
   vest: THREE.Mesh;
   knife: THREE.Mesh;
+  grenade: Held; // never seen in the hand: word of a throw comes when it is out of it
   swing: Swing | null = null;
+  throwT = Infinity;
   guns: GunSet;
   tag?: THREE.Sprite;
   pos = new THREE.Vector3();
@@ -70,7 +73,7 @@ export class Teammate implements SurvivorPose {
 
   constructor(game: Game, id: number, name: string) {
     this.id = id;
-    ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife } = makeSurvivor(id));
+    ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife, grenade: this.grenade } = makeSurvivor(id));
     this.guns = makeGunSet(this.gunMount);
     game.scene.add(this.rig.root);
     this.game = game;
@@ -102,6 +105,7 @@ export class Teammate implements SurvivorPose {
     this.deadT = s.alive ? 0 : this.deadT + dt;
     this.vest.visible = s.vest;
     this.flashT -= dt;
+    this.throwT = s.alive ? this.throwT + dt : Infinity;
     this.knife.visible = s.weapon === 'knife';
     if (this.swing && (!this.knife.visible || (this.swing.t += dt) > KNIFE[this.swing.blow].rate)) this.swing = null;
     for (const k of GUNS) { this.guns[k].visible = k === s.weapon; this.guns[k].userData.star.visible = this.flashT > 0; }
@@ -133,6 +137,13 @@ export class Teammate implements SurvivorPose {
 
   /** Shows a blow with the knife. Word of it comes when it lands, so most of the wind-up is left out. */
   cut(blow: Blow) { this.swing = { blow, t: KNIFE[blow].lands * 0.6 }; }
+
+  /** Shows a grenade being thrown, also from just before it leaves the hand; returns where that is. */
+  toss() {
+    this.throwT = GRENADE.leaves * 0.85;
+    poseSurvivor(this.rig, this.gunMount, this);
+    return this.grenade;
+  }
 
   #dropTag() {
     if (!this.tag) return;

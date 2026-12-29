@@ -935,6 +935,23 @@ h3 {
   opacity: 1;
 }
 
+.life {
+  position: relative;
+}
+
+/* Right of health and armor, and as tall as those with the energy below them */
+.life #grenades {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 0;
+  bottom: 0;
+  border-radius: 8px;
+}
+
+#grenades.dry {
+  opacity: .5;
+}
+
 /* The foot of the plate, so its corners are almost square */
 .energy {
   height: 10px;
@@ -968,13 +985,14 @@ h3 {
   min-width: 178px;
 }
 
-/* Rounds for the second trigger: one of them instead of a word */
+/* Grenades, and rounds for the second trigger: one of them instead of a word */
+#grenades,
 #second {
   align-items: center;
   gap: 14px;
 }
 
-#second svg {
+:is(#grenades, #second) svg {
   height: 58px;
   fill: currentColor;
 }
@@ -989,25 +1007,6 @@ h3 {
 #ammo small {
   font-size: 25px;
   line-height: 1;
-}
-
-#slots {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-  justify-items: end;
-}
-
-#slots li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  opacity: .62;
-}
-
-#slots li.dry {
-  text-decoration: line-through;
 }
 
 #cross,
@@ -1311,7 +1310,7 @@ h3 {
     font-size: 19px;
   }
 
-  #second svg {
+  :is(#grenades, #second) svg {
     height: 42px;
   }
 }
@@ -1632,7 +1631,7 @@ body:not([data-online]) #scores {
   background: var(--charge);
 }
 
-[data-touch] #torch {
+[data-touch] :is(#torch, #grenades) { /* the buttons tell */
   display: none;
 }
 
@@ -1800,24 +1799,21 @@ body:not([data-online]) #scores {
   left: calc(50% - 106 * var(--u));
   bottom: var(--b);
   display: flex;
-  gap: 0;
   padding: calc(2 * var(--u));
   border-radius: calc(5 * var(--u));
   background: var(--glass);
+  list-style: none;
 }
 
 [data-touch] #slots li {
+  display: flex;
+  align-items: center;
   justify-content: center;
   width: calc(42 * var(--u));
   height: calc(34 * var(--u));
   border: calc(1.5 * var(--u)) solid #0000;
   border-radius: calc(5 * var(--u));
-  opacity: 1;
   pointer-events: auto;
-}
-
-[data-touch] #slots li:not([data-k]) { /* the grenades have a button */
-  display: none;
 }
 
 [data-touch] #slots svg {

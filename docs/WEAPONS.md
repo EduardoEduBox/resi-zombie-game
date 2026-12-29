@@ -20,7 +20,8 @@ shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT`
 - The next left click takes it (`confirm`), is not a shot, and hides the columns. Without a click they go away after `BROWSE`
   seconds. Until then the weapon in hand works as before, apart from that click.
 - A touch screen has a row of buttons instead (`#slots`), one for each weapon in `ORDER`.
-- Grenades are not among them: they have their own key and their own line above the ammo.
+- Grenades are not among them: they have their own key, and a picture with their number right of health and armor (`#grenades`).
+  A touch screen shows both on the button instead.
 
 ## Shooting
 
@@ -134,10 +135,19 @@ Everything about them is in `GRENADE` (`src/sim/weapons.ts`), the flight and the
 - This is about those thrown with G. The rounds of the launcher are apart from them, see [the second trigger](#the-second-trigger).
 - **A game starts without any.** They come from drops of common zombies and from clearing a wave, up to `max`.
   Whoever carries `max` leaves the drop on the ground. They are kept after coming back from being down.
+- G only begins a throw (`Weapons.toss`). The pin comes out at `PIN`, and `leaves` seconds after the key the grenade flies where the
+  player looks by then. Only now is there one less. All of it takes `rate`.
+- It takes both hands: until it is over nobody shoots, aims, strikes or reloads, and a reload or blow under way is called off.
+- A roll holds the grenade back until it is over. Whoever is dazed, caught or down before it has left the hand keeps it.
+- `src/throw.ts` has the motion, in first person (`HANDS`) and on a character (`BODY`). Its moments go as those of the knife do, so
+  they follow `GRENADE`. The pin is on the grenade first and in the left hand afterwards; `makeThrower` works out how it lies in there.
+- `reach` is how far the blast hurts zombies, also that of the launcher, and how large it looks (`Effects.explosion`). `danger` is
+  the same for whoever threw it, and does not follow `reach`.
 - The blast loses strength with distance, and walls and cars give cover. It hurts zombies and whoever threw it,
   never teammates.
-- Online the page only asks for a throw (`toss`). The server checks it, flies it and sets it off; the page flies
-  the same grenade for the eye with `flyGrenade`, and `boom` says where it really went off.
+- Online the page only asks for a throw (`toss`), once it leaves the hand. Teammates see the arm from just before that, without the pin.
+  The server checks it, flies it and sets it off; the page flies the same grenade for the eye with `flyGrenade`, and `boom` says
+  where it really went off.
 
 ## Ballistic vest
 

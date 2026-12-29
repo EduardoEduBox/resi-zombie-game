@@ -16,7 +16,7 @@ const itemOf = (k: WeaponKind) => { const li = document.createElement('li'); li.
 const START = TOUCH ? 'Tap here' : 'Press Enter';
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
-const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'picker', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
+const IDS = ['hud', 'hp', 'armor', 'stamina', 'grenades', 'grenadesLeft', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'picker', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
 
@@ -24,7 +24,6 @@ export class Hud {
   game: Game;
   el: Elements;
   slotEls: HTMLElement[];
-  grenades = document.createElement('li');
   /** The second trigger that the plate beside the ammo is about, once there was one. */
   second?: SecondaryKind;
   map: CanvasRenderingContext2D;
@@ -50,8 +49,7 @@ export class Hud {
     }));
     this.el.cells.replaceChildren(...Array.from({ length: BATTERY.cells }, () => document.createElement('i')));
     this.slotEls = [...this.el[TOUCH ? 'slots' : 'picker'].querySelectorAll<HTMLElement>('[data-k]')];
-    this.grenades.innerHTML = '<kbd>G</kbd>Grenades <span></span>';
-    this.el.slots.append(this.grenades);
+    this.el.grenades.prepend(icon(ICONS.grenade, 'Grenades'));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.map = this.el.map.getContext('2d')!;
     this.el.map.width = this.el.map.height = this.mapSize * dpr;
@@ -109,7 +107,7 @@ export class Hud {
     this.#text('score', score.toLocaleString('en-US'));
 
     const { gun } = weapons;
-    this.el.ammo.style.visibility = gun ? '' : 'hidden'; // hidden, so that the grenades above stay where they are
+    this.el.ammo.hidden = !gun;
     if (gun) {
       const a = weapons.ammo[gun];
       this.#text('mag', String(a.mag));
@@ -124,8 +122,8 @@ export class Hud {
       s.classList.toggle('on', k === (weapons.picked ?? weapons.current));
       s.classList.toggle('dry', k !== 'knife' && weapons.ammo[k].mag + weapons.ammo[k].reserve === 0);
     });
-    this.grenades.lastElementChild!.textContent = String(weapons.grenades);
-    this.grenades.classList.toggle('dry', !weapons.grenades);
+    this.#text('grenadesLeft', String(weapons.grenades));
+    this.el.grenades.classList.toggle('dry', !weapons.grenades);
     const r = gun && weapons.reloading > 0 ? 1 - weapons.reloading / WEAPONS[gun].reload : 0;
     this.el.reloadBar.style.opacity = r > 0 ? '1' : '0';
     (this.el.reloadBar.firstElementChild as HTMLElement).style.transform = `scaleX(${r})`;

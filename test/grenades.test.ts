@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
@@ -29,7 +30,7 @@ test('a game starts without grenades; drops and cleared waves bring them', () =>
   room.tick();
   assert.equal(player.grenades, GRENADE.drop);
   room.onWaveCleared(1);
-  assert.equal(player.grenades, GRENADE.drop + GRENADE.wave);
+  assert.equal(player.grenades, Math.min(GRENADE.max, GRENADE.drop + GRENADE.wave));
   for (let i = 0; i < 9; i++) player.collect('wave');
   assert.equal(player.grenades, GRENADE.max);
   room.pickups.drop('grenade', player.pos.x, player.pos.z);
@@ -66,15 +67,15 @@ test('a grenade bounces, goes off, kills the group around it and is scored', () 
 
 test('throws are limited, and bad ones are refused', () => {
   const { room, player, run, toss } = setup();
-  player.grenades = 3;
+  player.grenades = GRENADE.max;
   const m = { o: player.eye.toArray(), d: [0, 1, 0] };
   for (const bad of [{ o: [0, 500, 0] }, { o: null }, { d: [NaN, 0, 0] }, { d: [0, 0, 0] }]) room.toss(player, { ...m, ...bad });
-  assert.equal(player.grenades, 3);
+  assert.equal(player.grenades, GRENADE.max);
   for (let i = 0; i < 9; i++) toss([0, 1, 0]);
-  assert.equal(player.grenades, 2, 'one at a time');
+  assert.equal(player.grenades, GRENADE.max - 1, 'one at a time');
   run(GRENADE.rate);
   toss([0, 1, 0]);
-  assert.equal(player.grenades, 1);
+  assert.equal(player.grenades, GRENADE.max - 2);
 });
 
 test('the thrower can be hurt, teammates and those who left cannot', () => {
@@ -89,4 +90,33 @@ test('the thrower can be hurt, teammates and those who left cannot', () => {
   run(GRENADE.fuse + 0.1);
   assert.equal(player.hp, 1);
   assert.equal(room.over, false);
+});
+
+test('nobody carries more than three', () => {
+  assert.equal(GRENADE.max, 3);
+  const { room, player } = setup();
+  for (let i = 0; i < 5; i++) player.collect('grenade');
+  assert.equal(player.grenades, 3);
+  room.onWaveCleared(1);
+  assert.equal(player.grenades, 3);
+});
+
+test('the blast hurts less the further away, up to its reach', () => {
+  const { room, player } = setup(), at = player.pos.clone(), { nav } = room.world;
+  const hurt = (far: number) => {
+    room.horde.clear();
+    const zombie = room.horde.spawn('walker', at.x + far, at.z, 100), full = zombie.hp;
+    zombie.pos.y = at.y;
+    zombie.update = () => true;
+    room.grenades.toss(player, at.clone().setY(nav.heightAt(at.x, at.z, at.y) + 0.3), new THREE.Vector3());
+    const [g] = room.grenades.list;
+    g.t = GRENADE.fuse;
+    g.v.set(0, 0, 0);
+    room.grenades.update(1e-3);
+    return full - zombie.hp;
+  };
+  const [near, half, edge, beyond] = [0.1, 0.5, 0.95, 1.05].map((part) => hurt(part * GRENADE.reach));
+  assert.equal(near, GRENADE.damage);
+  assert.ok(near > half && half > edge && edge > 0, `${near}, ${half}, ${edge}`);
+  assert.equal(beyond, 0);
 });

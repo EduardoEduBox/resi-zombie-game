@@ -184,7 +184,15 @@ export class Audio {
     if (blow === 'stab') this.#hiss(o, { t, dur: 0.24, type: 'bandpass', from: 600, to: 2200, q: 1.1 });
     else this.#hiss(o, { t, dur: 0.13, type: 'bandpass', from: 1500, to: 4200, q: 1.4 });
   }
-  toss() { if (this.#ready('toss')) { this.click(0, 3200, 0.2); this.#hiss(this.#out(null, 0.2), { t: 0.06, dur: 0.22, type: 'bandpass', from: 500, to: 1700, q: 1.2 }); } }
+  /** The pin of a grenade comes out: a scrape, and the ring rings. */
+  pin() {
+    if (!this.#ready('pin')) return;
+    this.click(0, 3200, 0.22);
+    this.click(0.05, 4600, 0.16);
+    this.#tone(this.#out(null, 0.05), { t: 0.04, dur: 0.22, type: 'triangle', from: 3900, to: 3600 });
+  }
+  /** It leaves the hand. */
+  toss() { if (this.#ready('toss')) this.#hiss(this.#out(null, 0.24), { dur: 0.22, type: 'bandpass', from: 500, to: 1700, q: 1.2 }); }
   /** The second trigger of a gun. @param pos where a teammate pulled it; leave out for the player's own */
   second(kind: SecondaryKind, pos: Spot | null = null) {
     if (!this.#ready(pos ? 'their second' : 'second', pos ? 0.03 : 0)) return;
