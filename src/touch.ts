@@ -1,5 +1,5 @@
 import { BATTERY, cellsLeft } from './sim/pickups.ts';
-import { secondaryOf, type WeaponKind } from './sim/weapons.ts';
+import { DOUBLE, rightOf, type WeaponKind } from './sim/weapons.ts';
 import { $ } from './dom.ts';
 import { ICONS, icon } from './feed.ts';
 import type { Game } from './main.ts';
@@ -69,9 +69,9 @@ export class Touch {
     } else if (key === SCORES) { if (!input.keys.delete(SCORES)) input.keys.add(SCORES); } // until the next tap
     else if (key) game.press(key);
     else if (mouse === 'fire') { if (game.online && !game.player.alive) game.online.watchNext(); else input.fire = true; }
-    else if (mouse === 'aim') { // the thumb is needed to look around, so a gun stays up; a stab or a second trigger is a tap like any other
+    else if (mouse === 'aim') { // the thumb is needed to look around, so a gun stays up; a stab, or whatever else a gun does, is a tap like any other
       input.aim = !game.weapons.aims || !input.aim;
-      if (input.aim) input.keys.delete(SPRINT);
+      if (input.aim && rightOf(game.weapons.gun) !== 'burst') input.keys.delete(SPRINT);
     } else if (el.dataset.do === 'pause') game.setState('paused');
   }
 
@@ -119,18 +119,18 @@ export class Touch {
 
   update() {
     const { input, weapons, player } = this.game;
-    const second = secondaryOf(weapons.gun);
+    const { gun } = weapons, right = rightOf(gun), other = right === 'aim' ? null : right; // what the aim button does instead
     if (weapons.current !== this.weapon || !player.alive) { // or the knife would go on stabbing
       this.weapon = weapons.current;
       input.aim = false;
       this.aim.querySelector('.round')?.remove();
-      if (second) { const round = icon(ICONS[second], second); round.classList.add('round'); this.aim.append(round); }
+      if (other) { const round = icon(ICONS[other], other); round.classList.add('round'); this.aim.append(round); }
     }
     $('touch').classList.toggle('knife', !weapons.gun);
-    $('touch').classList.toggle('second', !!second);
-    this.aim.classList.toggle('dry', !!second && !weapons.secondary[second]);
+    $('touch').classList.toggle('second', !!other);
+    this.aim.classList.toggle('dry', other === 'launcher' ? !weapons.secondary[other] : other === 'double' && weapons.ammo[gun!].mag < DOUBLE.shells);
     this.run.classList.toggle('on', input.keys.has(SPRINT));
-    this.aim.classList.toggle('on', input.aim);
+    this.aim.classList.toggle('on', right === 'burst' ? weapons.bursts : input.aim);
     this.scores.classList.toggle('on', input.keys.has(SCORES));
     this.torch.classList.toggle('on', player.torch);
     this.torch.style.setProperty('--left', String(cellsLeft(player) / BATTERY.cells));

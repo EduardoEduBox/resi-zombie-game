@@ -54,6 +54,8 @@ export interface ShotMessage {
   d: Triple;
   s: number;
   seed: number;
+  /** Two shells at once. */
+  two?: boolean;
   /** The moment that was on the shooter's screen. */
   at: number;
 }

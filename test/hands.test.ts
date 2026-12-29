@@ -3,13 +3,13 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { GRENADE, GUNS, KNIFE, ORDER, SECONDARY, WEAPONS, secondaryOf, type Blow, type GunKind, type SecondaryKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { CHANGE, DOUBLE, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, WEAPONS, rightOf, type Blow, type GunKind, type SecondaryKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { ROLL } from '../src/sim/roll.ts';
 
 interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
 interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
-  readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
+  readonly aims: boolean; readonly bursts: boolean; readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
   browse(n: number): void; confirm(): boolean; reach(slot: number): void;
   secondary: Record<SecondaryKind, number>;
   grenades: number; readonly throwing: boolean; toss(): void; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
@@ -39,7 +39,7 @@ function setup(weapon: WeaponKind) {
   const run = (seconds: number, over: Partial<typeof held> = {}) => {
     Object.assign(held, { fire: false, aim: false, sprint: false, roll: false, move: false }, over);
     for (let t = 0; t < seconds - 1e-6; t += STEP) {
-      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, second: held.aim && !!secondaryOf(weapon), stab: held.aim && weapon === 'knife' };
+      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, second: held.aim && weapons.current !== 'knife' && !weapons.aims, stab: held.aim && weapons.current === 'knife' };
       player.update(STEP, input);
       player.updateCamera(camera, STEP);
       weapons.update(STEP, input);
@@ -122,8 +122,8 @@ test('nobody aims with the sniper while reloading or working the bolt', () => {
   assert.ok(weapons.scoped && weapons.ammo.sniper.mag === mag);
 });
 
-test('the other guns still aim while they are reloaded', () => {
-  for (const kind of GUNS.filter((k) => !WEAPONS[k].scope && !secondaryOf(k))) {
+test('a gun without a telescopic sight still aims while it is reloaded', () => {
+  for (const kind of GUNS.filter((k) => !WEAPONS[k].scope && rightOf(k) === 'aim')) {
     const { weapons, run } = setup(kind);
     weapons.ammo[kind].mag = 1;
     weapons.reload();
@@ -151,6 +151,74 @@ test('the right button of the SMG launches one round for each click, where the p
   run(rate / 2, { fire: true, aim: true });
   assert.equal(launched.length, 3, 'also while shooting');
   assert.equal(weapons.secondary.launcher, 0);
+});
+
+test('the right button of the pistol turns bursts on and off, and one click then fires several rounds', () => {
+  const { player, weapons, toasts, run } = setup('pistol'), { mag, rate } = WEAPONS.pistol, load = weapons.ammo.pistol;
+  const spent = (seconds: number, over = {}) => { const had = load.mag; run(seconds, over); return had - load.mag; };
+  assert.equal(spent(STEP, { fire: true }) + spent(1), 1, 'single shots to begin with');
+  assert.equal(spent(1, { aim: true }), 0);
+  assert.ok(weapons.bursts && !weapons.aiming && player.aim < 1e-6, 'holding the button neither aims nor turns it off again');
+  assert.equal(toasts.length, 1);
+  run(STEP);
+  load.mag = mag;
+  assert.equal(spent(STEP, { fire: true }), 1);
+  assert.equal(spent(SALVO.gap * (SALVO.shots - 1) + STEP * 2), SALVO.shots - 1, 'the others follow by themselves');
+  assert.equal(spent(1), 0);
+  assert.equal(spent(2, { fire: true }), SALVO.shots, 'holding the trigger fires no second burst');
+  run(1);
+  load.mag = mag;
+  let n = 0;
+  for (let t = 0; t < rate * SALVO.shots * 2 - 0.05; t += STEP * 2) n += spent(STEP, { fire: true }) + spent(STEP);
+  assert.equal(n, SALVO.shots * 2, 'clicking faster does not help');
+  run(1);
+  load.mag = SALVO.shots - 1;
+  assert.equal(spent(STEP, { fire: true }) + spent(0.5), SALVO.shots - 1, 'whatever is left');
+  load.mag = mag;
+  assert.equal(spent(STEP, { fire: true }), 1);
+  weapons.select('knife');
+  assert.equal(spent(1), 0, 'putting the gun away ends a burst');
+  weapons.select('pistol');
+  run(1);
+  assert.ok(weapons.bursts, 'but not the mode');
+  run(STEP, { aim: true });
+  assert.ok(!weapons.bursts);
+  assert.equal(spent(STEP, { fire: true }) + spent(1), 1);
+});
+
+test('changing how the pistol fires does not stop a sprint, but shooting does', () => {
+  const { player, run } = setup('pistol'), left = (over: object) => { player.stamina = 1; run(0.5, { sprint: true, ...over }); return player.stamina; };
+  assert.ok(left({ aim: true }) < 0.95);
+  assert.equal(left({ fire: true }), 1);
+});
+
+test('the right button of the shotgun fires two shells at once, and the next shot takes longer', () => {
+  const { game, player, weapons, run } = setup('shotgun'), { mag, rate } = WEAPONS.shotgun, load = weapons.ammo.shotgun;
+  const spent = (seconds: number, over = {}) => { const had = load.mag; run(seconds, over); return had - load.mag; };
+  assert.ok(DOUBLE.rate > rate);
+  load.mag = mag;
+  assert.equal(spent(STEP, { aim: true }), DOUBLE.shells);
+  assert.deepEqual([game.stats.shots, weapons.aiming, player.aim < 1e-6], [1, false, true], 'as one shot, without aiming');
+  assert.equal(spent(DOUBLE.rate - 0.1, { fire: true, aim: true }), 0);
+  assert.equal(spent(0.2, { fire: true }), 1);
+  assert.equal(spent(rate + 0.1), 0);
+  assert.equal(spent(DOUBLE.rate * 2, { aim: true }), DOUBLE.shells, 'one for each click');
+  run(STEP);
+  load.mag = DOUBLE.shells + 1;
+  assert.equal(spent(STEP, { aim: true }), DOUBLE.shells);
+  weapons.select('pistol');
+  run(CHANGE + 0.05);
+  const { pistol } = weapons.ammo, had = pistol.mag;
+  run(STEP, { fire: true });
+  assert.equal(had - pistol.mag, 1, 'another gun does not have to wait for it');
+  weapons.select('shotgun');
+  run(CHANGE + 0.05);
+  assert.equal(spent(STEP, { fire: true }), 0, 'and does not shorten the wait either');
+  run(DOUBLE.rate);
+  assert.equal(spent(STEP, { aim: true }), 1, 'the last shell alone');
+  run(rate + 0.1);
+  run(STEP, { aim: true });
+  assert.ok(weapons.reloading > 0, 'an empty gun is reloaded, as with the left button');
 });
 
 test('nothing is launched while reloading or rolling, nor by a button still held from another weapon', () => {

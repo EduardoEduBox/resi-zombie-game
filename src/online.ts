@@ -128,10 +128,10 @@ export class Online {
       case 'shot': {
         const mate = this.team.get(ev.by);
         if (!mate) return; // this player's own shots are already on screen
-        mate.fire(ev.w, _muzzle);
+        mate.fire(ev.w, _muzzle, ev.two);
         for (const p of ev.to) fx.tracer(_muzzle, _to.fromArray(p));
-        fx.muzzleFlash(_muzzle, ev.w === 'shotgun' || ev.w === 'sniper' ? 1.4 : 0.8);
-        audio.shot(ev.w, mate.pos);
+        fx.muzzleFlash(_muzzle, ev.two ? 2.2 : ev.w === 'shotgun' || ev.w === 'sniper' ? 1.4 : 0.8);
+        audio.shot(ev.w, mate.pos, ev.two);
         break;
       }
       case 'cut': {
@@ -207,8 +207,8 @@ export class Online {
     }
   }
 
-  shoot({ weapon, origin, dir, spread, seed }: Shot) {
-    this.net.send({ t: 'shot', w: weapon, o: round(origin), d: round(dir), s: spread, seed, at: this.viewTime });
+  shoot({ weapon, origin, dir, spread, seed, two }: Shot) {
+    this.net.send({ t: 'shot', w: weapon, o: round(origin), d: round(dir), s: spread, seed, at: this.viewTime, ...(two && { two }) });
   }
 
   cut({ blow, origin, dir }: Cut) { this.net.send({ t: 'cut', b: blow, o: round(origin), d: round(dir), at: this.viewTime }); }

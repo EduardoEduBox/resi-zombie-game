@@ -87,7 +87,7 @@ export interface KillEvent { e: 'kill'; by: number; name: string; w: KillerKind;
 export type RoomEvent =
   | KillEvent
   | { e: 'joined' | 'left'; name: string }
-  | { e: 'shot'; by: number; w: GunKind; to: Triple[] }
+  | { e: 'shot'; by: number; w: GunKind; to: Triple[]; /** Two shells at once. */ two?: boolean }
   | { e: 'cut'; by: number; b: Blow }
   | { e: 'held'; id: number; by: number }
   | { e: 'down'; id: number; name: string }

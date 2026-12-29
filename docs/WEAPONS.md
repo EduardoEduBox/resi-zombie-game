@@ -33,7 +33,9 @@ shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT`
 - Headshots multiply damage by the zombie's `headMult` and give 1.5 times the score.
 - Only weapons with several pellets lose damage over distance.
 - Moving, jumping and holding the trigger widen the spread. Aiming narrows it.
-- Not every gun aims: `secondary` in `WEAPONS` says what the right button does, see [the second trigger](#the-second-trigger).
+- Not every gun aims: `secondary` in `WEAPONS` says what the right button does, see [the right button](#the-right-button).
+- Each gun waits for its own `rate`, also while another one is in hand (`Weapons.waits`, `ServerPlayer.readyAt`), so changing weapon
+  neither shortens a slow shot nor holds up the next gun for longer than `CHANGE`.
 - A weapon with `scope` is only accurate through its sight, which shows first person and zooms in (`Weapons.scoped`).
   Because of that the server accepts a shot without any spread from it.
 - Nobody aims with such a weapon while drawing, reloading or working the bolt (`Weapons.aiming`). Whoever holds the
@@ -61,11 +63,31 @@ strong. The right button does not aim meanwhile (`Weapons.aiming`). Holding a bu
 - The motions in `src/knife.ts` go from 0 to 1 until the blow lands and on to 2 afterwards, so they follow `KNIFE`.
   `flow` moves through their keys without stopping at each, other than `around` for reloads. A slash goes from left to right.
 
+## The right button
+
+`secondary` in `WEAPONS` is what the right button does with a gun. **Changing it is that one word**, and only a gun with `'aim'` aims;
+`SIGHT` in `src/weapons.ts` still says where each gun is held while aiming.
+
+| `secondary` | Gun | What it does |
+| --- | --- | --- |
+| `'aim'` | rifle, sniper | aims along the sights |
+| `'burst'` | pistol | turns bursts on or off (`SALVO`). While they are on, one left click fires several rounds |
+| `'double'` | shotgun | fires two shells at once (`DOUBLE`) |
+| `'launcher'` | SMG | pulls [the second trigger](#the-second-trigger) |
+
+The second and third are a `FireMode`. They fire the rounds the gun has anyway, so they need no drops.
+
+- A burst is no faster than single shots in the long run: the pause after it is as long as its rounds would have taken one by one.
+  Reloading, changing weapon, throwing a grenade and rolling end it. With fewer rounds in the magazine it fires those.
+- The mode stays when the gun is put away, and is gone after a new game. The HUD shows it right of the ammo, and the aim button of
+  a touch screen has a ring around it.
+- Two shells are one shot with twice the pellets, each as strong as ever. `costOf` says what a shot takes. With one shell in the gun it is a normal shot.
+- Online, bursts are single `shot`s, and `takeShot` lets the pistol run `BURST` seconds further ahead of its pace. Two shells are one `shot`
+  with `two`, which the server only takes from a gun with `'double'` that has both.
+
 ## The second trigger
 
-`secondary` in `WEAPONS` is what the right button does with a gun: `'aim'`, or a `SecondaryKind`, a second trigger with
-rounds of its own. A gun with one never aims. The SMG has the only one so far, `launcher`. **Giving another gun a second trigger, or
-its aiming back, is that one word**; `SIGHT` in `src/weapons.ts` still says where each gun is held while aiming.
+A `SecondaryKind` is a second trigger with rounds of its own. The SMG has the only one so far, `launcher`.
 
 - `SECONDARY` has everything that is the same for all of them: how many rounds a drop gives, the most one can carry, the pace, and
   `pull`, which is what it does. Single player and the server call the same `pull`.
@@ -77,7 +99,7 @@ its aiming back, is that one word**; `SIGHT` in `src/weapons.ts` still says wher
 - Rounds count per kind and not per gun (`Weapons.secondary`, `ServerPlayer.secondary`), so two guns with the same second trigger share them.
 - The HUD shows them right of the ammo while such a gun is in hand, also when none are left (`#second` in `index.html`).
 - Online the page sends `second` with the gun it was; `ServerPlayer.takeSecond` checks it.
-- On a touch screen the aim button turns into this trigger. It is let go with the finger, where aiming stays on (`Weapons.aims`).
+- On a touch screen the aim button turns into this trigger, as it does for a `FireMode`. It is let go with the finger, where aiming stays on (`Weapons.aims`).
 
 The launcher (`LAUNCHER`) lets a round fly that goes off at the first zombie, wall or ground it touches. Flight and blast are in
 `src/sim/grenades.ts` with those of the grenade, and the blast is the same: it follows `GRENADE`. It flies from the eye, so that it goes

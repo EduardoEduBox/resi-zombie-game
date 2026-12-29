@@ -121,7 +121,7 @@ export class Room implements Host {
     if (!shot || this.over) return;
     const to: Triple[] = [];
     const result = fireShot(shot, this.world, this.#asSeen(shot.at), this.horde, player, (p) => { if (p.i % 2 === 0) to.push(xyz(p.end)); });
-    this.emit({ e: 'shot', by: player.id, w: shot.weapon, to });
+    this.emit({ e: 'shot', by: player.id, w: shot.weapon, to, two: shot.two });
     if (!result) return;
     player.hits++;
     this.#credit(player, shot.weapon, result.kills);
