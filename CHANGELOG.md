@@ -7,6 +7,16 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.28.0
+
+- G now takes out a grenade: one hand pulls its pin, the other throws it. It flies where you look once it leaves the hand, about
+  two thirds of a second after the key. In third person the whole body throws, and teammates can be seen throwing too.
+- Both hands are busy meanwhile, so nobody shoots, aims, strikes or reloads until the throw is over, and a reload is called off.
+  Throws take a little longer than before. Rolling holds the grenade back until you are on your feet again.
+- Grenades fly about half as far again. Their blast is the same.
+- Up to 3 grenades can be carried, instead of 6.
+- With a mouse, grenades are now shown right of health and armor as on phones: a picture and how many are left.
+
 ## 0.27.0
 
 - With a mouse, weapons are now chosen beside the score, in four columns: knife, pistol, SMG and shotgun, rifle and sniper. The
