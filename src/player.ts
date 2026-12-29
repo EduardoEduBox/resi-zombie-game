@@ -16,7 +16,7 @@ const RADIUS = 0.38, EYE = 1.62;
 const WALK = 4.7, SPRINT = 7.4, AIM = 2.9;
 const GRAVITY = 19, JUMP = 7.6; // clears about 1.5 m: enough for cars and the terrace wall
 const HEADROOM = 0.15;          // what a jump in the building leaves between the head and the ceiling
-const LEAN = 0.24, NOTHING = new THREE.BufferGeometry();
+const LEAN = 0.3;
 const TP = { back: 3.0, right: 0.62, up: 0.18 };
 const AIM_ZOOM = 0.69, SCOPE = 13; // share of the field of view that is left when aiming, and degrees through a scope
 
@@ -72,7 +72,6 @@ export class Player implements HostPlayer, SurvivorPose {
   camY = 0;
   tp = 0;                      // 0 in first person, 1 in third
   tpDist = TP.back;
-  #waist?: THREE.BufferGeometry;
   aim = 0;
   recoil = 0;
   shakeAmt = 0;
@@ -168,7 +167,7 @@ export class Player implements HostPlayer, SurvivorPose {
     else this.game.weapons.resupply(kind);
     if (kind === 'wave') return; // the banner tells
     this.game.hud.toast(kind === 'med' ? '+35 de vida' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Colete balístico' : kind === 'battery' ? `+${BATTERY.drop} de bateria` : isSecondary(kind) ? describeSecondary(kind)
-      : isGunDrop(kind) ? `${WEAPONS[gunIn(kind)].name} found${TOUCH ? '' : `: press ${ORDER.indexOf(gunIn(kind)) + 1}`}` : describeSupply(kind, this.guns));
+      : isGunDrop(kind) ? `Encontrou: ${WEAPONS[gunIn(kind)].name}${TOUCH ? '' : ` (tecla ${ORDER.indexOf(gunIn(kind)) + 1})`}` : describeSupply(kind, this.guns));
     this.game.audio.pickup();
   }
 
@@ -403,16 +402,15 @@ export class Player implements HostPlayer, SurvivorPose {
       _rollAxis.set(-Math.cos(direction), 0, Math.sin(direction));
       camera.quaternion.multiply(_rollTurn.setFromAxisAngle(_rollAxis, this.roll * Math.PI * 2 * (1 - this.tp)));
     }
-    // In first person only the legs are there, to be seen when looking down.
-    const { root, torso, hips, legL, legR, shinL, shinR } = this.rig, seen = this.tp * this.tpDist > 0.75, legs = !seen && this.alive && this.held < 0 && this.tp < 0.05 && !this.roll;
-    root.visible = seen || legs;
-    torso.visible = !legs;
-    this.#waist ??= hips.geometry;
-    hips.geometry = legs ? NOTHING : this.#waist; // seen from above it is only a box
-    for (const part of [hips, legL, legR, shinL, shinR]) part.castShadow = !legs; // legs alone would throw an odd shadow
-    if (legs) {
+    // In first person the body is there without its head and arms, to be seen when looking down.
+    const { root, torso, hips, legL, legR, shinL, shinR, head, armL, armR } = this.rig, seen = this.tp * this.tpDist > 0.75, below = !seen && this.alive && this.held < 0 && this.tp < 0.05 && !this.roll;
+    root.visible = seen || below;
+    for (const part of [head, armL, armR, this.gunMount]) part.visible = !below; // the arms are those holding the gun
+    for (const part of [torso, this.vest, hips, legL, legR, shinL, shinR]) part.castShadow = !below; // without a head it would throw an odd shadow
+    if (below) {
       root.position.set(this.pos.x + Math.sin(this.yaw) * LEAN, this.camY, this.pos.z + Math.cos(this.yaw) * LEAN); // the eyes are further ahead than the hips
       legL.rotation.x -= 0.13; legR.rotation.x -= 0.13;
+      torso.rotation.set(-0.1, 0, 0); // it does not bend along with the view, or the chest would be in the eyes
     }
     const { fov: wide } = this.game.settings, fov = lerp(wide, scoped ? SCOPE : wide * AIM_ZOOM, this.aim) + (this.sprinting ? 5 : 0);
     camera.fov = lerp(camera.fov, fov, damp(12, dt));
