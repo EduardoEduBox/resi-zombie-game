@@ -58,7 +58,7 @@ kbd {
   inset: 0;
   display: none;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center; /* or the top of a tall one could not be reached */
   gap: 22px;
   padding: 5vh clamp(24px, 7vw, 110px);
   overflow: auto;
@@ -68,7 +68,6 @@ kbd {
 [data-state=loading] #loading,
 [data-state=error] #loading,
 [data-state=menu] #menu,
-[data-state=setup] #setup,
 [data-state=options] #options,
 [data-state=controls] #controls,
 [data-state=credits] #credits,
@@ -134,12 +133,12 @@ h2 {
 }
 
 /* The main menu and its screens: plain words, without boxes around them */
-:is(#menu, #setup, #options, #controls, #credits) {
+:is(#menu, #options, #controls, #credits) {
   gap: 34px;
   background: linear-gradient(90deg, #0b1018f5 0%, #0b1018d9 45%, #0b101800 90%);
 }
 
-:is(#setup, #options, #controls, #credits, #lobby) h2 {
+:is(#options, #controls, #credits, #lobby) h2 {
   color: #fff;
   text-transform: uppercase;
 }
@@ -1285,7 +1284,7 @@ h3 {
   font-size: clamp(44px, 9vw, 110px);
 }
 
-[data-touch] :is(#menu, #setup, #options, #controls, #credits) {
+[data-touch] :is(#menu, #options, #controls, #credits) {
   gap: 16px;
 }
 

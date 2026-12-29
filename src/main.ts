@@ -54,7 +54,7 @@ interface Settings { sens: number; fov: number; volume: number; music: number; q
 const QUALITIES = ['verylow', 'low', 'medium', 'high'] as const;
 export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
-type GameState = 'loading' | 'menu' | 'setup' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
+type GameState = 'loading' | 'menu' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
 /** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, or stabs with the knife. */
 export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; stab: boolean }
@@ -439,7 +439,7 @@ export class Game implements Host, LiveView {
     document.addEventListener('pointerlockchange', () => { if (!this.locked && this.state === 'playing') this.setState('paused'); });
 
     addEventListener('pointerdown', () => this.audio.unlock(), { once: true }); // menu music starts with the first click
-    $('start').onclick = $('again').onclick = () => this.play(true);
+    $('play').onclick = $('again').onclick = () => this.play(true);
     $('resume').onclick = () => this.play(false);
     $('multi').onclick = () => this.lobby.show();
     for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.onclick = () => this.#go(b.dataset.go as GameState);
@@ -483,7 +483,7 @@ export class Game implements Host, LiveView {
     const from = this.state;
     this.setState(to);
     if (to === 'credits') showCredits(store);
-    document.querySelector<HTMLElement>(to === 'menu' ? `#menu [data-go=${from}]` : to === 'setup' ? '#start' : `#${to} [data-go]`)?.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>(to === 'menu' ? `#menu [data-go=${from}]` : `#${to} [data-go]`)?.focus({ preventScroll: true });
   }
 
   /** Shows a new field of view behind the pause menu, where the camera otherwise stands still. */
@@ -564,7 +564,7 @@ export class Game implements Host, LiveView {
       this.weapons.view.visible = false;
       this.player.rig.root.visible = false;
     }
-    const f = ['menu', 'setup', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
+    const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
     this.daylight.update(dayPart(this.live.clock), f, this.fogAmount);
     this.torch.intensity = this.player.torch ? this.daylight.torch : 0; // never hidden: with another number of lights every shader would be built again
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);
