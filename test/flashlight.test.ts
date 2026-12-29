@@ -118,7 +118,7 @@ test('every kind of zombie may leave a battery behind', () => {
     for (let i = 0; i < n; i++) { r.pickups.list = []; r.pickups.lootFrom(z, player); found += r.pickups.list.filter((p) => p.kind === 'battery').length; }
     return found / n;
   };
-  for (const type of ['walker', 'runner', 'flyer', 'bloater'] as const) { const s = share(type); assert.ok(s > 0.05 && s < 0.4, `${type}: ${s}`); }
+  for (const type of ['walker', 'runner', 'flyer', 'bloater'] as const) { const s = share(type); assert.ok(s > 0.01 && s < 0.4, `${type}: ${s}`); }
   assert.equal(share('brute', 50), 1);
   assert.equal(lifeOf('battery'), lifeOf('pistol'), 'it stays as long as ammunition');
 });

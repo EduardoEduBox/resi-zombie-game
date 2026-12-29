@@ -83,8 +83,8 @@ export class Pickups {
     else if (roll < 0.3) this.drop(this.anyAmmo(), x, z, y);
     else if (roll < 0.36) this.drop('grenade', x, z, y);
     else if (roll < 0.44) this.drop('vest', x, z, y);
-    else if (roll < 0.52) this.drop('battery', x, z, y);
-    else if (roll < 0.55) { const round = this.anySecondary(); if (round) this.drop(round, x, z, y); }
+    else if (roll < 0.52) { const round = this.anySecondary(); if (round) this.drop(round, x, z, y); }
+    else if (roll < 0.55) this.drop('battery', x, z, y);
   }
 
   /** Where something ends up that falls beside a zombie in the building: not behind a wall. -1 outdoors. */
