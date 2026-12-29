@@ -7,13 +7,16 @@ import type { Online } from './online.ts';
 import { TYPES, TYPE_NAMES, type ZombieState, type ZombieType } from './sim/types.ts';
 import type { Point } from './sim/util.ts';
 import { colorOf } from './teammate.ts';
+import { SLOTS } from './weapons.ts';
 
 const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minimap
 const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Knife' : WEAPONS[k].name);
+/** A weapon in the list, as its picture. */
+const itemOf = (k: WeaponKind) => { const li = document.createElement('li'); li.dataset.k = k; li.append(icon(ICONS[k], nameOf(k))); return li; };
 const START = TOUCH ? 'Tap here' : 'Press Enter';
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
-const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
+const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'picker', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
 
@@ -37,10 +40,16 @@ export class Hud {
   constructor(game: Game) {
     this.game = game;
     this.el = Object.fromEntries(IDS.map((k) => [k, $(k)])) as Elements;
-    this.el.slots.innerHTML = ORDER.map((k, i) => `<li data-k="${k}" data-key="Digit${i + 1}"><kbd>${i + 1}</kbd>${nameOf(k)}</li>`).join('');
+    if (TOUCH) this.el.slots.append(...ORDER.map((k, i) => { const li = itemOf(k); li.dataset.key = `Digit${i + 1}`; return li; }));
+    else this.el.picker.append(...SLOTS.map((kinds, i) => {
+      const column = document.createElement('li'), key = document.createElement('b'), list = document.createElement('ul');
+      key.textContent = String(i + 1);
+      list.append(...kinds.map(itemOf));
+      column.append(key, list);
+      return column;
+    }));
     this.el.cells.replaceChildren(...Array.from({ length: BATTERY.cells }, () => document.createElement('i')));
-    this.slotEls = [...this.el.slots.querySelectorAll('li')];
-    if (TOUCH) for (const s of this.slotEls) { const k = s.dataset.k as WeaponKind; s.replaceChildren(icon(ICONS[k], nameOf(k))); }
+    this.slotEls = [...this.el[TOUCH ? 'slots' : 'picker'].querySelectorAll<HTMLElement>('[data-k]')];
     this.grenades.innerHTML = '<kbd>G</kbd>Grenades <span></span>';
     this.el.slots.append(this.grenades);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -100,18 +109,19 @@ export class Hud {
     this.#text('score', score.toLocaleString('en-US'));
 
     const { gun } = weapons;
-    this.el.ammo.style.visibility = gun ? '' : 'hidden'; // hidden, so that the list above stays where it is
+    this.el.ammo.style.visibility = gun ? '' : 'hidden'; // hidden, so that the grenades above stay where they are
     if (gun) {
       const a = weapons.ammo[gun];
       this.#text('mag', String(a.mag));
       this.#text('reserve', a.reserve === Infinity ? '∞' : String(a.reserve));
       this.el.mag.classList.toggle('empty', a.mag <= WEAPONS[gun].mag * 0.25);
     }
+    this.el.picker.hidden = !weapons.picked;
     this.#drawSecond(secondaryOf(gun));
     this.slotEls.forEach((s) => {
       const k = s.dataset.k as WeaponKind;
       s.hidden = !weapons.has(k);
-      s.classList.toggle('on', k === weapons.current);
+      s.classList.toggle('on', k === (weapons.picked ?? weapons.current));
       s.classList.toggle('dry', k !== 'knife' && weapons.ammo[k].mag + weapons.ammo[k].reserve === 0);
     });
     this.grenades.lastElementChild!.textContent = String(weapons.grenades);
