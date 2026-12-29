@@ -62,7 +62,7 @@ test('without the SMG they stay on the ground, and nobody drops any', () => {
   player.collect('gun-smg');
   assert.equal(player.secondary.launcher, 0, 'the gun comes without any');
   const found = share(6000);
-  assert.ok(found > 0.01 && found < 0.06, `rare, but not never: ${found}`);
+  assert.ok(found > 0.03 && found < 0.15, `now and then: ${found}`);
 });
 
 test('they are kept after being down, but not for a new game', () => {

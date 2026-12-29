@@ -52,7 +52,7 @@ export const WEAPONS: Record<GunKind, WeaponDef> = {
   shotgun: { name: 'Shotgun', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'aim' },
   smg: { name: 'SMG', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'launcher' },
   sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
-  rifle: { name: 'Rifle 7.62', damage: 48, pellets: 1, mag: 20, loaded: 20, reserve: 20, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
+  rifle: { name: 'Rifle 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
 };
 /** Everything that takes ammunition. */
 export const GUNS: GunKind[] = ['pistol', 'shotgun', 'smg', 'sniper', 'rifle'];
@@ -95,8 +95,8 @@ export const SUPPLIES: Record<SupplyKind, Partial<Record<GunKind, number>>> = {
   smg: { smg: 32 },
   pistol: { pistol: 16 },
   sniper: { sniper: 4 },
-  rifle: { rifle: 20 },
-  wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 20 },
+  rifle: { rifle: 30 },
+  wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 30 },
 };
 /** Only what fits the guns someone has. */
 export const suppliesOf = (kind: SupplyKind, guns: readonly GunKind[]) => (Object.entries(SUPPLIES[kind]) as [GunKind, number][]).filter(([k]) => guns.includes(k));
