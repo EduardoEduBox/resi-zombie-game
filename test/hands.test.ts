@@ -186,19 +186,23 @@ test('a gun goes on shooting until another one is taken, which waits for the nex
   assert.deepEqual([weapons.current, weapons.ammo.pistol.mag], ['pistol', WEAPONS.pistol.loaded]);
 });
 
-test('a number key takes a weapon of its column at once, and then the next one', () => {
+test('a number key marks a weapon of its column, and then the next one', () => {
   const { weapons, toasts } = setup('pistol'), key = SLOTS.findIndex((s) => s.includes('smg')) + 1, [first, second] = SLOTS[key - 1];
   weapons.reach(key);
-  assert.deepEqual([weapons.current, toasts.length], ['pistol', 1], 'told that there is none');
+  assert.deepEqual([weapons.picked, toasts.length], [null, 1], 'told that there is none');
   weapons.take(second as GunKind);
   weapons.reach(key);
-  assert.equal(weapons.current, second);
+  assert.equal(weapons.picked, second, 'past the one that is missing');
   weapons.take(first as GunKind);
-  weapons.browse(1);
-  weapons.reach(key);
-  assert.deepEqual([weapons.current, weapons.picked], [first, null], 'whatever the wheel has chosen');
-  weapons.reach(key);
-  assert.equal(weapons.current, second);
+  const seen = [1, 2, 3].map(() => { weapons.reach(key); return weapons.picked; });
+  assert.deepEqual([seen, weapons.current], [[first, second, first], 'pistol'], 'round and round, with the pistol still in hand');
   weapons.reach(SLOTS.length + 1);
-  assert.equal(weapons.current, second, 'no such column');
+  assert.equal(weapons.picked, first, 'no such column');
+  weapons.confirm();
+  assert.deepEqual([weapons.current, weapons.picked], [first, null]);
+  weapons.reach(key);
+  assert.equal(weapons.picked, second, 'goes on from the one in hand');
+  weapons.reach(SLOTS.findIndex((s) => s.includes('knife')) + 1);
+  weapons.browse(1);
+  assert.equal(weapons.picked, SLOTS.flat()[1], 'the wheel goes on from there');
 });

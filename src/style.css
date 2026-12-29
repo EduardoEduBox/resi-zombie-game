@@ -595,8 +595,8 @@ h3 {
 }
 
 /*
- * Weapons beside the score, empty on a touch screen: a column for each number key. Only the one with the chosen weapon
- * shows what is in it, the others a square for each weapon. All of it shrinks in a narrow window, or it would reach the wave.
+ * Weapons beside the score, only while one is being chosen and never on a touch screen: a column for each number key. The one
+ * with the chosen weapon shows what is in it, the others a square for each weapon. All of it shrinks in a narrow window, or it would reach the wave.
  */
 #picker {
   position: absolute;
@@ -674,10 +674,6 @@ h3 {
 
 #picker > li .on svg {
   opacity: 1;
-}
-
-/* Waiting for the click */
-#picker.choosing .on svg {
   fill: #fff;
   filter: drop-shadow(0 0 .3em currentColor);
 }

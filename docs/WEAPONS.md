@@ -13,12 +13,12 @@ pistol, and that is in hand (`FIRST`). The others have to be found, see below. `
 ## Changing weapon
 
 With a mouse the weapons are in columns beside the score (`#picker`), one for each of the keys 1 to 4: knife, pistol, SMG and
-shotgun, rifle and sniper. `SLOT` in `src/weapons.ts` says which weapon is in which.
+shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT` in `src/weapons.ts` says which one is where.
 
 - The column with the chosen weapon shows what the player has of it, the others a square for each weapon. Red is out of ammo.
-- The wheel only marks a weapon (`browse`). The next left click takes it (`confirm`) and is not a shot. Without a click it is
-  forgotten after `BROWSE` seconds. Until then the weapon in hand works as before.
-- A number key takes a weapon at once, and the next one of its column when pressed again (`reach`).
+- The wheel goes through all weapons (`browse`), a number key through those of its column (`reach`). Both only mark one (`picked`).
+- The next left click takes it (`confirm`), is not a shot, and hides the columns. Without a click they go away after `BROWSE`
+  seconds. Until then the weapon in hand works as before, apart from that click.
 - A touch screen has a row of buttons instead (`#slots`), one for each weapon in `ORDER`.
 - Grenades are not among them: they have their own key and their own line above the ammo.
 

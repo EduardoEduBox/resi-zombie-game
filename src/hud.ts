@@ -114,7 +114,7 @@ export class Hud {
       this.#text('reserve', a.reserve === Infinity ? '∞' : String(a.reserve));
       this.el.mag.classList.toggle('empty', a.mag <= WEAPONS[gun].mag * 0.25);
     }
-    this.el.picker.classList.toggle('choosing', !!weapons.picked);
+    this.el.picker.hidden = !weapons.picked;
     this.slotEls.forEach((s) => {
       const k = s.dataset.k as WeaponKind;
       s.hidden = !weapons.has(k);
