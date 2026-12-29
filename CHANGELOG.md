@@ -7,6 +7,18 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.32.0
+
+- Looking down shows the player's own body, from the chest to the feet, with the vest if there is one. The legs walk and jump along.
+- Reloading can be heard: the magazine coming out and going in, the bolt, each shell of the shotgun, and its pump. Breaking a reload
+  off also breaks off its noises.
+- Recorded sounds for the blows of zombies, acid that lands, bosses pounding the ground, and rocks and walls that break.
+- The shotgun sounds much heavier. Bullets that hit, headshots, the knife and footsteps are recordings as well, and so is picking up
+  ammo, a medkit or equipment.
+- The player groans when hurt, over a soft thud.
+- Motion blur in third person no longer smears the player. Only the surroundings blur, by how far away they are.
+- The ground no longer looks jagged in the beam of the flashlight.
+
 ## 0.31.0
 
 - The entrance of the condo looks like the real one: the wall with its name, the porter's lodge, the open gate, the paved road

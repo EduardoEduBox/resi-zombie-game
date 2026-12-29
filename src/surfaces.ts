@@ -92,12 +92,12 @@ const FRAGMENT_PARS = /* glsl */`
   vec2 any2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
   float drift(vec2 p) { return textureLod(surfDrift, p / 64.0, 0.0).r; }
   /** One look at the texture, moved, turned and resized for patch number n. */
-  void peek(float n, vec2 at, float layer, float lod, out vec4 over, out vec4 relief) {
+  void peek(float n, vec2 at, float layer, float lod, float flatter, out vec4 over, out vec4 relief) {
     vec2 r = any2(vec2(n, layer * 7.0 + 3.0));
     float turn = r.x * 6.2832, size = 0.8 + 0.45 * r.y;
     mat2 m = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * size;
     vec3 uv = vec3(m * at + r * 17.0, layer);
-    over = textureLod(surfColor, uv, lod); relief = textureLod(surfRelief, uv, lod);
+    over = textureLod(surfColor, uv, lod); relief = textureLod(surfRelief, uv, flatter);
     relief.rg = ((relief.rg * 2.0 - 1.0) * m) / size * 0.5 + 0.5;
   }
   /** Tilts a normal: uv says which way is across and up on the face. */
@@ -126,19 +126,21 @@ const FRAGMENT_COLOR = /* glsl */`
   vec2 spot = lay * made.y + vWear.z * vec2(17.3, 9.1);
   float broad = texture(surfRelief, vec3(spot.yx * 0.173 + 0.31, made.x)).a; // the same texture, much larger, so that no two spots are alike
   vec4 over, relief;
+  float slant = 1.0; // of the relief, less where the ground is seen from the side
   bool laid = made.x > 7.5; // stones in rows, which may not be turned
   #ifdef PLACE_WORLD // patches without order, each with the texture laid another way, so that it never seems to start over
     float zone = drift(lay * 0.31 + made.x * 5.0 + floor(vPlace.y * 0.05)) * 0.7 + (fine > 0.5 ? drift(lay.yx * 0.83 + 40.0) * 0.3 : 0.15);
-    float lod = log2(512.0 * sqrt(length(dFdx(spot)) * length(dFdy(spot))) + 1e-6) * 0.95;
+    float wide = length(dFdx(spot)), high = length(dFdy(spot)), lod = log2(512.0 * sqrt(wide * high) + 1e-6) * 0.95;
+    float flatter = mix(lod, log2(512.0 * max(wide, high) + 1e-6) + 0.35, 0.9); slant = smoothstep(0.04, 0.6, min(wide, high) / max(max(wide, high), 1e-9)) * 0.7 + 0.3; // ground seen at a slant has no room for bumps: a flashlight would light every other row of pixels
     float nr = zone * 14.0, soft = smoothstep(3.5, 1.5, lod) * (fine > 1.5 ? 0.12 : fine > 0.5 ? 0.07 : 0.03) + 0.004, edgeOf = smoothstep(0.5 - soft, 0.5 + soft, fract(nr)); // both are only looked up where they meet, which is a thin line far away, where they look the same
     if (laid) {
-      over = textureLod(surfColor, vec3(spot, made.x), lod); relief = textureLod(surfRelief, vec3(spot, made.x), lod);
+      over = textureLod(surfColor, vec3(spot, made.x), lod); relief = textureLod(surfRelief, vec3(spot, made.x), flatter);
       edgeOf = -1.0;
     }
-    if (edgeOf >= 0.0 && edgeOf < 1.0) peek(floor(nr), spot, made.x, lod, over, relief);
+    if (edgeOf >= 0.0 && edgeOf < 1.0) peek(floor(nr), spot, made.x, lod, flatter, over, relief);
     if (edgeOf > 0.0) {
       vec4 o, r;
-      peek(floor(nr) + 1.0, spot, made.x, lod, o, r);
+      peek(floor(nr) + 1.0, spot, made.x, lod, flatter, o, r);
       over = edgeOf < 1.0 ? mix(over, o, edgeOf) : o; relief = edgeOf < 1.0 ? mix(relief, r, edgeOf) : r;
     }
     broad = mix(broad, fine > 0.5 ? drift(lay * 0.117 + 9.0) * 0.6 + drift(lay * 0.47) * 0.4 : drift(lay * 0.21 + 9.0), 0.65); // a size of its own, that never repeats
@@ -182,7 +184,7 @@ const FRAGMENT_METAL = /* glsl */`
   float metalnessFactor = clamp(made.w * (1.0 - wear) + bare * 0.2, 0.0, 1.0);
 `;
 const FRAGMENT_NORMAL = /* glsl */`
-  if (fine > 0.5) normal = tilt(normal, vEdge.z > 0.0 ? vEdge.xy : lay, (relief.rg * 2.0 - 1.0) * worn.y * 1.1 * (1.0 - 0.94 * wetness) - bend);
+  if (fine > 0.5) normal = tilt(normal, vEdge.z > 0.0 ? vEdge.xy : lay, (relief.rg * 2.0 - 1.0) * worn.y * 1.1 * slant * (1.0 - 0.94 * wetness) - bend);
 `;
 /** A soft reflection of the surroundings, worked out instead of looked up. */
 const FRAGMENT_ENV = /* glsl */`

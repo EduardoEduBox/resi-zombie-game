@@ -69,6 +69,10 @@ const FINISH = /* glsl */`
   varying vec2 vUv; flat varying float open;
   uniform sampler2D tex, shade, bloom, wide; uniform lowp sampler3D lut;
   uniform vec2 size, shadeSize; uniform vec4 lens; uniform mat3 turned; uniform float blur, hurt, time, rough;
+  uniform sampler2D depth; uniform vec3 shift; uniform vec4 own; uniform vec3 up;
+  vec3 at(vec2 uv) { float d = texture2D(depth, uv).r * 2.0 - 1.0, z = 2.0 * lens.z * lens.w / (lens.w + lens.z - d * (lens.w - lens.z)); return vec3((uv * 2.0 - 1.0) * lens.xy * z, -z); }
+  /** The gun in the hand, or the player seen from behind: they go along with the camera. */
+  bool still(vec3 p) { if (own.w < 0.5) return p.z > -0.9; vec3 d = p - own.xyz; float h = dot(d, up); return h > 0.06 && h < 2.1 && length(d - up * h) < 0.75; }
   vec3 aces(vec3 c) {
     c = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (c / 0.6);
     c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
@@ -84,11 +88,17 @@ const FINISH = /* glsl */`
       a /= w;
     #endif
     // The picture of the last moment lies elsewhere when the camera turns.
-    vec3 ray = turned * vec3((uv * 2.0 - 1.0) * lens.xy, -1.0);
-    vec2 move = clamp(((ray.xy / -ray.z) / lens.xy * 0.5 + 0.5 - uv) * blur, -0.035, 0.035);
-    float speed = length(move);
-    if (speed > 0.002) for (int i = 1; i < 6; i++) c += texture2D(tex, uv + move * (float(i) / 5.0 - 0.5)).rgb;
-    if (speed > 0.002) c /= 6.0;
+    if (blur > 0.0) {
+      vec3 p = at(uv), was = turned * p + shift;
+      vec2 move = was.z < -0.05 ? ((was.xy / -was.z) / lens.xy * 0.5 + 0.5 - uv) * blur : vec2(0.0);
+      float speed = length(move);
+      if (speed > 0.0015 && !still(p)) {
+        move *= min(1.0, 0.03 / speed);
+        float n = 1.0, jump = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // no two pixels look at the same places, or copies of every edge would show
+        for (int i = 0; i < 7; i++) { vec2 q = uv + move * ((float(i) + jump) / 7.0 - 0.5); if (!still(at(q))) { c += texture2D(tex, q).rgb; n++; } }
+        c /= n;
+      }
+    }
     float split = (0.0012 + hurt * 0.012) * out2 * 4.0;
     if (split > 0.0009) { c.r = mix(c.r, texture2D(tex, uv + mid * split * 2.0).r, 0.85); c.b = mix(c.b, texture2D(tex, uv - mid * split * 2.0).b, 0.85); }
     #ifdef SHADED
@@ -170,7 +180,7 @@ class Finish extends Pass {
   quad: FullScreenQuad;
   constructor(uniforms: Uniforms) { super(); this.uniforms = uniforms; this.quad = quad(FINISH, uniforms, { SHADED: '' }, OPEN); }
   override render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
-    this.uniforms.tex.value = read.texture;
+    this.uniforms.tex.value = read.texture; this.uniforms.depth.value = read.depthTexture;
     renderer.setRenderTarget(this.renderToScreen ? null : write);
     this.quad.render(renderer);
   }
@@ -203,6 +213,9 @@ export class Picture {
 
   /** Smears the picture when the view turns. */
   motion = true;
+  /** Where the player stands who is seen from behind; missing in first person. */
+  own?: THREE.Vector3;
+  #from = new THREE.Vector3();
   /** Grain like that of a film. */
   grain = true;
   scene: THREE.Scene;
@@ -221,7 +234,7 @@ export class Picture {
     smooth._edgesRT.texture.type = smooth._weightsRT.texture.type = THREE.UnsignedByteType; // as its shaders were made for
     this.finish = new Finish({
       tex: { value: null }, shade: { value: this.gather.shade.texture }, bloom: { value: this.gather.halo[1].texture }, wide: { value: this.gather.halo[3].texture }, eye: { value: null }, lut: { value: colours() },
-      size: v(), shadeSize: v(), lens: { value: this.gather.lens }, turned: { value: new THREE.Matrix3() }, blur: { value: 0 }, hurt: { value: 0 }, time: { value: 0 }, key: { value: 0.18 }, rough: { value: 1 },
+      size: v(), shadeSize: v(), lens: { value: this.gather.lens }, turned: { value: new THREE.Matrix3() }, depth: { value: null }, shift: { value: new THREE.Vector3() }, own: { value: new THREE.Vector4() }, up: { value: new THREE.Vector3() }, blur: { value: 0 }, hurt: { value: 0 }, time: { value: 0 }, key: { value: 0.18 }, rough: { value: 1 },
     });
     // Drawn on fewer pixels, the picture gets back some of its edges.
     const { material } = this.rough;
@@ -297,7 +310,13 @@ export class Picture {
     const { camera, finish: { uniforms: u }, gather } = this, up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     gather.lens.set(up * camera.aspect, up, camera.near, camera.far);
     camera.updateMatrixWorld();
-    // How the camera has turned since the last frame; where it moved to matters much less.
+    // How the camera has turned and moved since the last frame. A long way is not a movement, but another place.
+    const at = _v.setFromMatrixPosition(camera.matrixWorld), moved = u.shift.value.subVectors(at, this.#from);
+    if (moved.lengthSq() > 1) moved.set(0, 0, 0);
+    moved.applyMatrix4(_m.copy(this.#was).transpose());
+    this.#from.copy(at);
+    if (this.own) { const p = _v.copy(this.own).applyMatrix4(camera.matrixWorldInverse); u.own.value.set(p.x, p.y, p.z, 1); } else u.own.value.w = 0;
+    u.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
     this.#turn.copy(this.#was).transpose().multiply(_m.extractRotation(camera.matrixWorld));
     u.turned.value.setFromMatrix4(this.#turn);
     this.#was.extractRotation(camera.matrixWorld);
@@ -309,4 +328,4 @@ export class Picture {
     composer.render(dt);
   }
 }
-const _m = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _v = new THREE.Vector3();

@@ -5,18 +5,25 @@ import { KNIFE, WEAPONS, costOf, type Blow, type GunKind, type SecondaryKind } f
 
 // Gunshots are recordings, one file per shot; everything else is synthesised.
 const files = import.meta.glob<string>('./sons/*.wav', { eager: true, query: '?url', import: 'default' });
-/** Recorded voices of the zombies, by the start of the file's name. A voice without files stays synthesised. */
-const cries = import.meta.glob<string>('./sons/zumbis/*.mp3', { eager: true, query: '?url', import: 'default' });
+/** Recorded voices and other noises, by the start of the file's name. What has no files stays synthesised. */
+const cries = import.meta.glob<string>(['./sons/zumbis/*.mp3', './sons/efeitos/*.mp3'], { eager: true, query: '?url', import: 'default' });
 const VOICES = {
   walker: 'andarilho', runner: 'saltador', bloater: 'inchado', flyer: 'harpia', brute: 'brutamontes', bull: 'touro',
   leap: 'pulo', swoop: 'mergulho', spit: 'acido', boss: 'chefe', punch: 'soco', charge: 'investida', death: 'morte', bossDeath: 'morte-chefe',
+  splash: 'respingo', swipe: 'golpe', slam: 'pancada', pain: 'gemido', blow: 'dano', crash: 'pedra',
+  ammo: 'municao', med: 'vida', gear: 'equipar', step: 'passo', hit: 'acerto', head: 'cabeca', knife: 'faca',
+  magOut: 'pente-tira', magIn: 'pente-poe', pull: 'ferrolho-puxa', release: 'ferrolho-solta', shell: 'cartucho', back: 'bomba-tras', forward: 'bomba-frente',
 } as const;
 type Voice = keyof typeof VOICES;
 /** All files are equally loud. These keep zombies below the guns, and those that are heard all the time lowest. */
 const VOICE_VOLUME: Record<Voice, number> = {
   walker: 0.16, runner: 0.15, bloater: 0.2, flyer: 0.12, brute: 0.28, bull: 0.32,
   leap: 0.2, swoop: 0.2, spit: 0.24, boss: 0.42, punch: 0.34, charge: 0.36, death: 0.17, bossDeath: 0.38,
+  splash: 0.4, swipe: 0.32, slam: 0.8, pain: 0.26, blow: 0.13, crash: 0.6,
+  ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.36, knife: 0.3,
+  magOut: 0.24, magIn: 0.28, pull: 0.24, release: 0.28, shell: 0.26, back: 0.3, forward: 0.3,
 };
+const HEAVY: Partial<Record<GunKind, number>> = { rifle: 0.86, sniper: 0.82 }; // how much deeper the parts of a big gun sound
 const CROWD = 5; // voices at once, so that a horde does not add up to a roar
 const urls = (name: string) => Object.keys(files).filter((f) => f.startsWith(`./sons/${name}`)).map((f) => files[f]);
 /** What there are recordings of. */
@@ -53,6 +60,8 @@ export class Audio {
   voices: Partial<Record<Voice, AudioBuffer[]>> = {};
   #last: Partial<Record<Voice, number>> = {};
   #talking = 0;
+  /** Noises of the gun in hand that may not have begun yet, and when they do. */
+  #due: [AudioBufferSourceNode, number][] = [];
   // The listener's place and direction.
   lx = 0;
   lz = 0;
@@ -198,13 +207,28 @@ export class Audio {
     if (!pos) this.cycle(kind, rate);
   }
   /** The player's own pump or bolt after a shot, or from later on in the motion, which takes `dur` seconds as a whole. */
-  cycle(kind: GunKind, dur: number, from = 0) { this.#clicks(CYCLE[kind]?.clicks ?? [], dur, from); }
+  cycle(kind: GunKind, dur: number, from = 0) { this.#clicks(kind, CYCLE[kind]?.clicks ?? [], dur, from); }
   /** Noises of a motion that takes `dur` seconds. */
-  #clicks(list: Click[], dur: number, from = 0) { for (const [at, hz, vol] of list) if (at >= from) this.click((at - from) * dur, hz, vol); }
+  #clicks(kind: GunKind, list: Click[], dur: number, from = 0) {
+    if (!this.ctx) return;
+    this.hush();
+    for (const [at, hz, vol, part] of list) {
+      if (at < from) continue;
+      const t = (at - from) * dur, s = part && this.#play(part, null, HEAVY[kind] ?? 1, 0, t);
+      if (s) this.#due.push([s, this.ctx.currentTime + t]); else this.click(t, hz, vol);
+    }
+  }
+  /** Calls off what is still to come of a reload that was broken off. What already sounds rings out. */
+  hush() {
+    for (const [s, t] of this.#due) if (t > this.ctx!.currentTime) s.stop();
+    this.#due = [];
+  }
   /** A blow with the knife through the air. The player's own stab is heard once the hand goes forward. */
   whoosh(blow: Blow, pos: Spot | null = null) {
     if (!this.#ready(pos ? 'their knife' : 'knife', 0.05)) return;
-    const o = this.#out(pos, blow === 'stab' ? 0.34 : 0.24, 18), t = pos ? 0 : KNIFE[blow].lands * 0.6;
+    const t = pos ? 0 : KNIFE[blow].lands * 0.6;
+    if (this.#play('knife', pos, blow === 'stab' ? 0.84 : 1.05, 18, t)) return;
+    const o = this.#out(pos, blow === 'stab' ? 0.34 : 0.24, 18);
     if (blow === 'stab') this.#hiss(o, { t, dur: 0.24, type: 'bandpass', from: 600, to: 2200, q: 1.1 });
     else this.#hiss(o, { t, dur: 0.13, type: 'bandpass', from: 1500, to: 4200, q: 1.4 });
   }
@@ -244,38 +268,46 @@ export class Audio {
     this.#hiss(this.#out(null, vol), { t, dur: 0.05, type: 'bandpass', from: hz, to: hz * 0.6, q: 3 });
   }
   reload(kind: GunKind) {
-    if (this.#ready('reload')) this.#clicks(RELOAD[kind].clicks, WEAPONS[kind].reload);
+    if (this.#ready('reload')) this.#clicks(kind, RELOAD[kind].clicks, WEAPONS[kind].reload);
   }
   hit(head: boolean) {
-    if (!this.#ready('hit', 0.03)) return;
+    if (!this.#ready('hit', 0.03) || this.#play(head ? 'head' : 'hit')) return;
     const o = this.#out(null, head ? 0.25 : 0.14);
     this.#hiss(o, { dur: 0.07, from: 1800, to: 300 });
     if (head) this.#tone(o, { dur: 0.09, type: 'triangle', from: 1500, to: 900, vol: 0.6 });
   }
   step(run: boolean) {
-    if (!this.#ready('step', 0.12)) return;
+    if (!this.#ready('step', 0.12) || this.#play('step', null, 0.94 + Math.random() * 0.12, 30, 0, run ? 1.5 : 1)) return;
     this.#hiss(this.#out(null, run ? 0.075 : 0.045), { dur: 0.09, from: 900 + Math.random() * 400, to: 180 });
   }
   hurt() {
     if (!this.#ready('hurt', 0.2)) return;
+    if (this.#ready('pain', 1.1)) this.#play('pain'); // not at every blow, or a horde would make one long moan
+    if (this.#play('blow')) return;
     const o = this.#out(null, 0.4);
     this.#tone(o, { dur: 0.24, type: 'sawtooth', from: 210, to: 95, vol: 0.4 });
     this.#hiss(o, { dur: 0.16, from: 1200, to: 200, vol: 0.7 });
   }
-  /** Plays a recorded voice, or says that there is none. @param must be heard even when many others are */
-  #cry(voice: Voice, pos: Spot, must = false, reach = 30) {
+  /** Starts a recording after `t` seconds, never the same take twice in a row. Nothing if there is none. */
+  #play(voice: Voice, pos: Spot | null = null, rate = 1, reach = 30, t = 0, vol = 1) {
     const takes = this.voices[voice];
-    if (!takes) return false;
-    if (!must && this.#talking >= CROWD) return true;
+    if (!takes) return;
     const s = this.ctx!.createBufferSource();
-    const last = this.#last[voice] ?? 0, take = takes.length > 1 ? (last + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length : 0; // never the same twice in a row
+    const last = this.#last[voice] ?? 0, take = takes.length > 1 ? (last + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length : 0;
     this.#last[voice] = take;
     s.buffer = takes[take];
-    s.playbackRate.value = 0.92 + Math.random() * 0.16;
-    s.connect(this.#out(pos, VOICE_VOLUME[voice], reach));
+    s.playbackRate.value = rate * (pos ? 0.92 + Math.random() * 0.16 : 0.97 + Math.random() * 0.06);
+    s.connect(this.#out(pos, VOICE_VOLUME[voice] * vol, reach));
+    s.start(this.ctx!.currentTime + t);
+    return s;
+  }
+  /** Plays the voice of a zombie, or says that there is none. @param must be heard even when many others are */
+  #cry(voice: Voice, pos: Spot, must = false, reach = 30) {
+    if (!must && this.voices[voice] && this.#talking >= CROWD) return true;
+    const s = this.#play(voice, pos, 1, reach);
+    if (!s) return false;
     s.onended = () => { this.#talking--; };
     this.#talking++;
-    s.start();
     return true;
   }
   groan(type: ZombieType, pos: Spot, dying = false) {
@@ -302,7 +334,7 @@ export class Audio {
     this.#tone(o, { dur: 0.45, type: 'sawtooth', from: 1300, to: 420, vol: 0.4, attack: 0.03 });
     this.#hiss(o, { dur: 0.4, type: 'bandpass', from: 3200, to: 1200, q: 2, vol: 0.8 });
   }
-  swipe(pos: Spot) { if (this.#ready('swipe', 0.08)) this.#hiss(this.#out(pos, 0.3, 14), { dur: 0.16, type: 'bandpass', from: 900, to: 2600, q: 1.2 }); }
+  swipe(pos: Spot) { if (this.#ready('swipe', 0.08) && !this.#play('swipe', pos, 1, 14)) this.#hiss(this.#out(pos, 0.3, 14), { dur: 0.16, type: 'bandpass', from: 900, to: 2600, q: 1.2 }); }
   spit(pos: Spot) {
     if (!this.#ready('spit')) return;
     if (this.#cry('spit', pos, true)) return;
@@ -310,9 +342,9 @@ export class Audio {
     this.#hiss(o, { dur: 0.35, type: 'bandpass', from: 500, to: 1600, q: 2 });
     this.#tone(o, { dur: 0.35, type: 'sawtooth', from: 85, to: 45, vol: 0.4 });
   }
-  splash(pos: Spot) { if (this.#ready('splash', 0.05)) this.#hiss(this.#out(pos, 0.5), { dur: 0.6, from: 2600, to: 350 }); }
+  splash(pos: Spot) { if (this.#ready('splash', 0.05) && !this.#play('splash', pos)) this.#hiss(this.#out(pos, 0.5), { dur: 0.6, from: 2600, to: 350 }); }
   slam(pos: Spot) {
-    if (!this.#ready('slam')) return;
+    if (!this.#ready('slam') || this.#play('slam', pos)) return;
     const o = this.#out(pos, 1);
     this.#tone(o, { dur: 0.6, from: 110, to: 26 });
     this.#hiss(o, { dur: 0.5, from: 1200, to: 90, vol: 0.8 });
@@ -336,7 +368,7 @@ export class Audio {
     for (const [hz, v] of [[58, 0.6], [87, 0.4], [118, 0.25]]) this.#tone(o, { t: 0.7, dur: 1.4, type: 'sawtooth', from: hz * 0.8, to: hz * 1.7, vol: v * 0.6, attack: 0.5 });
   }
   crash(pos: Spot) {
-    if (!this.#ready('crash', 0.05)) return;
+    if (!this.#ready('crash', 0.05) || this.#play('crash', pos, 1, 45)) return;
     const o = this.#out(pos, 0.9, 45);
     this.#hiss(o, { dur: 0.45, from: 2400, to: 160 });
     this.#tone(o, { dur: 0.3, from: 130, to: 38, vol: 0.8 });
@@ -355,7 +387,7 @@ export class Audio {
     this.#hiss(o, { dur: 0.3, type: 'bandpass', from: 2600, to: 900, q: 1, vol: 0.8 });
     for (const [t, dur] of [[0.25, 0.14], [0.46, 0.5]]) for (const hz of [2350, 2410]) this.#tone(o, { t, dur, type: 'triangle', from: hz, to: hz * 0.985, vol: 0.22, attack: 0.02 });
   }
-  pickup() { if (this.#ready('pickup')) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
+  pickup(what: 'ammo' | 'med' | 'gear') { if (this.#ready('pickup') && !this.#play(what)) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
   wave(start: boolean) {
     if (!this.#ready('wave')) return;
     const o = this.#out(null, 0.3);
