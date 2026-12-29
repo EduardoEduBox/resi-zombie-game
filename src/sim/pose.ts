@@ -263,13 +263,14 @@ function poseFlyer(r: Rig, z: ZombiePose, sw: number, cw: number, amt: number) {
   r.shinL.rotation.x = shins; r.shinR.rotation.x = shins * 0.8;
 }
 
-/** Nearest hit of a ray on an already posed zombie. */
-export function hitTestRig(rig: Rig, z: ZombiePose, origin: THREE.Vector3, dir: THREE.Vector3, far: number): Hit | null {
+/** Nearest hit of a ray on an already posed zombie. @param girth half the thickness of what flies along the ray */
+export function hitTestRig(rig: Rig, z: ZombiePose, origin: THREE.Vector3, dir: THREE.Vector3, far: number, girth = 0): Hit | null {
   const def = TYPES[z.type];
   ray.origin.copy(origin);
   ray.direction.copy(dir);
   const s = rig.root.scale.x;
-  const capsule = (p0: THREE.Vector3, p1: THREE.Vector3, r: number) => {
+  const capsule = (p0: THREE.Vector3, p1: THREE.Vector3, thick: number) => {
+    const r = thick + girth;
     const d2 = ray.distanceSqToSegment(p0, p1, onRay);
     if (d2 > r * r) return Infinity;
     return Math.max(0, onRay.distanceTo(origin) - Math.sqrt(r * r - d2));
@@ -314,7 +315,7 @@ function posed(z: ZombiePose, time: number) {
 export const headPosition = (z: ZombiePose, time: number, out: THREE.Vector3) => posed(z, time).head.getWorldPosition(out);
 
 /** Nearest zombie of a list that a ray hits, posed as it stood at `time`. */
-export function hitTestStates(list: ZombiePose[], time: number, origin: THREE.Vector3, dir: THREE.Vector3, far: number): Hit | null {
+export function hitTestStates(list: ZombiePose[], time: number, origin: THREE.Vector3, dir: THREE.Vector3, far: number, girth = 0): Hit | null {
   let best: Hit | null = null;
   ray.origin.copy(origin);
   ray.direction.copy(dir);
@@ -324,7 +325,7 @@ export function hitTestStates(list: ZombiePose[], time: number, origin: THREE.Ve
     ray.origin.copy(origin);
     ray.direction.copy(dir);
     if (ray.distanceSqToPoint(a) > (BROAD[z.type] ?? 6) * TYPES[z.type].scale ** 2) continue; // not worth posing
-    best = hitTestRig(posed(z, time), z, origin, dir, best ? best.dist : far) ?? best;
+    best = hitTestRig(posed(z, time), z, origin, dir, best ? best.dist : far, girth) ?? best;
   }
   return best;
 }

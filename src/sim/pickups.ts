@@ -1,6 +1,6 @@
 import type { Host, HostPlayer } from './host.ts';
 import { xyz, type Point } from './util.ts';
-import { FOUND, GRENADE, GUNS, gunIn, isGunDrop, type GunDrop, type PickupKind } from './weapons.ts';
+import { FOUND, GRENADE, GUNS, SECONDARY, gunIn, isGunDrop, isSecondary, secondaryOf, type GunDrop, type PickupKind } from './weapons.ts';
 import type { Zombie } from './zombies.ts';
 
 /** gain: per vest; max: the most a player can wear; share: how much of a blow it takes until it is worn out. */
@@ -27,12 +27,13 @@ const pick = <T>(list: T[]): T | undefined => list[Math.floor(Math.random() * li
 function wants(p: HostPlayer, kind: PickupKind) {
   if (kind === 'med') return p.hp < p.maxHp;
   if (kind === 'grenade') return p.grenades < GRENADE.max;
+  if (isSecondary(kind)) return p.secondary[kind] < SECONDARY[kind].max && p.guns.some((g) => secondaryOf(g) === kind);
   if (kind === 'vest') return p.armor < VEST.max;
   if (kind === 'battery') return cellsLeft(p) < BATTERY.cells; // not for the first moments of light
   return isGunDrop(kind) ? !p.guns.includes(gunIn(kind)) : p.guns.includes(kind);
 }
 
-/** Something on the ground: a medkit, a grenade, a vest, a battery, a gun, or ammunition for one. `t` is its age in seconds. */
+/** Something on the ground: a medkit, a grenade, a vest, a battery, a gun, or ammunition for one of its triggers. `t` is its age in seconds. */
 export interface Drop extends Point { id: number; kind: PickupKind; t: number }
 
 export class Pickups {
@@ -51,6 +52,9 @@ export class Pickups {
 
   /** Ammunition for a gun that someone has; the more people have it, the likelier. */
   anyAmmo() { return pick(this.host.players.flatMap((p) => p.guns)) ?? 'pistol'; }
+
+  /** A round for the second trigger of a gun that someone has, if there is such a gun. */
+  anySecondary() { return pick(this.host.players.flatMap((p) => p.guns.map(secondaryOf).filter((k) => k !== null))); }
 
   /** A gun that someone still lacks and that is not already waiting on the ground, if there is one. */
   anyGun(): GunDrop | undefined {
@@ -80,6 +84,7 @@ export class Pickups {
     else if (roll < 0.36) this.drop('grenade', x, z, y);
     else if (roll < 0.44) this.drop('vest', x, z, y);
     else if (roll < 0.52) this.drop('battery', x, z, y);
+    else if (roll < 0.55) { const round = this.anySecondary(); if (round) this.drop(round, x, z, y); }
   }
 
   /** Where something ends up that falls beside a zombie in the building: not behind a wall. -1 outdoors. */

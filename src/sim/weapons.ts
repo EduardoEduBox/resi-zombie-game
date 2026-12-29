@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Collision } from './collision.ts';
-import type { HostPlayer } from './host.ts';
+import type { Host, HostPlayer } from './host.ts';
 import type { ZombieType } from './types.ts';
 import { clamp, seeded } from './util.ts';
 import type { Horde, Zombie } from './zombies.ts';
@@ -8,12 +8,16 @@ import type { Horde, Zombie } from './zombies.ts';
 export type GunKind = 'pistol' | 'shotgun' | 'smg' | 'sniper' | 'rifle';
 /** What a player can have in hand. */
 export type WeaponKind = 'knife' | GunKind;
+/** A second trigger, under the right button of a gun, with rounds of its own. See SECONDARY. */
+export type SecondaryKind = 'launcher';
+/** What goes off with a blast: thrown by hand, or fired from the launcher under a gun. */
+export type BlastKind = 'grenade' | 'launcher';
 /** What can kill a zombie. */
-export type KillerKind = WeaponKind | 'grenade';
+export type KillerKind = WeaponKind | BlastKind;
 /** The guns that have to be found, and one of them lying on the ground. The bare name of a gun is ammunition for it. */
 export type FoundKind = Exclude<GunKind, 'pistol'>;
 export type GunDrop = `gun-${FoundKind}`;
-export type PickupKind = GunKind | GunDrop | 'med' | 'grenade' | 'vest' | 'battery';
+export type PickupKind = GunKind | GunDrop | SecondaryKind | 'med' | 'grenade' | 'vest' | 'battery';
 export type SupplyKind = GunKind | 'wave';
 
 export interface WeaponDef {
@@ -37,16 +41,18 @@ export interface WeaponDef {
   kick: number;
   push: number;
   range: number;
+  /** What the right button does: aim along the sights, or pull a second trigger. */
+  secondary: 'aim' | SecondaryKind;
   /** Has a telescopic sight, and is only accurate through it. */
   scope?: boolean;
 }
 
 export const WEAPONS: Record<GunKind, WeaponDef> = {
-  pistol: { name: 'Pistol', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120 },
-  shotgun: { name: 'Shotgun', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45 },
-  smg: { name: 'SMG', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.029, bloom: 0.007, kick: 0.32, push: 0.7, range: 90 },
-  sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, scope: true },
-  rifle: { name: 'Rifle 7.62', damage: 48, pellets: 1, mag: 20, loaded: 20, reserve: 20, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150 },
+  pistol: { name: 'Pistol', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'aim' },
+  shotgun: { name: 'Shotgun', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'aim' },
+  smg: { name: 'SMG', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'launcher' },
+  sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
+  rifle: { name: 'Rifle 7.62', damage: 48, pellets: 1, mag: 20, loaded: 20, reserve: 20, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
 };
 /** Everything that takes ammunition. */
 export const GUNS: GunKind[] = ['pistol', 'shotgun', 'smg', 'sniper', 'rifle'];
@@ -105,6 +111,40 @@ export const describeSupply = (kind: SupplyKind, guns: readonly GunKind[]) => su
  */
 export const GRENADE = { drop: 1, wave: 3, max: 6, rate: 0.9, fuse: 2, speed: 16, lift: 3, gravity: 16, reach: 7, damage: 300, danger: 4.5, own: 45 };
 export const describeGrenades = (n: number) => `+${n} grenade${n === 1 ? '' : 's'}`;
+
+/**
+ * A round from the launcher flies like a stone and goes off at the first thing it touches, with the blast of GRENADE.
+ * speed, lift and gravity: of its flight; girth: metres from its middle to its edge; fuse: seconds after which it goes
+ * off by itself, if it met nothing.
+ */
+export const LAUNCHER = { speed: 30, lift: 1.2, gravity: 10, girth: 0.1, fuse: 6 };
+
+export interface SecondaryDef {
+  /** Of one round. */
+  name: string;
+  /** How many rounds a drop gives. There is no other way to get any: clearing a wave gives none. */
+  drop: number;
+  /** The most that can be carried. */
+  max: number;
+  /** Seconds between two pulls. */
+  rate: number;
+  kick: number;
+  /** What it does, in the browser as on the server. `dir` is normalised. */
+  pull(host: Host, by: HostPlayer, origin: THREE.Vector3, dir: THREE.Vector3): void;
+}
+export const SECONDARY: Record<SecondaryKind, SecondaryDef> = {
+  launcher: { name: 'SMG grenade', drop: 1, max: 3, rate: 1, kick: 2.2, pull: (host, by, origin, dir) => host.grenades.launch(by, origin, dir) },
+};
+export const isSecondary = (kind: PickupKind | SupplyKind): kind is SecondaryKind => Object.hasOwn(SECONDARY, kind);
+/** The second trigger of a weapon. Null for a gun that aims instead, and for the knife, which has its two blows. */
+export function secondaryOf(kind: WeaponKind | null): SecondaryKind | null {
+  const what = kind && kind !== 'knife' ? WEAPONS[kind].secondary : 'aim';
+  return what === 'aim' ? null : what;
+}
+/** Rounds for every second trigger, as a game starts. */
+export const noRounds = (): Record<SecondaryKind, number> => ({ launcher: 0 });
+/** '+1 SMG grenade' */
+export const describeSecondary = (kind: SecondaryKind) => { const { name, drop } = SECONDARY[kind]; return `+${drop} ${name}${drop === 1 ? '' : 's'}`; };
 
 export interface Shot { weapon: GunKind; origin: THREE.Vector3; dir: THREE.Vector3; spread: number; seed: number }
 /** Where a ray meets a zombie. */

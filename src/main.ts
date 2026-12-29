@@ -12,7 +12,7 @@ import { PickupView } from './pickups.ts';
 import { describeBosses, playEvent } from './events.ts';
 import { Lobby } from './lobby.ts';
 import { showCredits } from './credits.ts';
-import { GUNS, ORDER, WEAPONS, type Wound } from './sim/weapons.ts';
+import { GUNS, ORDER, WEAPONS, secondaryOf, type Wound } from './sim/weapons.ts';
 import type { GameEvent, Host, HostPlayer } from './sim/host.ts';
 import { TYPE_NAMES, type ZombieState } from './sim/types.ts';
 import { Horde, type Zombie } from './sim/zombies.ts';
@@ -56,8 +56,8 @@ export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
 type GameState = 'loading' | 'menu' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
-/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, or stabs with the knife. */
-export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; stab: boolean }
+/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, pulls its second trigger, or stabs with the knife. */
+export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; second: boolean; stab: boolean }
 
 /** A game as it is drawn, wherever its rules run. */
 interface LiveView {
@@ -204,7 +204,7 @@ export class Game implements Host, LiveView {
     this.weapons = new Weapons(this);
     this.zombieView = new ZombieView(this.scene, this.ragdolls, nav);
     this.pickupView = new PickupView(this.scene);
-    this.grenadeView = new GrenadeView(this.scene);
+    this.grenadeView = new GrenadeView(this.scene, (at) => this.air.puff(at, { dark: 0.3, thick: 0.6, size: 0.22, grow: 0.8, life: 1, up: 0.2, spread: 0.06 }));
     this.players = [this.player];
     this.horde = new Horde(this);
     this.waves = new Waves(this);
@@ -504,13 +504,13 @@ export class Game implements Host, LiveView {
   }
 
   readInput(): Input {
-    if (this.player.helpless) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, stab: false };
+    if (this.player.helpless) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, second: false, stab: false };
     const { keys: k, stick } = this.input, on = (...c: string[]) => c.some((x) => k.has(x));
     return {
       x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + stick.x,
       z: (on('KeyS', 'ArrowDown') ? 1 : 0) - (on('KeyW', 'ArrowUp') ? 1 : 0) + stick.z,
       jump: on('Space'), roll: on('AltLeft'), sprint: on('ShiftLeft', 'ShiftRight'), fire: this.input.fire,
-      aim: this.weapons.aiming, stab: this.input.aim && !this.weapons.gun,
+      aim: this.weapons.aiming, second: this.input.aim && !!secondaryOf(this.weapons.gun), stab: this.input.aim && !this.weapons.gun,
     };
   }
 

@@ -1,5 +1,5 @@
 import { BATTERY, cellsLeft } from './sim/pickups.ts';
-import type { WeaponKind } from './sim/weapons.ts';
+import { secondaryOf, type WeaponKind } from './sim/weapons.ts';
 import { $ } from './dom.ts';
 import { ICONS, icon } from './feed.ts';
 import type { Game } from './main.ts';
@@ -69,8 +69,8 @@ export class Touch {
     } else if (key === SCORES) { if (!input.keys.delete(SCORES)) input.keys.add(SCORES); } // until the next tap
     else if (key) game.press(key);
     else if (mouse === 'fire') { if (game.online && !game.player.alive) game.online.watchNext(); else input.fire = true; }
-    else if (mouse === 'aim') { // the thumb is needed to look around, so a gun stays up; a stab is a blow like any other
-      input.aim = !game.weapons.gun || !input.aim;
+    else if (mouse === 'aim') { // the thumb is needed to look around, so a gun stays up; a stab or a second trigger is a tap like any other
+      input.aim = !game.weapons.aims || !input.aim;
       if (input.aim) input.keys.delete(SPRINT);
     } else if (el.dataset.do === 'pause') game.setState('paused');
   }
@@ -99,7 +99,7 @@ export class Touch {
       if (f.wasOn || performance.now() - f.since > TAP) input.keys.delete(SPRINT);
     } else if (key && key !== SCORES) input.keys.delete(key);
     else if (mouse === 'fire') input.fire = false;
-    else if (mouse === 'aim' && !weapons.gun) input.aim = false;
+    else if (mouse === 'aim' && !weapons.aims) input.aim = false;
   }
 
   #push(e: PointerEvent) {
@@ -119,8 +119,16 @@ export class Touch {
 
   update() {
     const { input, weapons, player } = this.game;
-    if (weapons.current !== this.weapon || !player.alive) { this.weapon = weapons.current; input.aim = false; } // or the knife would go on stabbing
+    const second = secondaryOf(weapons.gun);
+    if (weapons.current !== this.weapon || !player.alive) { // or the knife would go on stabbing
+      this.weapon = weapons.current;
+      input.aim = false;
+      this.aim.querySelector('.round')?.remove();
+      if (second) { const round = icon(ICONS[second], second); round.classList.add('round'); this.aim.append(round); }
+    }
     $('touch').classList.toggle('knife', !weapons.gun);
+    $('touch').classList.toggle('second', !!second);
+    this.aim.classList.toggle('dry', !!second && !weapons.secondary[second]);
     this.run.classList.toggle('on', input.keys.has(SPRINT));
     this.aim.classList.toggle('on', input.aim);
     this.scores.classList.toggle('on', input.keys.has(SCORES));

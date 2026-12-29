@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { GRENADE, GUNS, KNIFE, ORDER, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { GRENADE, GUNS, KNIFE, ORDER, SECONDARY, WEAPONS, secondaryOf, type Blow, type GunKind, type SecondaryKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { ROLL } from '../src/sim/roll.ts';
 
 interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
@@ -11,6 +11,7 @@ interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
   readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
   browse(n: number): void; confirm(): boolean; reach(slot: number): void;
+  secondary: Record<SecondaryKind, number>;
   grenades: number; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
 }
 const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
@@ -22,13 +23,14 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 const STEP = 1 / 60;
 /** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
 function setup(weapon: WeaponKind) {
-  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
+  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
     scene: new THREE.Scene(), camera, world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
     hud: { warn: none, hurt: none, hitmarker: none, toast: (s: string) => { toasts.push(s); } },
-    audio: { step: none, click: none, reload: none, cycle: none, shot: none, whoosh: (b: Blow) => { blows.push(b); } },
+    audio: { step: none, click: none, reload: none, cycle: none, shot: none, second: none, whoosh: (b: Blow) => { blows.push(b); } },
     fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none },
+    grenades: { launch: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { launched.push(dir.clone()); } },
   };
   const player = new Player(game), weapons = new Weapons(Object.assign(game, { player }));
   Object.assign(game, { weapons });
@@ -37,7 +39,7 @@ function setup(weapon: WeaponKind) {
   const run = (seconds: number, over: Partial<typeof held> = {}) => {
     Object.assign(held, { fire: false, aim: false, sprint: false, roll: false, move: false }, over);
     for (let t = 0; t < seconds - 1e-6; t += STEP) {
-      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, stab: held.aim && weapon === 'knife' };
+      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, second: held.aim && !!secondaryOf(weapon), stab: held.aim && weapon === 'knife' };
       player.update(STEP, input);
       player.updateCamera(camera, STEP);
       weapons.update(STEP, input);
@@ -46,7 +48,7 @@ function setup(weapon: WeaponKind) {
   if (weapon !== 'knife') weapons.take(weapon);
   weapons.select(weapon);
   run(1);
-  return { game, player, weapons, blows, toasts, run };
+  return { game, player, camera, weapons, blows, toasts, launched, run };
 }
 
 test('guns do not fire or use ammunition during a roll, but work afterwards', () => {
@@ -73,7 +75,7 @@ test('npm run guns gives every gun with all it can hold, also in the middle of a
   run(WEAPONS.shotgun.reload / 2);
   weapons.fill();
   run(WEAPONS.shotgun.reload * 2);
-  assert.deepEqual([weapons.ammo, weapons.grenades], [full, GRENADE.max]);
+  assert.deepEqual([weapons.ammo, weapons.grenades, weapons.secondary.launcher], [full, GRENADE.max, SECONDARY.launcher.max]);
 });
 
 test('without the energy there is no stab, but still a slash', () => {
@@ -121,13 +123,54 @@ test('nobody aims with the sniper while reloading or working the bolt', () => {
 });
 
 test('the other guns still aim while they are reloaded', () => {
-  for (const kind of GUNS.filter((k) => !WEAPONS[k].scope)) {
+  for (const kind of GUNS.filter((k) => !WEAPONS[k].scope && !secondaryOf(k))) {
     const { weapons, run } = setup(kind);
     weapons.ammo[kind].mag = 1;
     weapons.reload();
     run(STEP, { aim: true });
     assert.ok(weapons.reloading > 0 && weapons.aiming && !weapons.scoped, kind);
   }
+});
+
+test('the right button of the SMG launches one round for each click, where the player looks, and never aims', () => {
+  const { player, camera, weapons, launched, toasts, run } = setup('smg'), { rate, max } = SECONDARY.launcher, { fov } = camera, full = weapons.ammo.smg.mag;
+  run(STEP, { aim: true });
+  assert.deepEqual([launched.length, toasts.length], [0, 1], 'there is none to begin with, and the player hears so');
+  weapons.secondary.launcher = max;
+  run(rate * 3, { aim: true });
+  assert.equal(launched.length, 0, 'the button was held all along');
+  run(STEP);
+  run(rate * 3, { aim: true });
+  assert.deepEqual([launched.length, weapons.secondary.launcher], [1, max - 1], 'holding it launches no second one');
+  assert.ok(launched[0].dot(camera.getWorldDirection(new THREE.Vector3())) > 0.99);
+  assert.ok(!weapons.aiming && player.aim < 1e-6 && Math.abs(camera.fov - fov) < 0.01, 'the view does not move closer');
+  assert.equal(weapons.ammo.smg.mag, full, 'the magazine has nothing to do with it');
+  for (let i = 0; i < 6; i++) { run(STEP); run(STEP, { aim: true }); }
+  assert.equal(launched.length, 2, 'clicking faster does not help');
+  run(rate, { fire: true });
+  run(rate / 2, { fire: true, aim: true });
+  assert.equal(launched.length, 3, 'also while shooting');
+  assert.equal(weapons.secondary.launcher, 0);
+});
+
+test('nothing is launched while reloading or rolling, nor by a button still held from another weapon', () => {
+  const { weapons, launched, run } = setup('smg');
+  weapons.secondary.launcher = 2;
+  weapons.ammo.smg.mag = 1;
+  weapons.reload();
+  run(WEAPONS.smg.reload - 0.1, { aim: true });
+  assert.equal(launched.length, 0);
+  run(0.2, { aim: true });
+  assert.equal(launched.length, 1, 'holding the button launches once the magazine is in');
+  run(SECONDARY.launcher.rate);
+  run(ROLL.duration / 2, { move: true, roll: true, aim: true });
+  assert.equal(launched.length, 1);
+  run(ROLL.duration, { move: true });
+  weapons.select('pistol');
+  run(1);
+  weapons.select('smg');
+  run(1, { aim: true });
+  assert.equal(launched.length, 1, 'that click was meant for the pistol');
 });
 
 test('on the horns of a bull, or dazed, the player goes where it goes and cannot fight', () => {

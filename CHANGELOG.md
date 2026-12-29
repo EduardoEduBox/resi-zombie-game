@@ -7,7 +7,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
-## 0.26.0
+## 0.27.0
 
 - With a mouse, weapons are now chosen beside the score, in four columns: knife, pistol, SMG and shotgun, rifle and sniper. The
   column of the chosen one shows pictures, the others a small yellow square for each weapon you have. Red means out of ammo.
@@ -15,6 +15,15 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
   Pressing a key again goes to the next weapon of its column.
 - A left click takes the chosen weapon, and the columns disappear. Without a click they do so after a moment, and nothing changes.
 - Phones and tablets keep their row of weapons, and grenades stay where they were.
+
+## 0.26.0
+
+- The SMG has a grenade launcher under its barrel. The right button fires a big round that goes off at the first zombie, wall or
+  ground it touches, with the blast of a grenade.
+- Zombies now and then drop a round for it, one at a time, while someone has the SMG. Up to 3 can be carried. Clearing a wave gives none.
+- The rounds that are left are shown right of the SMG's ammo, also when there are none.
+- The SMG no longer aims, as its right button now belongs to the launcher. It shoots straighter from the hip instead.
+- On phones the aim button launches a grenade while the SMG is in hand.
 
 ## 0.25.0
 

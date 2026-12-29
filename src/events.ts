@@ -105,6 +105,7 @@ export function playEvent(game: Game, ev: GameEvent) {
       audio.crash(_p);
       jolt(player, ev.p, 0.6, 12);
       break;
+    case 'toss': if (ev.k === 'launcher') game.grenadeView.leaves(ev.id, game.weapons.mouth(_p)); break;
     case 'boom':
       fx.explosion(at(ev.p));
       game.stains.drop('dirt', at(ev.p), 4, '#0c0b0a');

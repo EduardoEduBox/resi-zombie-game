@@ -11,9 +11,9 @@ import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent, Host, HostPlayer } from '../src/sim/host.ts';
 import { hitTestStates } from '../src/sim/pose.ts';
 import type { ZombiePose } from '../src/sim/types.ts';
-import { fireShot, landCut, type HitTest, type KillerKind, type Wound } from '../src/sim/weapons.ts';
+import { SECONDARY, fireShot, landCut, type BlastKind, type HitTest, type KillerKind, type Wound } from '../src/sim/weapons.ts';
 import { clamp, xyz, type Triple } from '../src/sim/util.ts';
-import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type RoomSummary, type Score, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
+import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type RoomSummary, type Score, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
 import { ServerPlayer, type Send, type Untrusted } from './player.ts';
 
 const FIRST_BREAK = 20;    // seconds for friends to join before the first wave
@@ -143,10 +143,15 @@ export class Room implements Host {
     if (thrown) this.grenades.toss(player, thrown.origin, thrown.dir);
   }
 
-  onBlast(by: HostPlayer, kills: Wound[]) {
+  second(player: ServerPlayer, m: Untrusted<SecondMessage>) {
+    const pulled = !this.over && player.takeSecond(m);
+    if (pulled) SECONDARY[pulled.kind].pull(this, player, pulled.origin, pulled.dir);
+  }
+
+  onBlast(by: HostPlayer, kills: Wound[], w: BlastKind) {
     const player = this.players.find((p) => p === by);
     if (!player) return; // left while it was in the air
-    this.#credit(player, 'grenade', kills);
+    this.#credit(player, w, kills);
     player.send({ t: 'mark', head: false, kill: kills.length > 0 });
   }
 

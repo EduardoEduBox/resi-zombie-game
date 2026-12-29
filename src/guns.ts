@@ -13,6 +13,8 @@ export interface Gun extends THREE.Group {
     /** The cartridges at the top of the magazine. */
     rounds: THREE.Mesh;
     muzzle: THREE.Object3D;
+    /** Where the rounds of the second trigger leave, for guns that have one. */
+    second?: THREE.Object3D;
     /** Where the other hand goes. */
     support: Triple;
     /** The burst of light at the muzzle, hidden until the gun fires. */
@@ -21,7 +23,7 @@ export interface Gun extends THREE.Group {
 }
 export type GunSet = Record<GunKind, Gun>;
 type Shape = 'body' | 'slide' | 'mag' | 'rounds';
-interface GunParts extends Record<Shape, THREE.BufferGeometry[]> { muzzle: Triple; support: Triple }
+interface GunParts extends Record<Shape, THREE.BufferGeometry[]> { muzzle: Triple; support: Triple; second?: Triple }
 
 // Guns point down -Z with the grip near the origin.
 const STEEL = '#3b4048', DARK = '#1e2126', WOOD = '#7a4a26', LIGHT = '#6a727c', GUNMETAL = '#363b43', GREY = '#555d68', BRASS = '#d8b24a';
@@ -77,7 +79,7 @@ const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8
     rounds: [tube(0.0155, 0.0155, 0.018, BRASS, { p: [0, 0.02, -0.07], r: X90 })],
     muzzle: [0, 0.055, -0.74], support: [0.01, -0.02, -0.38],
   },
-  // A compact submachine gun: fat ribbed handguard, hooded front sight, curved magazine, sliding stock.
+  // A compact submachine gun: fat ribbed handguard, hooded front sight, curved magazine, sliding stock, and a grenade launcher under the barrel.
   smg: {
     body: [
       box(0.046, 0.05, 0.3, GREY, { p: [0, 0.05, -0.08], tx: 0.8 }), tube(0.023, 0.023, 0.3, GUNMETAL, { p: [0, 0.076, -0.08], r: X90, seg: 8 }),
@@ -94,6 +96,11 @@ const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8
       box(0.05, 0.06, 0.022, GUNMETAL, { p: [0, 0.05, 0.08] }),
       box(0.009, 0.012, 0.2, LIGHT, { p: [0.021, 0.062, 0.18] }), box(0.009, 0.012, 0.2, LIGHT, { p: [-0.021, 0.062, 0.18] }),
       box(0.05, 0.05, 0.022, GUNMETAL, { p: [0, 0.055, 0.285] }), box(0.034, 0.1, 0.02, GUNMETAL, { p: [0, 0.0, 0.292], r: [-0.12, 0, 0] }),
+      // The launcher: a short wide barrel with rings to hold it by, its breech, and what it hangs from.
+      pipe(0.027, 0.021, 0.2, STEEL, { p: [0, -0.014, -0.36], r: X90, seg: 10 }), pipe(0.031, 0.021, 0.018, GREY, { p: [0, -0.014, -0.462], r: X90, seg: 10 }),
+      ...[-0.3, -0.33, -0.36, -0.39].map((z) => pipe(0.0295, 0.022, 0.01, DARK, { p: [0, -0.014, z], r: X90, seg: 10 })),
+      tube(0.0205, 0.0205, 0.01, DARK, { p: [0, -0.014, -0.3], r: X90, seg: 10 }), box(0.05, 0.056, 0.056, GUNMETAL, { p: [0, -0.012, -0.237] }),
+      box(0.03, 0.02, 0.03, GREY, { p: [0, 0.015, -0.43] }), box(0.008, 0.028, 0.008, LIGHT, { p: [0, -0.05, -0.222], r: [-0.3, 0, 0] }),
     ],
     slide: [box(0.036, 0.012, 0.014, LIGHT, { p: [-0.024, 0.094, -0.3] })],
     mag: [
@@ -101,7 +108,7 @@ const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8
       box(0.028, 0.065, 0.05, GREY, { p: [0, -0.163, -0.16], r: [0.4, 0, 0] }), box(0.032, 0.012, 0.056, GUNMETAL, { p: [0, -0.194, -0.173], r: [0.4, 0, 0] }),
     ],
     rounds: [tube(0.009, 0.009, 0.04, BRASS, { p: [0, -0.006, -0.126], r: X90 })],
-    muzzle: [0, 0.055, -0.5], support: [0.01, 0.01, -0.31],
+    muzzle: [0, 0.055, -0.5], support: [0.01, -0.035, -0.33], second: [0, -0.014, -0.48],
   },
   // Bolt action with a long barrel and a telescopic sight.
   sniper: {
@@ -178,6 +185,7 @@ export function makeGun(kind: GunKind) {
   muzzle.add(star);
   g.add(body, slide, mag, muzzle);
   g.userData = { slide, mag, rounds, muzzle, support: p.support, star };
+  if (p.second) g.add(g.userData.second = new THREE.Object3D().translateX(p.second[0]).translateY(p.second[1]).translateZ(p.second[2]));
   return g;
 }
 

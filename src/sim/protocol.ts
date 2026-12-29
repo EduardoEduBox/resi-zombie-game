@@ -8,7 +8,7 @@ import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 16;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 17;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -64,13 +64,17 @@ export interface CutMessage { t: 'cut'; b: Blow; o: Triple; d: Triple; at: numbe
 /** A grenade, from where and in which direction. */
 export interface TossMessage { t: 'toss'; o: Triple; d: Triple }
 
+/** The second trigger of this gun, from where and in which direction. */
+export interface SecondMessage { t: 'second'; w: GunKind; o: Triple; d: Triple }
+
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string }
   | { t: 'rooms' | 'leave' | 'create' }
   | { t: 'join'; code: string }
   | ShotMessage
   | CutMessage
-  | TossMessage;
+  | TossMessage
+  | SecondMessage;
 
 export type ServerMessage =
   | { t: 'rooms'; list: RoomSummary[] }

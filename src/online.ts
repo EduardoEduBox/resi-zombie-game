@@ -12,7 +12,7 @@ import { TICK, VIEW_DELAY, decodeSnapshot, encodeMove, type Message, type Score,
 import type { ZombieState } from './sim/types.ts';
 import type { Triple } from './sim/util.ts';
 import type { WaveStatus } from './sim/waves.ts';
-import type { Cut, Shot } from './sim/weapons.ts';
+import type { Cut, GunKind, Shot } from './sim/weapons.ts';
 
 const RECENT = 30_000; // ms of connection history shown in the score table
 const GRIEVE = 2.2; // seconds looking at one's own body before following a teammate
@@ -149,7 +149,16 @@ export class Online {
       case 'over': hud.banner('The condo has fallen', `Your team reached wave ${ev.n}`); break;
       case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0 }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
-      case 'toss': this.grenades.list.push({ id: ev.id, pos: new THREE.Vector3(...ev.p), v: new THREE.Vector3(...ev.v), t: 0 }); break;
+      case 'toss': {
+        this.grenades.list.push({ id: ev.id, kind: ev.k, pos: new THREE.Vector3(...ev.p), v: new THREE.Vector3(...ev.v), t: 0 });
+        if (ev.by === this.id) { playEvent(game, ev); break; }
+        const mate = ev.k === 'launcher' && this.team.get(ev.by ?? 0);
+        if (!mate) break;
+        fx.muzzleFlash(mate.launch(_muzzle), 0.8);
+        audio.second('launcher', mate.pos);
+        game.grenadeView.leaves(ev.id, _muzzle);
+        break;
+      }
       case 'boom': this.grenades.list = this.grenades.list.filter((g) => g.id !== ev.id); playEvent(game, ev); break;
       default: playEvent(game, ev);
     }
@@ -170,7 +179,7 @@ export class Online {
     this.zombies = this.past.at(this.viewTime, 'zombies');
     game.zombieView.sync(this.zombies, this.viewTime, dt);
     for (const p of this.pickups.list) p.t += dt;
-    for (const g of this.grenades.list) flyGrenade(g, dt, game.world);
+    this.grenades.list = this.grenades.list.filter((g) => !flyGrenade(g, dt, game.world)); // at a wall its blast is only a moment away
 
     const here = new Set();
     for (const s of this.past.at(this.viewTime, 'players')) {
@@ -204,6 +213,9 @@ export class Online {
   cut({ blow, origin, dir }: Cut) { this.net.send({ t: 'cut', b: blow, o: round(origin), d: round(dir), at: this.viewTime }); }
 
   toss(origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'toss', o: origin.toArray(), d: dir.toArray() }); }
+
+  /** The second trigger of a gun. */
+  second(gun: GunKind, origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'second', w: gun, o: round(origin), d: round(dir) }); }
 
   /** While down, look over the shoulder of someone who is not. */
   spectate(camera: THREE.Camera) {

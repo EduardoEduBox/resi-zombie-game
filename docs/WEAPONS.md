@@ -32,6 +32,7 @@ shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT`
 - Headshots multiply damage by the zombie's `headMult` and give 1.5 times the score.
 - Only weapons with several pellets lose damage over distance.
 - Moving, jumping and holding the trigger widen the spread. Aiming narrows it.
+- Not every gun aims: `secondary` in `WEAPONS` says what the right button does, see [the second trigger](#the-second-trigger).
 - A weapon with `scope` is only accurate through its sight, which shows first person and zooms in (`Weapons.scoped`).
   Because of that the server accepts a shot without any spread from it.
 - Nobody aims with such a weapon while drawing, reloading or working the bolt (`Weapons.aiming`). Whoever holds the
@@ -58,6 +59,35 @@ strong. The right button does not aim meanwhile (`Weapons.aiming`). Holding a bu
   Energy is the browser's business, like reloading: the server only keeps the pace.
 - The motions in `src/knife.ts` go from 0 to 1 until the blow lands and on to 2 afterwards, so they follow `KNIFE`.
   `flow` moves through their keys without stopping at each, other than `around` for reloads. A slash goes from left to right.
+
+## The second trigger
+
+`secondary` in `WEAPONS` is what the right button does with a gun: `'aim'`, or a `SecondaryKind`, a second trigger with
+rounds of its own. A gun with one never aims. The SMG has the only one so far, `launcher`. **Giving another gun a second trigger, or
+its aiming back, is that one word**; `SIGHT` in `src/weapons.ts` still says where each gun is held while aiming.
+
+- `SECONDARY` has everything that is the same for all of them: how many rounds a drop gives, the most one can carry, the pace, and
+  `pull`, which is what it does. Single player and the server call the same `pull`.
+- One click is one round. Holding the button does not go on, and a button still held from another weapon does nothing
+  (`secondLatch`). It works while the magazine is empty, but not while reloading, drawing or rolling.
+- Rounds only come from drops of common zombies, never from clearing a wave. They are dropped as long as someone in the game has a gun for them
+  (`Pickups.anySecondary`), and whoever lacks the gun or carries the most leaves them on the ground. They are kept after
+  coming back from being down, and gone after a new game.
+- Rounds count per kind and not per gun (`Weapons.secondary`, `ServerPlayer.secondary`), so two guns with the same second trigger share them.
+- The HUD shows them right of the ammo while such a gun is in hand, also when none are left (`#second` in `index.html`).
+- Online the page sends `second` with the gun it was; `ServerPlayer.takeSecond` checks it.
+- On a touch screen the aim button turns into this trigger. It is let go with the finger, where aiming stays on (`Weapons.aims`).
+
+The launcher (`LAUNCHER`) lets a round fly that goes off at the first zombie, wall or ground it touches. Flight and blast are in
+`src/sim/grenades.ts` with those of the grenade, and the blast is the same: it follows `GRENADE`. It flies from the eye, so that it goes
+where the crosshair is, but `GrenadeView.leaves` draws it as if it left the gun.
+
+To add another kind, start with `SecondaryKind`, and the type checker finds the places marked with ✓:
+
+1. `src/sim/weapons.ts`: `SecondaryKind`, `SECONDARY` ✓, `noRounds` ✓, and `KillerKind` if it can kill.
+2. `src/sim/protocol.ts`: raise `PROTOCOL`, because old pages cannot draw the new drop.
+3. `src/feed.ts`: its icon in `ICONS` ✓, which the HUD and the touch button use as well. `src/pickups.ts`: the model ✓ and `RING` ✓ of a round.
+4. `src/guns.ts`: `second` in `PARTS`, where its rounds leave the gun; without it that is the muzzle. `src/audio.ts`: its sound in `second`.
 
 ## Reloading on screen
 
@@ -101,6 +131,7 @@ The browser counts magazine and reserve separately. The server counts only the t
 
 Everything about them is in `GRENADE` (`src/sim/weapons.ts`), the flight and the blast in `src/sim/grenades.ts`.
 
+- This is about those thrown with G. The rounds of the launcher are apart from them, see [the second trigger](#the-second-trigger).
 - **A game starts without any.** They come from drops of common zombies and from clearing a wave, up to `max`.
   Whoever carries `max` leaves the drop on the ground. They are kept after coming back from being down.
 - The blast loses strength with distance, and walls and cars give cover. It hurts zombies and whoever threw it,
@@ -134,14 +165,14 @@ The flashlight (F) takes from its battery while it is on, and goes out when that
 ## Trying weapons
 
 `npm run guns` starts a single player game without zombies, with every gun, full magazines, as much in reserve as can be
-carried, and all grenades. Ammo is used up as usual, and Enter fills everything again (`Weapons.fill`). A gun in `GUNS` is
+carried, all grenades and all rounds for the second triggers. Ammo is used up as usual, and Enter fills everything again (`Weapons.fill`). A gun in `GUNS` is
 there by itself. Rooms on the server are not affected, and it only exists during development (`gunsOnly` in `src/main.ts`).
 
 ## Adding a gun
 
 The type checker finds the places marked with ✓ once `GunKind` has the new name.
 
-1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓, `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
+1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓ (with its `secondary`), `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
    the type checker does **not** notice. `GUNS` decides, through `ORDER`, the buttons on a touch screen. Also `FOUND` if zombies drop it,
    or `START` (and out of `FoundKind`) if everyone has it.
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.

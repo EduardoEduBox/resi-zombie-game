@@ -1,4 +1,4 @@
-import { ORDER, WEAPONS, isGunDrop, type WeaponKind } from './sim/weapons.ts';
+import { ORDER, SECONDARY, WEAPONS, isGunDrop, secondaryOf, type SecondaryKind, type WeaponKind } from './sim/weapons.ts';
 import { BATTERY, cellsLeft } from './sim/pickups.ts';
 import { $, TOUCH } from './dom.ts';
 import { Feed, ICONS, icon } from './feed.ts';
@@ -16,7 +16,7 @@ const itemOf = (k: WeaponKind) => { const li = document.createElement('li'); li.
 const START = TOUCH ? 'Tap here' : 'Press Enter';
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
-const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'slots', 'picker', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
+const IDS = ['hud', 'hp', 'armor', 'stamina', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'picker', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
 
@@ -25,6 +25,8 @@ export class Hud {
   el: Elements;
   slotEls: HTMLElement[];
   grenades = document.createElement('li');
+  /** The second trigger that the plate beside the ammo is about, once there was one. */
+  second?: SecondaryKind;
   map: CanvasRenderingContext2D;
   mapSize = 184;
   feed: Feed;
@@ -115,6 +117,7 @@ export class Hud {
       this.el.mag.classList.toggle('empty', a.mag <= WEAPONS[gun].mag * 0.25);
     }
     this.el.picker.hidden = !weapons.picked;
+    this.#drawSecond(secondaryOf(gun));
     this.slotEls.forEach((s) => {
       const k = s.dataset.k as WeaponKind;
       s.hidden = !weapons.has(k);
@@ -143,6 +146,19 @@ export class Hud {
 
     this.mapT -= dt;
     if (this.mapT <= 0) { this.mapT = 1 / 30; this.#drawMap(); }
+  }
+
+  /** Rounds for the second trigger, beside the ammo of a gun that has one, also when none are left. */
+  #drawSecond(kind: SecondaryKind | null) {
+    const { second } = this.el;
+    second.hidden = !kind;
+    if (!kind) return;
+    if (kind !== this.second) {
+      this.second = kind;
+      second.querySelector('svg')?.remove();
+      second.prepend(icon(ICONS[kind], `${SECONDARY[kind].name}s`));
+    }
+    this.#text('rounds', String(this.game.weapons.secondary[kind]));
   }
 
   /** One bar per boss, always in the same order. */

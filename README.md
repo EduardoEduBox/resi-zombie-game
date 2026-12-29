@@ -21,13 +21,13 @@ real file (`./util.ts`). `npm run typecheck` reports anything else.
 For multiplayer on your own machine, run `npm run server` in a second terminal. Then choose
 Play Multiplayer in the menu, pick a nickname and create a room.
 
-Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim
+Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim, or launch a grenade with the SMG
 (with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 4 to choose a weapon (the same key again for its next one) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 
 On a phone or tablet, held sideways, the same keys are buttons on the screen: a stick to walk, sprint (hold to run
-ahead, tap to keep it on for the stick), aim (tap to turn on or off), fire, jump, roll, grenade, reload, flashlight, view,
+ahead, tap to keep it on for the stick), aim (tap to turn on or off; with the SMG a tap launches a grenade), fire, jump, roll, grenade, reload, flashlight, view,
 scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks around, and so does one that slides off the fire
 button. "Tap here to start now" begins the next wave.
 
@@ -44,6 +44,8 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | How the knife moves | `FIST` (first person) and `ARM` (third) in `src/knife.ts` |
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
 | Grenades: how many you get, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
+| What the right button does with each gun: aim, or a second trigger | `secondary` in `WEAPONS`, `src/sim/weapons.ts` |
+| Grenade launcher: how many rounds you can carry, pace, flight | `SECONDARY` and `LAUNCHER` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |
 | The flashlight's battery: cells, how long one lasts, how many a drop has | `BATTERY` in `src/sim/pickups.ts` |
 | How likely each zombie is to drop a gun | `arms` in `TYPES`, `src/sim/types.ts` |

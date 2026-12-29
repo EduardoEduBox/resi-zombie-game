@@ -38,8 +38,11 @@
     </div>
     <div class="arms">
       <ol id="slots"></ol>
-      <div class="plate" id="ammo">
-        <div><span>Ammo</span><p><strong id="mag">12</strong><small id="reserve">∞</small></p></div>
+      <div class="loads">
+        <div class="plate" id="ammo">
+          <div><span>Ammo</span><p><strong id="mag">12</strong><small id="reserve">∞</small></p></div>
+        </div>
+        <div class="plate" id="second" hidden><strong id="rounds">0</strong></div>
       </div>
     </div>
 
@@ -48,7 +51,7 @@
       <div id="stick"><svg viewBox="0 0 100 100"><path d="M43 14l7-8 7 8M43 86l7 8 7-8M14 43l-8 7 8 7M86 43l8 7-8 7"/></svg><i id="knob"></i></div>
       <button type="button" id="run" data-key="ShiftLeft" aria-label="Sprint"><svg viewBox="0 0 24 24"><circle cx="15.6" cy="3.6" r="2.3"/><path d="M13.6 7.6l-3 6 3.8 2.8-1.6 5.4M10.6 13.6l-2 4-5.4.4M13.6 7.6l-4.4.2-2.6 3.6M13.8 8.4l2.4 3 3.6-.6"/></svg></button>
       <button type="button" id="reload" data-key="KeyR" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M4 11a8.2 8.2 0 0 1 14.6-4M20 13a8.2 8.2 0 0 1-14.6 4M19.4 2.4v5h-5M4.6 21.6v-5h5"/></svg></button>
-      <button type="button" id="aim" data-mouse="aim" aria-label="Aim, or stab with the knife"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><path d="M12 1v6.4M12 16.6V23M1 12h6.4M16.6 12H23M12 12h.01"/></svg></button>
+      <button type="button" id="aim" data-mouse="aim" aria-label="Aim, launch a grenade with the SMG, or stab with the knife"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><path d="M12 1v6.4M12 16.6V23M1 12h6.4M16.6 12H23M12 12h.01"/></svg></button>
       <button type="button" id="fire" data-mouse="fire" aria-label="Shoot, or slash with the knife"><svg viewBox="0 0 24 24"><path d="M5.2 14.2l4.6 4.6 8.4-8.4c2-2 2.9-4.7 3-7.6-2.9.1-5.6 1-7.6 3zM4.2 15.2l4.6 4.6-1.9 1.9-4.6-4.6zM16.8 14.6l4.6.8-3.4 1.2 1.4 3.6-3.8-2.8-.8 2.4-.8-3.2zM9.4 7.2l-.8-4.6-1.2 3.4-3.6-1.4 2.8 3.8-2.4.8 3.2.8z"/></svg></button>
       <button type="button" id="jump" data-key="Space" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 2.5l8 9h-4.5v10h-7v-10H4z"/></svg></button>
       <button type="button" id="throw" data-key="KeyG" aria-label="Throw a grenade"><svg viewBox="-3 0 20 16"><path d="M5 0h7v2l2 6-1 1-2-5H9v1a5.5 5.5 0 1 1-4 0z"/></svg></button>
@@ -109,7 +112,7 @@
 
   <section class="screen" id="controls">
     <h2>Controls</h2>
-    <p class="thumb">Left thumb walks, right thumb looks around. Slide off the fire button to aim while you shoot. Hold sprint to run ahead. Tap sprint or aim to keep it on.</p>
+    <p class="thumb">Left thumb walks, right thumb looks around. Slide off the fire button to aim while you shoot. Hold sprint to run ahead. Tap sprint or aim to keep it on. With the SMG, the aim button launches a grenade.</p>
     <dl class="keys">
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
       <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
@@ -117,7 +120,7 @@
       <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>First / third person</dd></div>
       <div><dt><kbd>Left click</kbd></dt><dd>Shoot, or slash with the knife</dd></div>
-      <div><dt><kbd>Right click</kbd></dt><dd>Aim, or stab with the knife (takes energy)</dd></div>
+      <div><dt><kbd>Right click</kbd></dt><dd>Aim, launch a grenade with the SMG, or stab with the knife (takes energy)</dd></div>
       <div><dt><kbd>Mouse wheel</kbd></dt><dd>Choose a weapon, left click to take it</dd></div>
       <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Choose knife, pistol, SMG / shotgun, rifle / sniper</dd></div>
       <div><dt><kbd>G</kbd></dt><dd>Throw a grenade</dd></div>
