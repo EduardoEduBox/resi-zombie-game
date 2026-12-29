@@ -70,12 +70,18 @@ export const tube = (r0: number, r1: number, h: number, color: string, o: PartOp
 /** A tube one can look into: `r` outside, `hole` inside. */
 export const pipe = (r: number, hole: number, h: number, color: string, o: PartOptions & { seg?: number } = {}) => finish(new THREE.LatheGeometry(
   [[hole, -h / 2], [r, -h / 2], [r, h / 2], [hole, h / 2], [hole, -h / 2]].map(([x, y]) => new THREE.Vector2(x, y)), o.seg ?? 6), color, o);
-/** A cross-section of a body: where its middle is, and half its width and height. */
-export type Ring = [y: number, z: number, w: number, h: number];
-/** A body along z, through all these cross-sections. */
-export function hull(rings: Ring[], color: string, o: PartOptions & { seg?: number } = {}) {
-  const n = o.seg ?? 8, v: number[] = [];
-  const at = ([y, z, w, h]: Ring, i: number): Triple => { const a = ((i + 0.5) / n) * Math.PI * 2; return [Math.cos(a) * w, y + Math.sin(a) * h, z]; };
+/** Corners of a flat shape. */
+export type Outline = [number, number][];
+/** A cross-section of a body: where its middle is, and half its width and height. `lean` is how much further back it is for each metre down. */
+export type Ring = [y: number, z: number, w: number, h: number, lean?: number];
+/**
+ * A body along z, through all these cross-sections, from front to back.
+ * @param o.outline what they look like, instead of round: [x, y] for a width and height of 1, anticlockwise from behind. All of it must be visible from the first corner.
+ */
+export function hull(rings: Ring[], color: string, o: PartOptions & { seg?: number; outline?: Outline } = {}) {
+  const n = o.outline?.length ?? o.seg ?? 8, v: number[] = [];
+  const unit = o.outline ?? Array.from({ length: n }, (_, i): [number, number] => { const a = ((i + 0.5) / n) * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; });
+  const at = ([y, z, w, h, lean = 0]: Ring, i: number): Triple => { const [a, b] = unit[i % n]; return [a * w, y + b * h, z - b * h * lean]; };
   for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < n; i++) {
     const [a, b, c, d] = [at(rings[k], i), at(rings[k], i + 1), at(rings[k + 1], i + 1), at(rings[k + 1], i)];
     v.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -88,6 +94,13 @@ export function hull(rings: Ring[], color: string, o: PartOptions & { seg?: numb
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   g.computeVertexNormals();
   return finish(g, color, o);
+}
+/** A flat piece cut out along an outline seen from the side: [z, y] of its corners. `w` is how thick it is, and `bevel` how much of its edges is taken off. */
+export function slab(outline: Outline, w: number, color: string, { bevel = 0, hole, ...o }: PartOptions & { bevel?: number; hole?: Outline } = {}) {
+  const corners = (list: Outline) => list.map(([z, y]) => new THREE.Vector2(-z, y)), shape = new THREE.Shape(corners(outline));
+  if (hole) shape.holes.push(new THREE.Path(corners(hole)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: w - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: 1 });
+  return finish(g.translate(0, 0, bevel - w / 2).rotateY(Math.PI / 2), color, { jitter: 0.03, ...o });
 }
 /** A bent tube through these points, each with the radius it has there. */
 export function bent(points: [x: number, y: number, z: number, r: number][], color: string, o: { seg?: number; jitter?: number } = {}) {

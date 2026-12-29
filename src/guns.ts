@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, tube, pipe, hull, madeOf, merge, type Ring } from './lowpoly.ts';
+import { box, tube, pipe, hull, slab, madeOf, merge, type Outline, type Ring } from './lowpoly.ts';
 import { surfaceMaterial } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { GUNS, type GunKind } from './sim/weapons.ts';
@@ -56,28 +56,97 @@ const STOCK: Ring[] = [[0.037, 0.078, 0.023, 0.036], [0.029, 0.112, 0.02, 0.029]
 const BUTT: Ring[] = [[-0.0125, 0.318, 0.0275, 0.0665], [-0.0125, 0.34, 0.0275, 0.0665], [-0.0125, 0.349, 0.021, 0.059]];
 const BEADS: Ring[] = [-0.174, -0.155, -0.136, -0.117, -0.098].flatMap((z): Ring[] => [[0, z - 0.0085, 0.006, 0.006], [0, z, 0.0095, 0.0095], [0, z + 0.0085, 0.006, 0.006]]);
 
-const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8322a', IRON, SOOT, PLASTIC], rubber: [PAD], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
+// The pistol and the shotgun: blackened steel in two shades, dark where one looks into it, bare where parts rub, and walnut.
+const BLACK = '#34363a', FRAME = '#4b4e52', PIT = '#17181a', BARE = '#85888c', GRIPS = '#5a4030', WALNUT = '#74432b', GROOVE = '#4f2d1d', RED = '#7c2624', HOOD = '#66686b';
+/** An outline in metres goes through `hull` as it is. */
+const beam = (outline: Outline, front: number, back: number, color: string, lean = 0) => hull([[0, front, 1, 1], [0, back, 1, 1, lean]], color, { outline, jitter: 0 });
+
+// The slide of the pistol from behind: whole, higher at the bottom in front, and open at the upper right where cartridges leave. There the chamber of the barrel shows.
+const slideFrom = (bottom: number): Outline => [[0.017, bottom], [0.017, 0.064], [0.0135, 0.0745], [0.007, 0.08], [-0.007, 0.08], [-0.0135, 0.0745], [-0.017, 0.064], [-0.017, bottom]];
+const PORT: Outline = [[0.004, 0.0535], [0.004, 0.08], [-0.007, 0.08], [-0.0135, 0.0745], [-0.017, 0.064], [-0.017, 0.0325], [0.017, 0.0325], [0.017, 0.0535]];
+const CHAMBER: Outline = [[0.0156, 0.05], [0.0156, 0.0635], [0.0124, 0.0733], [0.0065, 0.0785], [-0.006, 0.0785], [-0.006, 0.05]];
+
+/** The stock of the shotgun and the wood of its pump, for a width and height of 1. */
+const STOCKY: Outline = [[1, -0.6], [1, 0.55], [0.55, 1], [-0.55, 1], [-1, 0.55], [-1, -0.6], [-0.6, -1], [0.6, -1]];
+const TROUGH: Outline = [[1, -0.15], [1, 0.75], [0.8, 1], [-0.8, 1], [-1, 0.75], [-1, -0.15], [-0.5, -1], [0.5, -1]];
+const RIB: Outline = [[1.06, -0.18], [1.06, 0.12], [-1.06, 0.12], [-1.06, -0.18], [-0.54, -1.07], [0.54, -1.07]];
+const BUTTSTOCK: Ring[] = [[0.033, 0.08, 0.0185, 0.028], [0.0135, 0.118, 0.0185, 0.0325], [0.014, 0.15, 0.0195, 0.034], [0.019, 0.172, 0.0205, 0.037], [0.014, 0.21, 0.021, 0.0415], [0.007, 0.26, 0.022, 0.0475], [-0.003, 0.335, 0.023, 0.0565]];
+/** A cartridge of the shotgun standing upright, brass at the bottom. */
+const upright = (x: number, y: number, z: number) => [tube(0.0112, 0.0112, 0.052, RED, { p: [x, y + 0.039, z], seg: 8 }), tube(0.0118, 0.0118, 0.013, BRASS, { p: [x, y + 0.0065, z], seg: 8 })];
+
+const PARTS = madeOf('metal', { wood: [WOOD, GRIPS, WALNUT, GROOVE], paint: ['#56613f', '#4a5437', RED, IRON, SOOT, PLASTIC, BLACK, FRAME, PIT, BARE, HOOD], rubber: [PAD], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
+  // A 1911, measured from a picture of one.
   pistol: {
     body: [
-      box(0.04, 0.05, 0.2, DARK, { p: [0, 0.03, -0.08] }), box(0.036, 0.13, 0.055, WOOD, { p: [0, -0.05, 0.0], r: [0.22, 0, 0] }),
-      box(0.012, 0.012, 0.06, STEEL, { p: [0, -0.025, -0.06] }), box(0.008, 0.016, 0.01, LIGHT, { p: [0, 0.085, -0.17] }),
+      // Frame with the tail over the hand, the grip with its wooden sides, and their screws.
+      slab([[0.038, 0.0325], [0.038, 0.0405], [0.046, 0.04], [0.0515, 0.033], [0.051, 0.0285], [0.0373, 0.0205], [0.032, 0.013], [-0.0665, 0.013], [-0.07, 0.0204], [-0.13, 0.0205], [-0.1325, 0.0236], [-0.177, 0.0236], [-0.177, 0.038], [-0.131, 0.038], [-0.131, 0.0325]], 0.03, FRAME, { bevel: 0.0014 }),
+      slab([[0.036, 0.021], [0.032, 0.0078], [0.042, -0.066], [-0.0225, -0.069], [-0.0336, 0.014], [-0.031, 0.021]], 0.031, FRAME, { bevel: 0.005 }),
+      slab([[0.0195, 0.0262], [-0.0143, 0.0262], [-0.0216, 0.018], [-0.0128, -0.0635], [0.0318, -0.0605]], 0.041, GRIPS, { bevel: 0.0028 }),
+      ...[[0.0157, 0.001], [-0.0534, 0.0085]].map(([y, z]) => box(0.0422, 0.0075, 0.0075, FRAME, { p: [0, y, z], r: [0.9, 0, 0] })),
+      // Trigger, its guard, and the hammer.
+      slab([[-0.03, 0.017], [-0.0325, -0.006], [-0.037, -0.014], [-0.046, -0.0185], [-0.064, -0.0185], [-0.073, -0.014], [-0.078, -0.004], [-0.0775, 0.0215]], 0.01, FRAME,
+        { hole: [[-0.0335, 0.0125], [-0.0365, -0.004], [-0.04, -0.0105], [-0.0475, -0.0145], [-0.0625, -0.0145], [-0.0695, -0.011], [-0.074, -0.002], [-0.0735, 0.0125]] }),
+      slab([[-0.0395, 0.0145], [-0.0475, 0.0145], [-0.0505, 0.004], [-0.0525, -0.008], [-0.0485, -0.0085], [-0.0445, 0.002]], 0.008, BARE),
+      slab([[0.028, 0.047], [0.039, 0.0475], [0.0465, 0.054], [0.0465, 0.062], [0.0415, 0.068], [0.034, 0.0675], [0.028, 0.06]], 0.009, FRAME, { bevel: 0.0018 }), box(0.0096, 0.005, 0.005, PIT, { p: [0, 0.059, 0.0405], r: [0.6, 0, 0] }),
+      // On the left what holds the slide back, the safety, and the button that lets the magazine go. Pins go through to the right.
+      slab([[-0.0625, 0.0215], [-0.0625, 0.0275], [-0.036, 0.029], [-0.024, 0.0325], [-0.024, 0.0265], [-0.034, 0.0235]], 0.004, BLACK, { p: [-0.0165, 0, 0] }), slab([[0.034, 0.03], [0.034, 0.0355], [0.022, 0.0378], [0.011, 0.0368], [0.011, 0.0335], [0.024, 0.0305]], 0.005, BLACK, { p: [-0.0186, 0, 0] }),
+      tube(0.0042, 0.0042, 0.005, BARE, { p: [-0.0165, 0.008, -0.0268], r: Z90, seg: 8 }), tube(0.0032, 0.0032, 0.0325, BARE, { p: [0, 0.0245, -0.0585], r: Z90, seg: 8 }),
+      // Barrel and spring, which stay where they are when the slide goes back.
+      beam(CHAMBER, -0.0745, -0.03, HOOD), pipe(0.0086, 0.006, 0.12, BARE, { p: [0, 0.0592, -0.1325], r: X90, seg: 8 }), tube(0.0062, 0.0062, 0.1, PIT, { p: [0, 0.0592, -0.134], r: X90 }),
+      tube(0.0052, 0.0052, 0.1, BARE, { p: [0, 0.037, -0.085], r: X90 }),
     ],
-    slide: [box(0.042, 0.04, 0.22, LIGHT, { p: [0, 0.06, -0.08] }), box(0.044, 0.03, 0.04, STEEL, { p: [0, 0.06, 0.005] })],
-    mag: [box(0.026, 0.12, 0.04, LIGHT, { p: [0, -0.05, 0], r: [0.22, 0, 0] }), box(0.04, 0.014, 0.062, STEEL, { p: [0, -0.12, -0.016], r: [0.22, 0, 0] })],
-    rounds: [tube(0.009, 0.009, 0.034, BRASS, { p: [0, 0.014, -0.003], r: X90 })],
-    muzzle: [0, 0.06, -0.21], support: [0.01, -0.05, -0.01],
+    slide: [
+      // In pieces that reach into each other, so that no seam shows.
+      beam(slideFrom(0.038), -0.182, -0.128, BLACK), beam(slideFrom(0.0325), -0.13, -0.0735, BLACK), beam(PORT, -0.076, -0.029, BLACK), beam(slideFrom(0.0325), -0.0315, 0.0449, BLACK, 0.242),
+      ...[0, 1, 2, 3, 4, 5, 6].map((i) => box(0.0349, 0.027, 0.0031, PIT, { p: [0, 0.0474, 0.0218 - i * 0.0061], r: [-0.2, 0, 0] })),
+      // Sights: a notch at the back, a post in front with a bright spot.
+      box(0.023, 0.006, 0.026, FRAME, { p: [0, 0.0815, 0.004], tx: 0.9 }), ...[-0.0068, 0.0068].map((x) => box(0.0076, 0.006, 0.01, FRAME, { p: [x, 0.0862, 0.0105] })),
+      box(0.0046, 0.0095, 0.014, FRAME, { p: [0, 0.0833, -0.171], tz: 0.6 }), box(0.0028, 0.0028, 0.002, '#d9dcdf', { p: [0, 0.0858, -0.1667] }),
+      // What the barrel comes out of, and the plug of the spring below.
+      pipe(0.0128, 0.0087, 0.012, FRAME, { p: [0, 0.0592, -0.1865], r: [Math.PI / 2, Math.PI / 8, 0], seg: 8 }), tube(0.0072, 0.0072, 0.02, FRAME, { p: [0, 0.0352, -0.1755], r: X90, seg: 8 }),
+    ],
+    mag: [
+      slab([[0.0325, -0.067], [0.0195, 0.026], [-0.0265, 0.028], [-0.0165, -0.068]], 0.021, BARE, { bevel: 0.002 }), slab([[0.0405, -0.0662], [0.0415, -0.0745], [-0.017, -0.0795], [-0.0235, -0.0755], [-0.0225, -0.0692]], 0.029, BARE, { bevel: 0.0022 }),
+      ...[0.008, -0.01, -0.028, -0.046].map((y) => box(0.0214, 0.0045, 0.0045, PIT, { p: [0, y, 0.0185 - y * 0.13], r: [0.9, 0, 0] })),
+    ],
+    rounds: [tube(0.0062, 0.0062, 0.024, BRASS, { p: [0, 0.031, 0], r: X90, seg: 8 }), tube(0.0025, 0.006, 0.011, '#b8683a', { p: [0, 0.031, -0.0175], r: [-Math.PI / 2, 0, 0], seg: 8 })],
+    muzzle: [0, 0.059, -0.205], support: [0.01, -0.03, -0.012],
   },
+  // Pump action, with walnut furniture and spare shells at the left of the receiver.
   shotgun: {
     body: [
-      tube(0.017, 0.017, 0.62, STEEL, { p: [0, 0.055, -0.42], r: X90 }), tube(0.015, 0.015, 0.5, DARK, { p: [0, 0.02, -0.36], r: X90 }),
-      box(0.05, 0.075, 0.22, DARK, { p: [0, 0.035, -0.03] }), box(0.042, 0.1, 0.06, WOOD, { p: [0, -0.035, 0.075], r: [0.5, 0, 0] }),
-      box(0.042, 0.1, 0.27, WOOD, { p: [0, -0.02, 0.21], r: [0.16, 0, 0] }), box(0.044, 0.12, 0.025, DARK, { p: [0, -0.045, 0.345], r: [0.16, 0, 0] }),
-      box(0.01, 0.014, 0.01, BRASS, { p: [0, 0.08, -0.71] }),
+      // Receiver: where shells leave at the right with the bolt behind, where they go in below, and its pins.
+      slab([[-0.145, -0.008], [-0.145, 0.078], [0.045, 0.078], [0.074, 0.067], [0.09, 0.05], [0.09, 0.01], [0.062, -0.008]], 0.046, BLACK, { bevel: 0.004 }),
+      ...[0.026, 0.042].map((z) => box(0.042, 0.078, 0.004, BLACK, { p: [0, 0.035, z] })), // inside, to look at when the recoil brings the eye in there while aiming
+      box(0.003, 0.031, 0.088, PIT, { p: [0.0221, 0.0535, -0.081] }), box(0.0034, 0.017, 0.056, BARE, { p: [0.0223, 0.0545, -0.074] }), box(0.028, 0.003, 0.088, PIT, { p: [0, -0.0074, -0.086] }),
+      ...[[0.018, 0.012], [0.052, 0.008]].map(([z, y]) => tube(0.0038, 0.0038, 0.0472, BARE, { p: [0, y, z], r: Z90, seg: 8 })),
+      // Trigger, its guard, and the safety behind.
+      slab([[-0.03, -0.005], [-0.027, -0.022], [-0.016, -0.034], [0.002, -0.0385], [0.03, -0.0385], [0.046, -0.033], [0.058, -0.018], [0.066, -0.005]], 0.012, FRAME,
+        { hole: [[-0.024, -0.0095], [-0.0215, -0.021], [-0.0125, -0.0295], [0.003, -0.0335], [0.0285, -0.0335], [0.0425, -0.029], [0.0515, -0.0175], [0.056, -0.0095]] }),
+      slab([[0.012, -0.006], [0.021, -0.006], [0.0205, -0.016], [0.015, -0.028], [0.0105, -0.027], [0.013, -0.016]], 0.009, BARE),
+      // Stock, in pieces as that of the rifle, with a swell for the hand, and the rubber at the shoulder.
+      ...BUTTSTOCK.slice(1).map((ring, i) => hull([BUTTSTOCK[i], ring], WALNUT, { outline: STOCKY, jitter: 0.03 })), slab([[0.082, 0.016], [0.094, -0.032], [0.13, -0.043], [0.15, -0.018], [0.14, 0.016]], 0.036, WALNUT, { bevel: 0.006 }),
+      hull([[-0.003, 0.335, 0.0238, 0.0578], [-0.003, 0.355, 0.0238, 0.0578], [-0.003, 0.363, 0.018, 0.05]], PAD, { outline: STOCKY }),
+      // Barrel with its bead, and the collar it sits in.
+      hull([[0.055, -0.69, 0.019, 0.019], [0.055, -0.14, 0.019, 0.019]], BLACK, { jitter: 0.03 }), pipe(0.019, 0.0135, 0.02, FRAME, { p: [0, 0.055, -0.7], r: [Math.PI / 2, Math.PI / 8, 0], seg: 8 }), tube(0.0137, 0.0137, 0.004, PIT, { p: [0, 0.055, -0.6935], r: X90, seg: 8 }),
+      hull([[0.055, -0.163, 0.0215, 0.0215], [0.055, -0.143, 0.0225, 0.0225]], FRAME), box(0.007, 0.006, 0.016, FRAME, { p: [0, 0.0745, -0.688] }), box(0.0045, 0.011, 0.0055, '#c9ccd0', { p: [0, 0.082, -0.688], r: [-0.15, 0, 0] }),
+      // Magazine below: thin where the pump runs, a sleeve in front of it, and a cap with teeth to turn it by.
+      hull([[0.013, -0.5, 0.0155, 0.0155], [0.013, -0.14, 0.0155, 0.0155]], BLACK, { jitter: 0.03 }), hull([[0.013, -0.655, 0.0185, 0.0185], [0.013, -0.5, 0.0185, 0.0185], [0.013, -0.485, 0.0165, 0.0165]], BLACK, { jitter: 0.03 }),
+      hull([[0.013, -0.5015, 0.0202, 0.0202], [0.013, -0.4915, 0.0202, 0.0202]], FRAME), box(0.012, 0.014, 0.022, FRAME, { p: [0, 0.034, -0.61] }),
+      hull([[0.013, -0.669, 0.0145, 0.0145], [0.013, -0.655, 0.0165, 0.0165]], FRAME), hull([[0.013, -0.678, 0.007, 0.007], [0.013, -0.668, 0.0095, 0.0095]], PIT),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => box(0.0058, 0.005, 0.011, BLACK, { p: [Math.sin(k * Math.PI / 4) * 0.0155, 0.013 + Math.cos(k * Math.PI / 4) * 0.0155, -0.6625], r: [0, 0, -k * Math.PI / 4] })),
+      // Three spare shells in a carrier.
+      box(0.005, 0.04, 0.088, PLASTIC, { p: [-0.0245, 0.045, -0.084] }), box(0.0245, 0.012, 0.086, PLASTIC, { p: [-0.0275, 0.05, -0.084] }), ...[-0.111, -0.084, -0.057].flatMap((z) => upright(-0.0376, 0.0195, z)),
     ],
-    slide: [box(0.055, 0.05, 0.17, WOOD, { p: [0, 0.015, -0.38] })],
-    mag: [tube(0.014, 0.014, 0.055, '#a8322a', { p: [0, 0.02, -0.105], r: X90 })],
-    rounds: [tube(0.0155, 0.0155, 0.018, BRASS, { p: [0, 0.02, -0.07], r: X90 })],
-    muzzle: [0, 0.055, -0.74], support: [0.01, -0.02, -0.38],
+    slide: [
+      // Pump with ribs along its lower half, and the two bars that work the bolt.
+      hull([[0.0095, -0.475, 0.0235, 0.024], [0.0095, -0.468, 0.0265, 0.0268], [0.0095, -0.292, 0.0265, 0.0268], [0.0095, -0.285, 0.0235, 0.024]], GROOVE, { outline: TROUGH, jitter: 0.03 }),
+      ...[0, 1, 2, 3, 4, 5, 6].map((i) => hull([[0.0095, -0.4635 + i * 0.0247, 0.0265, 0.0268], [0.0095, -0.4445 + i * 0.0247, 0.0265, 0.0268]], WALNUT, { outline: RIB })),
+      ...[-1, 1].map((side) => box(0.0025, 0.007, 0.17, WALNUT, { p: [side * 0.0258, 0.0235, -0.38] })), ...[-1, 1].map((side) => box(0.003, 0.01, 0.155, BARE, { p: [side * 0.0165, 0.022, -0.212] })),
+    ],
+    mag: [tube(0.0135, 0.0135, 0.052, RED, { p: [0, 0.02, -0.108], r: X90, seg: 8 })],
+    rounds: [tube(0.0138, 0.0138, 0.012, BRASS, { p: [0, 0.02, -0.077], r: X90, seg: 8 }), tube(0.0152, 0.0152, 0.003, BRASS, { p: [0, 0.02, -0.0695], r: X90, seg: 8 })],
+    muzzle: [0, 0.055, -0.725], support: [0.01, -0.02, -0.38],
   },
   // A compact submachine gun: fat ribbed handguard, hooded front sight, curved magazine, sliding stock, and a grenade launcher under the barrel.
   smg: {
@@ -207,5 +276,6 @@ export function makeArm() {
 export function makeGunSet(mount: THREE.Object3D) {
   const set = {} as GunSet;
   for (const k of GUNS) { set[k] = makeGun(k); mount.add(set[k]); }
+  set.shotgun.position.set(0, -0.08, -0.07); // held by its stock, where the others have a grip below
   return set;
 }

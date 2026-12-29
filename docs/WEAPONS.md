@@ -97,7 +97,9 @@ a motion takes, and the ammo counts when the time is up.
 
 - `RELOAD` has the motion of a reload (of one shell for the shotgun), `CYCLE` that of the pump or bolt after a shot.
   Their moments go from 0 to 1, so they stretch with the time in `WEAPONS`. Their `clicks` are the sounds.
-- A hand is on something (`Hold`) and goes along with it, so it never lets go of a moving part. `GRIPS` says where.
+- A hand is on something (`Hold`) and goes along with it, so it never lets go of a moving part. `GRIPS` says where, and with
+  `right` where the right hand shoots from, for a gun whose grip is not where the others have it.
+- A magazine leaves along the grip or well it sits in. If that is built at another angle, `mag` in `RELOAD` has to follow.
 - `WORK` in `src/weapons.ts` is how the gun is held up meanwhile.
 - After the last shell the shotgun runs the end of its `CYCLE`, without making the player wait for it.
 - In third person only the parts of the gun move, not the arms. Teammates' guns do not move.
@@ -188,7 +190,9 @@ The type checker finds the places marked with ✓ once `GunKind` has the new nam
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.
 3. `src/weapons.ts`: `SLOT` ✓, its number key and column. `src/main.ts`: `[1-6]` in the key handler, one for each button on a
    touch screen. `index.html`: the list of controls.
-4. `src/guns.ts`: its shape in `PARTS` ✓. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.
+4. `src/guns.ts`: its shape in `PARTS` ✓, about as detailed as the others: 1000 to 1500 triangles. `slab` cuts a flat piece along its
+   outline from the side, `hull` draws a cross-section out along the gun. The eye gets inside while aiming, so whatever is that far back
+   is in pieces, each with an end to look at. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.
    `src/reload.ts`: `RELOAD` ✓, `TRAVEL` ✓, `GRIPS` ✓, and `CYCLE` if it has a pump or bolt. Without one it
    throws its cartridges out at once.
 5. `src/pickups.ts`: the model ✓ and `RING` ✓ of its ammo, and of the gun itself if it has to be found.

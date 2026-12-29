@@ -7,6 +7,13 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.29.0
+
+- The pistol and the shotgun have new models, as detailed as the other guns. The pistol is a 1911 with wooden grips, whose slide opens
+  to show the barrel. The shotgun has a ribbed wooden pump, a stock with a rubber pad, and spare shells at its side.
+- The hands hold both where their grips are, and the pistol's magazine leaves along its grip. Aiming the pistol looks right through its
+  sights. Damage, ammo and accuracy are the same as before.
+
 ## 0.28.1
 
 - Zombies drop rounds for the SMG's grenade launcher more than twice as often.

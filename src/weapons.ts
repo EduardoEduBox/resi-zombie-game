@@ -16,7 +16,7 @@ const HIP: Record<WeaponKind, Triple> = {
   pistol: [0.2, -0.2, -0.42], shotgun: [0.19, -0.2, -0.36], smg: [0.19, -0.2, -0.38], sniper: [0.19, -0.21, -0.34], rifle: [0.19, -0.2, -0.36],
 };
 /** And while aiming, which only guns do whose `secondary` in WEAPONS is 'aim'. */
-const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.104, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3], rifle: [0, -0.095, -0.36] };
+const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.0905, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3], rifle: [0, -0.095, -0.36] };
 
 /** How far from there a gun is held up, and turned, to be reloaded or cycled. */
 const WORK: Record<GunKind, { p: Triple; r: Triple }> = {

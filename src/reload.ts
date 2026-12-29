@@ -36,7 +36,7 @@ const STILL: Track<Hold> = [[0, 'rest']];
 export const RELOAD: Record<GunKind, Motion> = {
   pistol: {
     left: [[0, 'rest'], [0.14, 'mag'], [0.62, 'mag'], [0.74, 'slide'], [0.86, 'slide'], [1, 'rest']],
-    mag: [[0.15, HOME], [0.25, [0, -0.12, -0.027]], [0.37, [-0.13, -0.36, 0.02]], [0.4, [-0.13, -0.36, 0.02]], [0.52, [0, -0.12, -0.027]], [0.6, HOME]],
+    mag: [[0.15, HOME], [0.25, [0, -0.12, 0.0165]], [0.37, [-0.13, -0.36, 0.05]], [0.4, [-0.13, -0.36, 0.05]], [0.52, [0, -0.12, 0.0165]], [0.6, HOME]],
     swap: 0.38,
     slide: [[0.74, 0], [0.86, 1], [0.9, 0]],
     clicks: [[0.17, 1200, 0.2], [0.59, 1700, 0.2], [0.84, 1500, 0.18], [0.9, 2500, 0.22]],
@@ -102,9 +102,10 @@ const BOLT = 0.065, TURN = 1.05;
 interface Grip { p: Triple; r?: Triple }
 const RIGHT: Grip = { p: [0, -0.06, 0.03], r: [0.28, 0.12, 0] };
 const LEFT: Triple = [0.35, -0.5, 0];
-const GRIPS: Record<GunKind, { mag: Grip; slide: Grip }> = {
-  pistol: { mag: { p: [-0.01, -0.15, -0.02] }, slide: { p: [-0.02, 0.085, 0.045] } },
-  shotgun: { mag: { p: [-0.01, -0.045, -0.02] }, slide: { p: [0.01, -0.055, -0.38], r: LEFT } },
+/** `right` is where the right hand shoots from, for guns whose grip is elsewhere. */
+const GRIPS: Record<GunKind, { mag: Grip; slide: Grip; right?: Triple }> = {
+  pistol: { right: [0, -0.052, 0.032], mag: { p: [-0.01, -0.115, 0.01] }, slide: { p: [-0.02, 0.09, 0.035] } },
+  shotgun: { right: [0, -0.04, 0.1], mag: { p: [-0.01, -0.035, -0.055] }, slide: { p: [0.01, -0.055, -0.38], r: LEFT } },
   smg: { mag: { p: [-0.01, -0.19, -0.165] }, slide: { p: [-0.065, 0.1, -0.3] } },
   sniper: { mag: { p: [-0.01, -0.09, -0.14] }, slide: { p: [0.085, 0.035, 0.02] } },
   rifle: { mag: { p: [-0.01, -0.12, -0.125] }, slide: { p: [-0.075, 0.045, -0.183] } },
@@ -166,7 +167,7 @@ export function handle(gun: Gun, kind: GunKind, { reload, cycle, work, loaded }:
   const grip = (hold: Hold, left: boolean, p: THREE.Vector3, q: THREE.Quaternion) => {
     if (kind === 'shotgun' && left && hold === 'rest') hold = 'slide'; // the hand never leaves the pump
     if (hold === 'rest') {
-      if (left) p.set(support[0], support[1] - 0.035, support[2]); else p.set(...RIGHT.p);
+      if (left) p.set(support[0], support[1] - 0.035, support[2]); else p.set(...(GRIPS[kind].right ?? RIGHT.p));
       q.setFromEuler(_e.set(...(left ? LEFT : RIGHT.r!)));
       return;
     }
