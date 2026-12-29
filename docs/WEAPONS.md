@@ -5,10 +5,22 @@ spread and so on, with units in `WeaponDef`), `KNIFE`, `ORDER` and `SUPPLIES`. `
 input, reloading, and the weapon on screen. `src/reload.ts` moves the parts of a gun and the hands, `src/knife.ts`
 has the looks and the motion of the knife.
 
-The weapons are `knife`, `pistol`, `shotgun`, `smg`, `sniper` and `rifle`, on keys 1 to 6 (`ORDER`). A `GunKind` is one that
+The weapons are `knife`, `pistol`, `shotgun`, `smg`, `sniper` and `rifle` (`ORDER`). A `GunKind` is one that
 takes ammo (`GUNS`), a `WeaponKind` also the knife. A game starts with the knife and the guns in `START`, which is the
 pistol, and that is in hand (`FIRST`). The others have to be found, see below. `mag` is what a magazine holds; `loaded` and
 `reserve` are what a gun comes with, at the start or when it is found. A `mag` of 0 could never be reloaded.
+
+## Changing weapon
+
+With a mouse the weapons are in columns beside the score (`#picker`), one for each of the keys 1 to 4: knife, pistol, SMG and
+shotgun, rifle and sniper. `SLOT` in `src/weapons.ts` says which weapon is in which.
+
+- The column with the chosen weapon shows what the player has of it, the others a square for each weapon. Red is out of ammo.
+- The wheel only marks a weapon (`browse`). The next left click takes it (`confirm`) and is not a shot. Without a click it is
+  forgotten after `BROWSE` seconds. Until then the weapon in hand works as before.
+- A number key takes a weapon at once, and the next one of its column when pressed again (`reach`).
+- A touch screen has a row of buttons instead (`#slots`), one for each weapon in `ORDER`.
+- Grenades are not among them: they have their own key and their own line above the ammo.
 
 ## Shooting
 
@@ -130,10 +142,11 @@ there by itself. Rooms on the server are not affected, and it only exists during
 The type checker finds the places marked with ✓ once `GunKind` has the new name.
 
 1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓, `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
-   the type checker does **not** notice. `GUNS` decides, through `ORDER`, the key and the HUD. Also `FOUND` if zombies drop it,
+   the type checker does **not** notice. `GUNS` decides, through `ORDER`, the buttons on a touch screen. Also `FOUND` if zombies drop it,
    or `START` (and out of `FoundKind`) if everyone has it.
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.
-3. `src/main.ts`: the keys, `[1-6]` in the key handler. `index.html`: the list of controls.
+3. `src/weapons.ts`: `SLOT` ✓, its number key and column. `src/main.ts`: `[1-6]` in the key handler, one for each button on a
+   touch screen. `index.html`: the list of controls.
 4. `src/guns.ts`: its shape in `PARTS` ✓. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.
    `src/reload.ts`: `RELOAD` ✓, `TRAVEL` ✓, `GRIPS` ✓, and `CYCLE` if it has a pump or bolt. Without one it
    throws its cartridges out at once.

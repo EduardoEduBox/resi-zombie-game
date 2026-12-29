@@ -6,6 +6,7 @@
   --lamp: #ffc247;
   --hud: #c9b935;
   --charge: #4fd15f;
+  --plate: rgba(26, 19, 11, .5);
   --plate-size: .75;
   --face: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   color-scheme: dark;
@@ -548,7 +549,7 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  width: 340px;
+  width: min(340px, 28vw); /* in a narrow window the weapons need the room */
   margin-top: 8px;
   padding: 0;
   list-style: none;
@@ -580,6 +581,7 @@ h3 {
   top: 22px;
   left: 28px;
   display: grid;
+  min-width: 108px; /* the weapons beside it stay where they are until the score gets long */
 }
 
 .scorebox span {
@@ -590,6 +592,94 @@ h3 {
 .scorebox strong {
   font-size: 30px;
   line-height: 1.05;
+}
+
+/*
+ * Weapons beside the score, empty on a touch screen: a column for each number key. Only the one with the chosen weapon
+ * shows what is in it, the others a square for each weapon. All of it shrinks in a narrow window, or it would reach the wave.
+ */
+#picker {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 1.2em);
+  display: flex;
+  align-items: flex-start;
+  gap: .3em;
+  width: max-content;
+  padding: 0;
+  list-style: none;
+  font-size: min(16px, 1.1vw);
+  line-height: 1;
+  color: var(--hud);
+  text-shadow: none;
+}
+
+#picker > li {
+  min-width: 2.4em;
+  padding: .45em;
+  border-radius: .5em;
+  background: var(--plate);
+}
+
+#picker > li:not(:has([data-k]:not([hidden]))) { /* nothing found for this key yet */
+  opacity: .5;
+}
+
+#picker b {
+  display: block;
+  font-size: 1.2em;
+}
+
+#picker ul {
+  padding: 0;
+  list-style: none;
+}
+
+#picker [data-k] {
+  width: .9em;
+  height: .9em;
+  margin-top: .35em;
+  background: currentColor;
+}
+
+#picker [data-k].dry {
+  color: #ff7a63;
+}
+
+#picker svg {
+  display: none;
+  width: 84%;
+  height: 2.1em;
+  fill: currentColor;
+}
+
+#picker > li:has(.on) [data-k] {
+  display: grid;
+  place-items: center;
+  width: 9.5em;
+  height: 3em;
+  border-radius: .25em;
+  background: #0003;
+}
+
+#picker > li:has(.on) svg {
+  display: block;
+  opacity: .75;
+}
+
+#picker > li [data-k].on {
+  background: #0006;
+  box-shadow: inset 0 0 0 .12em currentColor;
+}
+
+#picker > li .on svg {
+  opacity: 1;
+}
+
+/* Waiting for the click */
+#picker.choosing .on svg {
+  fill: #fff;
+  filter: drop-shadow(0 0 .3em currentColor);
 }
 
 #map {
@@ -678,7 +768,7 @@ h3 {
 
 #team {
   position: absolute;
-  top: 92px;
+  top: 118px;
   left: 28px;
   list-style: none;
   padding: 0;
@@ -774,7 +864,7 @@ h3 {
   display: flex;
   padding: 11px 14px 10px;
   border-radius: 8px;
-  background: rgba(26, 19, 11, 0.5);
+  background: var(--plate);
   color: var(--hud);
   text-align: center;
   text-shadow: none;
@@ -898,12 +988,6 @@ h3 {
   gap: 8px;
   align-items: center;
   opacity: .62;
-}
-
-#slots li.on {
-  opacity: 1;
-  font-weight: 700;
-  color: var(--lamp);
 }
 
 #slots li.dry {

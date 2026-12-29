@@ -23,6 +23,11 @@ const WORK: Record<GunKind, { p: Triple; r: Triple }> = {
   rifle: { p: [-0.08, 0.1, -0.1], r: [0.26, 0.35, -0.45] },
 };
 
+/** The number key of each weapon without a touch screen, which is also its column on screen. Those of one key are in this order. */
+const SLOT: Record<WeaponKind, 1 | 2 | 3 | 4> = { knife: 1, pistol: 2, smg: 3, shotgun: 3, rifle: 4, sniper: 4 };
+export const SLOTS = [1, 2, 3, 4].map((n) => (Object.keys(SLOT) as WeaponKind[]).filter((k) => SLOT[k] === n));
+const BROWSE = 2.5; // seconds that a weapon chosen with the wheel waits for the click
+
 const _o = new THREE.Vector3(), _dir = new THREE.Vector3(), _base = new THREE.Vector3(), _aim = new THREE.Vector3(),
   _muzzle = new THREE.Vector3(), _p = new THREE.Vector3();
 const lerp = THREE.MathUtils.lerp;
@@ -50,6 +55,8 @@ export class Weapons {
   ammo = fullLoad();
   grenades = 0;
   current: WeaponKind = FIRST;
+  picked: WeaponKind | null = null; // chosen with the wheel, but not in hand before the click
+  pickT = 0;      // seconds left for that click
   cool = 0;       // seconds until the next shot
   tossCool = 0;   // seconds until the next throw
   swing: Swing | null = null; // the blow with the knife that is under way
@@ -93,6 +100,7 @@ export class Weapons {
     this.ammo = fullLoad();
     this.grenades = 0; this.tossCool = 0;
     this.current = FIRST;
+    this.picked = null;
     this.swing = null; this.rest = 0; this.tired = false;
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.raise = 0; this.kick = 0; this.flashT = 0; this.work = 0; this.rack = 1; this.swayX = this.swayY = 0;
     this.latch = false;
@@ -122,6 +130,7 @@ export class Weapons {
   }
 
   select(k: WeaponKind) {
+    this.picked = null;
     if (k === this.current) return;
     if (k !== 'knife' && !this.has(k)) { this.game.hud.toast(`No ${WEAPONS[k].name} yet`); return; }
     this.current = k;
@@ -133,9 +142,31 @@ export class Weapons {
     this.latch = true;
     this.game.audio.click(0, 1500, 0.12);
   }
-  cycle(n: number) {
-    const own = ORDER.filter((k) => this.has(k));
-    this.select(own[(own.indexOf(this.current) + n + own.length) % own.length]);
+  /** The weapon that is `n` places after another one, among those of a list that the player has. */
+  #after(list: WeaponKind[], from: WeaponKind, n: number): WeaponKind | undefined {
+    const own = list.filter((k) => this.has(k));
+    return own[(own.indexOf(from) + n + own.length) % own.length];
+  }
+  cycle(n: number) { this.select(this.#after(ORDER, this.current, n)!); }
+  /** The wheel goes through the columns without changing what is in hand. */
+  browse(n: number) {
+    this.picked = this.#after(SLOTS.flat(), this.picked ?? this.current, n)!;
+    this.pickT = BROWSE;
+    this.game.audio.click(0, 2600, 0.08);
+  }
+  /** The click that takes what the wheel has chosen. False if there is nothing to take, so that it is a shot. */
+  confirm() {
+    if (!this.picked) return false;
+    this.select(this.picked);
+    return true;
+  }
+  /** A number key takes the first weapon of its column at once, and the next one when pressed again. */
+  reach(slot: number) {
+    const list = SLOTS[slot - 1];
+    if (!list) return;
+    const k = this.#after(list, this.current, 1);
+    if (k) this.select(k);
+    else this.game.hud.toast(`No ${list.map((g) => WEAPONS[g as GunKind].name).join(' or ')} yet`); // everyone has the knife
   }
 
   reload() {
@@ -185,6 +216,8 @@ export class Weapons {
   }
 
   update(dt: number, input: Input) {
+    this.pickT -= dt;
+    if (this.pickT <= 0 || !this.game.player.alive || this.game.player.helpless) this.picked = null;
     this.tossCool -= dt;
     this.cool -= dt;
     this.rest -= dt;

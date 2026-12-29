@@ -267,8 +267,8 @@ export class Game implements Host, LiveView {
     this.audio.pause(s === 'paused' && !this.online);
   }
 
-  /** No key or button is held any more. */
-  letGo() { this.input.keys.clear(); this.input.fire = this.input.aim = false; this.touch?.release(); }
+  /** No key or button is held any more, and no weapon waits for a click. */
+  letGo() { this.input.keys.clear(); this.input.fire = this.input.aim = false; this.weapons.picked = null; this.touch?.release(); }
 
   /** What is on screen: this page's own game, or the server's. */
   get live(): LiveView { return this.online ?? this; }
@@ -400,8 +400,9 @@ export class Game implements Host, LiveView {
   press(code: string) {
     this.input.keys.add(code);
     if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(code)) return;
-    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
-    if (digit) this.weapons.select(ORDER[Number(digit[1]) - 1]);
+    const digit = Number(/^(?:Digit|Numpad)([1-6])$/.exec(code)?.[1]);
+    if (digit && TOUCH) this.weapons.select(ORDER[digit - 1]); // each weapon has a button of its own
+    else if (digit) this.weapons.reach(digit);
     else if (code === 'KeyG') this.weapons.toss();
     else if (code === 'KeyR') this.weapons.reload();
     else if (code === 'KeyV') this.toggleView();
@@ -427,7 +428,7 @@ export class Game implements Host, LiveView {
       if (this.state !== 'playing') return;
       if (!this.locked) { this.lock(0); return; }
       if (e.button === 0 && this.online && !this.player.alive) { this.online.watchNext(); return; }
-      if (e.button === 0) input.fire = true;
+      if (e.button === 0 && !this.weapons.confirm()) input.fire = true;
       if (e.button === 2) input.aim = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
@@ -438,7 +439,7 @@ export class Game implements Host, LiveView {
       this.player.look(e.movementX, e.movementY, 0.0021 * this.settings.sens);
       this.weapons.sway(e.movementX, e.movementY);
     });
-    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless) this.weapons.cycle(Math.sign(e.deltaY)); }, { passive: true });
+    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless) this.weapons[TOUCH ? 'cycle' : 'browse'](Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!this.locked && this.state === 'playing') this.setState('paused'); });
 
     addEventListener('pointerdown', () => this.audio.unlock(), { once: true }); // menu music starts with the first click
