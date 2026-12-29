@@ -7,6 +7,15 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.26.0
+
+- With a mouse, the weapons are now beside the score, in four columns: knife, pistol, SMG and shotgun, rifle and sniper. The column
+  of the weapon in hand shows pictures, the others a small yellow square for each weapon you have. Red means out of ammo.
+- The mouse wheel goes through the weapons without changing the one in hand, and a left click takes the marked one. Without a
+  click it is forgotten after a moment.
+- Keys 1 to 4 stand for the columns and still take a weapon at once. Pressing a key again takes the next weapon of its column.
+- Phones and tablets keep their row of weapons, and grenades stay where they were.
+
 ## 0.25.0
 
 - A new gun to be found: the Brazilian 7.62 rifle, on key 6. It is automatic, with 20 rounds in the magazine and up to 90 in reserve.
