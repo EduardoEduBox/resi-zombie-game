@@ -1,7 +1,7 @@
 import musicUrl from './sons/trilha.mp3?url';
 import type { ZombieType } from './sim/types.ts';
 import { CYCLE, RELOAD, type Click } from './reload.ts';
-import { KNIFE, WEAPONS, type Blow, type GunKind, type SecondaryKind } from './sim/weapons.ts';
+import { KNIFE, WEAPONS, costOf, type Blow, type GunKind, type SecondaryKind } from './sim/weapons.ts';
 
 // Gunshots are recordings, one file per shot; everything else is synthesised.
 const files = import.meta.glob<string>('./sons/*.wav', { eager: true, query: '?url', import: 'default' });
@@ -150,31 +150,34 @@ export class Audio {
     return true;
   }
 
-  /** @param pos where a teammate fired; leave out for the player's own gun */
-  shot(kind: GunKind, pos: Spot | null = null) {
+  /**
+   * @param pos where a teammate fired; null for the player's own gun
+   * @param two shells at once: louder and deeper
+   */
+  shot(kind: GunKind, pos: Spot | null = null, two = false) {
     if (!this.#ready(pos ? 'theirs' : 'shot', pos ? 0.03 : 0)) return;
-    const takes = this.shots[kind];
+    const takes = this.shots[kind], loud = two ? 1.3 : 1, deep = two ? 0.8 : 1, { rate } = costOf(kind, two);
     if (takes?.length) {
       let i = Math.floor(Math.random() * takes.length); // never the same take twice in a row
       if (takes.length > 1 && i === this.lastTake) i = (i + 1) % takes.length;
       this.lastTake = i;
       const s = this.ctx!.createBufferSource();
       s.buffer = takes[i];
-      s.playbackRate.value = 0.96 + Math.random() * 0.08;
-      s.connect(this.#out(pos, SHOT_VOLUME[kind], 75));
+      s.playbackRate.value = (0.96 + Math.random() * 0.08) * deep;
+      s.connect(this.#out(pos, SHOT_VOLUME[kind] * loud, 75));
       s.start();
-      if (!pos) this.cycle(kind);
+      if (!pos) this.cycle(kind, rate);
       return;
     }
-    const o = this.#out(pos, { pistol: 0.5, shotgun: 0.8, smg: 0.36, sniper: 0.85, rifle: 0.55 }[kind], 75);
+    const o = this.#out(pos, { pistol: 0.5, shotgun: 0.8, smg: 0.36, sniper: 0.85, rifle: 0.55 }[kind] * loud, 75);
     const k = { pistol: [0.16, 5200, 190], shotgun: [0.38, 3400, 120], smg: [0.1, 6200, 230], sniper: [0.45, 4600, 150], rifle: [0.2, 4400, 160] }[kind];
     this.#hiss(o, { dur: k[0], vol: 1, from: k[1], to: 260 });
     this.#hiss(o, { dur: k[0] * 3.2, vol: 0.16, from: 900, to: 120 }); // echo off the buildings
-    this.#tone(o, { dur: k[0] * 0.8, vol: 0.9, from: k[2], to: 42 });
-    if (!pos) this.cycle(kind);
+    this.#tone(o, { dur: k[0] * 0.8, vol: 0.9, from: k[2] * deep, to: 42 * deep });
+    if (!pos) this.cycle(kind, rate);
   }
-  /** The player's own pump or bolt after a shot, or from later on in the motion. */
-  cycle(kind: GunKind, from = 0) { this.#clicks(CYCLE[kind]?.clicks ?? [], WEAPONS[kind].rate, from); }
+  /** The player's own pump or bolt after a shot, or from later on in the motion, which takes `dur` seconds as a whole. */
+  cycle(kind: GunKind, dur: number, from = 0) { this.#clicks(CYCLE[kind]?.clicks ?? [], dur, from); }
   /** Noises of a motion that takes `dur` seconds. */
   #clicks(list: Click[], dur: number, from = 0) { for (const [at, hz, vol] of list) if (at >= from) this.click((at - from) * dur, hz, vol); }
   /** A blow with the knife through the air. The player's own stab is heard once the hand goes forward. */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { HostPlayer } from '../src/sim/host.ts';
-import { FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, gunIn, isGunDrop, isSecondary, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { BATTERY, VEST, charge, soak } from '../src/sim/pickups.ts';
 import { clamp, type Point, type Triple } from '../src/sim/util.ts';
 import { TICK, type CutMessage, type KickReason, type Move, type PlaceReason, type PlayerState, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
@@ -58,6 +58,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   seq = 0;      // number of the last teleport
   slack = 0;    // metres the player may still move
   cool = 0;     // seconds of shooting still allowed
+  readyAt: Partial<Record<GunKind, number>> = {}; // the room's `time` from which a slow gun may fire again
 
   score = 0;
   kills = 0;
@@ -116,7 +117,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
       this.sprinting = this.aiming = this.reloading = false;
       this.rollYaw = this.rollFacing = 0;
       this.held = -1; this.dazedTo = 0;
-      this.outside = 0; this.acidT = 0; this.cool = BURST; this.tossCool = this.secondCool = 0;
+      this.outside = 0; this.acidT = 0; this.cool = BURST; this.readyAt = {}; this.tossCool = this.secondCool = 0;
     }
     this.send({ t: 'place', why, seq: this.seq, p: pos.toArray() });
   }
@@ -137,16 +138,20 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   }
 
   /** Checks a shot against rate of fire, ammunition and position; null when it is not allowed. */
-  takeShot({ w, o, d: towards, s, seed, at }: Untrusted<ShotMessage>): (Shot & { at: number }) | null {
+  takeShot({ w, o, d: towards, s, seed, at, two: both }: Untrusted<ShotMessage>): (Shot & { at: number }) | null {
     if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
-    if (this.cool < 0 || this.ammo[w] <= 0) return null;
-    const d = WEAPONS[w], origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...towards);
+    const d = WEAPONS[w], two = both === true, { rounds, rate } = costOf(w, two), { time } = this.room, ready = this.readyAt[w] ?? 0;
+    if (two && d.secondary !== 'double') return null;
+    const early = d.secondary === 'burst' ? BURST : 0; // the rounds of a burst come faster than single ones, and pay with the pause after them
+    if (this.cool < -early || time < ready - BURST || this.ammo[w] < rounds) return null;
+    const origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...towards);
     if (origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;
-    this.cool -= d.rate;
-    this.ammo[w]--;
+    this.cool -= Math.min(rate, CHANGE); // by then another gun can be in hand, while this one has to wait longer
+    if (rate > CHANGE) this.readyAt[w] = Math.max(time, ready) + rate;
+    this.ammo[w] -= rounds;
     this.shots++;
     this.idle = 0;
-    return { weapon: w, origin, dir: dir.normalize(), spread: clamp(s, d.scope ? 0 : d.spread * 0.3, 0.2), seed, at };
+    return { weapon: w, origin, dir: dir.normalize(), spread: clamp(s, d.scope ? 0 : d.spread * 0.3, 0.2), seed, at, ...(two && { two }) };
   }
 
   /** Checks a blow with the knife, which began a moment before it lands; null when it is not allowed. */

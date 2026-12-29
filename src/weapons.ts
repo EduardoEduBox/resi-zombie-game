@@ -3,7 +3,7 @@ import { makeArm, makeGun, makeGunSet, type GunSet } from './guns.ts';
 import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
-import { FIRST, GRENADE, GUNS, KNIFE, ORDER, SECONDARY, START, WEAPONS, castCut, castShot, fireShot, landCut, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, noRounds, rightOf, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { Shells } from './shells.ts';
 import { PIN, handsFull, makeThrower, poseHands } from './throw.ts';
 import { look } from './surfaces.ts';
@@ -36,6 +36,7 @@ const lerp = THREE.MathUtils.lerp;
 
 type Ammo = Record<GunKind, { mag: number; reserve: number }>;
 const newLoad = (k: GunKind) => ({ mag: WEAPONS[k].loaded, reserve: WEAPONS[k].reserve });
+const noWaits = (): Record<GunKind, number> => ({ pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 });
 const fullLoad = () => Object.fromEntries(GUNS.map((k) => [k, START.includes(k) ? newLoad(k) : { mag: 0, reserve: 0 }])) as Ammo;
 
 export class Weapons {
@@ -62,7 +63,12 @@ export class Weapons {
   current: WeaponKind = FIRST;
   picked: WeaponKind | null = null; // chosen with the wheel or a number key, but not in hand before the click
   pickT = 0;      // seconds left for that click
-  cool = 0;       // seconds until the next shot
+  cool = 0;       // seconds until the hands are ready for a shot or a blow
+  waits = noWaits(); // and until each gun is, also while another one is in hand
+  pace = 1;       // seconds that the pump or bolt takes after the last shot
+  burst = false;  // the pistol fires bursts, until the right button is clicked again
+  due = 0;        // rounds of a burst still to come
+  nextT = 0;      // seconds until the next one of them
   throwT = Infinity; // seconds since a throw began, which is over after GRENADE.rate
   secondCool = 0; // seconds until the second trigger can be pulled again
   swing: Swing | null = null; // the blow with the knife that is under way
@@ -110,6 +116,7 @@ export class Weapons {
     this.current = FIRST;
     this.picked = null;
     this.swing = null; this.rest = 0; this.tired = false;
+    this.waits = noWaits(); this.burst = false; this.due = 0;
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.raise = 0; this.kick = 0; this.flashT = 0; this.work = 0; this.rack = 1; this.swayX = this.swayY = 0;
     this.latch = this.secondLatch = false;
   }
@@ -118,8 +125,10 @@ export class Weapons {
   get gun(): GunKind | null { return this.current === 'knife' ? null : this.current; }
   /** Has a telescopic sight. */
   get #scope() { return !!this.gun && !!WEAPONS[this.gun].scope; }
-  /** The right button aims what is in hand, instead of pulling a second trigger or stabbing. */
-  get aims() { return !!this.gun && !secondaryOf(this.gun); }
+  /** The right button aims what is in hand, instead of firing it another way, pulling a second trigger or stabbing. */
+  get aims() { return rightOf(this.gun) === 'aim'; }
+  /** One click fires a burst with what is in hand. */
+  get bursts() { return this.burst && rightOf(this.gun) === 'burst'; }
   /** A telescopic sight is of no use while drawing, reloading or working the bolt. Holding the button aims again afterwards. */
   get aiming() { return this.aims && !this.throwing && !this.game.player.roll && !this.game.player.helpless && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
   /** Both hands are needed for a grenade, so nothing else can be done with them. */
@@ -150,7 +159,8 @@ export class Weapons {
     this.reloading = this.work = 0;
     this.rack = 1;
     this.raise = 0;
-    this.cool = 0.25;
+    this.cool = CHANGE;
+    this.due = 0;
     this.latch = this.secondLatch = true;
     this.game.audio.click(0, 1500, 0.12);
   }
@@ -189,6 +199,7 @@ export class Weapons {
     const a = this.ammo[gun], d = WEAPONS[gun];
     if (this.reloading > 0 || a.mag >= d.mag || a.reserve <= 0) return;
     this.reloading = d.reload;
+    this.due = 0;
     this.game.audio.reload(gun);
   }
 
@@ -222,7 +233,7 @@ export class Weapons {
     if (!player.alive || player.helpless || this.throwing) return;
     if (this.grenades <= 0) { game.audio.click(0, 2600); game.hud.toast('No grenades'); return; }
     this.throwT = 0;
-    this.reloading = 0;
+    this.reloading = this.due = 0;
     this.swing = null;
   }
 
@@ -249,6 +260,8 @@ export class Weapons {
     if (this.throwing) this.#throw(dt);
     this.secondCool -= dt;
     this.cool -= dt;
+    this.nextT -= dt;
+    for (const k of GUNS) this.waits[k] -= dt;
     this.rest -= dt;
     this.raise = THREE.MathUtils.clamp(this.raise + dt * (handsFull(this.throwT) ? -9 : 4.5), 0, 1);
     this.bloom *= Math.exp(-dt * 7);
@@ -287,14 +300,14 @@ export class Weapons {
 
   #handle(gun: GunKind, dt: number, input: Input) {
     const d = WEAPONS[gun], a = this.ammo[gun], p = this.game.player;
-    this.rack = Math.min(1, this.rack + dt / d.rate);
+    this.rack = Math.min(1, this.rack + dt / this.pace);
     if (this.reloading > 0) {
       this.reloading -= dt;
       if (this.reloading <= 0) {
         if (d.shells) {
           a.mag++; a.reserve--;
           if (a.mag < d.mag && a.reserve > 0) { this.reloading = d.reload; this.game.audio.reload(gun); }
-          else { this.reloading = 0; this.rack = CHAMBER; this.game.audio.cycle(gun, CHAMBER); }
+          else { this.reloading = 0; this.rack = CHAMBER; this.pace = d.rate; this.game.audio.cycle(gun, d.rate, CHAMBER); }
         } else {
           const n = Math.min(d.mag - a.mag, a.reserve);
           a.mag += n; a.reserve -= n;
@@ -303,19 +316,34 @@ export class Weapons {
       }
     }
     if (this.throwing) return;
-    const second = secondaryOf(gun); // first, or a held trigger would never leave it a turn
-    if (second && p.alive && !p.roll && !p.helpless && input.second && !this.secondLatch && this.cool <= 0 && this.secondCool <= 0 && this.reloading <= 0) this.#pull(gun, second);
-    if (p.alive && !p.roll && !p.helpless && input.fire && this.cool <= 0 && (d.auto || !this.latch)) {
-      if (a.mag > 0 && (this.reloading <= 0 || d.shells)) {
-        this.reloading = 0;
-        this.latch = true;
-        this.#fire(gun);
-      } else if (a.mag <= 0 && this.reloading <= 0) {
-        if (a.reserve > 0) this.reload();
-        else if (!this.latch) { this.game.audio.click(0, 2600); this.game.hud.toast('Out of ammo'); }
-        this.latch = true;
-      }
-    }
+    if (!p.alive || p.roll || p.helpless) { this.due = 0; return; }
+    const ready = () => this.cool <= 0 && this.waits[gun] <= 0, right = input.second && !this.secondLatch, second = secondaryOf(gun);
+    if (right && d.secondary === 'burst') this.#switch();
+    if (right && second && ready() && this.secondCool <= 0 && this.reloading <= 0) this.#pull(gun, second); // first, or a held trigger would never leave it a turn
+    if (this.due > 0 && this.nextT <= 0) { this.due--; this.nextT = SALVO.gap; this.#fire(gun); }
+
+    const both = right && d.secondary === 'double', click = both || !this.latch;
+    if (!ready() || !(both || (input.fire && (d.auto || click)))) return;
+    if (a.mag > 0 && (this.reloading <= 0 || d.shells)) {
+      const two = both && a.mag >= DOUBLE.shells, shots = this.bursts ? Math.min(SALVO.shots, a.mag) : 1; // with less in the gun, whatever there is
+      this.reloading = 0;
+      this.due = shots - 1; this.nextT = SALVO.gap;
+      this.pace = costOf(gun, two).rate;
+      this.waits[gun] = this.pace * shots;
+      this.#fire(gun, two);
+    } else if (a.mag <= 0 && this.reloading <= 0) {
+      if (a.reserve > 0) this.reload();
+      else if (click) { this.game.audio.click(0, 2600); this.game.hud.toast('Out of ammo'); }
+    } else return;
+    if (both) this.secondLatch = true; else this.latch = true;
+  }
+
+  /** From single shots to bursts, or back. */
+  #switch() {
+    this.secondLatch = true;
+    this.burst = !this.burst;
+    this.game.audio.click(0, this.burst ? 2400 : 1700, 0.16);
+    this.game.hud.toast(this.burst ? 'Burst fire' : 'Single shots');
   }
 
   /** From the eye in `_o` towards what is under the crosshair in `_base`, up to `range` away. */
@@ -368,11 +396,11 @@ export class Weapons {
     player.recoil += d.kick;
   }
 
-  #fire(kind: GunKind) {
+  /** @param two shells at once */
+  #fire(kind: GunKind, two = false) {
     const { game } = this, { player, world, zombieView, fx, audio } = game;
-    const d = WEAPONS[kind];
-    this.ammo[kind].mag--;
-    this.cool = d.rate;
+    const d = WEAPONS[kind], { rounds, kick } = costOf(kind, two);
+    this.ammo[kind].mag -= rounds;
     this.rack = 0;
     game.stats.shots++;
     this.#aim(d.range);
@@ -380,7 +408,7 @@ export class Weapons {
     const gun = player.tp > 0.5 ? this.tp[kind] : this.fp[kind];
     gun.userData.muzzle.getWorldPosition(_muzzle);
 
-    const shot: Shot = { weapon: kind, origin: _o, dir: _base, spread: this.spread, seed: Math.floor(Math.random() * 2 ** 32) };
+    const shot: Shot = { weapon: kind, origin: _o, dir: _base, spread: this.spread, seed: Math.floor(Math.random() * 2 ** 32), two };
     const hitTest: HitTest = (o, dir, far) => zombieView.hitTest(o, dir, far);
     const draw = (pellet: Pellet) => {
       const { i, end, hit, wall } = pellet;
@@ -398,19 +426,19 @@ export class Weapons {
       if (result) { game.stats.hits++; this.#count(result); }
     }
 
-    fx.muzzleFlash(_muzzle, d.pellets > 1 ? 1.7 : 1);
+    fx.muzzleFlash(_muzzle, two ? 2.6 : d.pellets > 1 ? 1.7 : 1);
     this.flashT = 0.045;
     _dir.set(0, 0, -1).applyQuaternion(game.camera.quaternion);
-    for (let i = 0; i < (d.pellets > 1 ? 4 : 2); i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.12 + i * 0.1), { dark: 0.25, thick: 0.2, size: 0.07, grow: 0.5, life: 0.9, up: 0.25, spread: 0.04 });
+    for (let i = 0; i < (d.pellets > 1 ? 4 * rounds : 2); i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.12 + i * 0.1), { dark: 0.25, thick: 0.2, size: 0.07, grow: 0.5, life: 0.9, up: 0.25, spread: 0.04 });
     // It throws the cartridge out by itself, or the pump or bolt does so a moment later.
     if (!CYCLE[kind]) this.shells.throw(player.tp > 0.5 ? _muzzle : _p.copy(_muzzle).addScaledVector(_dir, -0.16), game.camera, false);
-    else setTimeout(() => this.shells.throw(_p.copy(game.camera.position).addScaledVector(_dir.set(0.12, -0.1, -0.35).applyQuaternion(game.camera.quaternion), 1), game.camera, kind === 'shotgun'), 420);
+    else setTimeout(() => { for (let i = 0; i < rounds; i++) this.shells.throw(_p.copy(game.camera.position).addScaledVector(_dir.set(0.12, -0.1, -0.35).applyQuaternion(game.camera.quaternion), 1), game.camera, kind === 'shotgun'); }, 420 * this.pace / d.rate);
     this.bloom = Math.min(0.045, this.bloom + d.bloom);
-    this.kick = Math.min(2.4, this.kick + d.kick);
-    player.recoil += d.kick;
-    player.pitch = Math.min(1.45, player.pitch + d.kick * 0.007);
-    player.yaw += (Math.random() - 0.5) * d.kick * 0.008;
-    audio.shot(kind);
+    this.kick = Math.min(2.4, this.kick + kick);
+    player.recoil += kick;
+    player.pitch = Math.min(1.45, player.pitch + kick * 0.007);
+    player.yaw += (Math.random() - 0.5) * kick * 0.008;
+    audio.shot(kind, null, two);
   }
 
   /** The second trigger of a gun: one round for each click. */

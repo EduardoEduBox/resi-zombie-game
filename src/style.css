@@ -251,7 +251,7 @@ button.primary:hover {
 
 .keys dd {
   color: #d3d2cc;
-  white-space: nowrap;
+  max-width: 29em; /* or a long one pushes the second column onto the bright side of the picture */
 }
 
 .settings {

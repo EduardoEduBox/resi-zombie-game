@@ -10,6 +10,8 @@ export type GunKind = 'pistol' | 'shotgun' | 'smg' | 'sniper' | 'rifle';
 export type WeaponKind = 'knife' | GunKind;
 /** A second trigger, under the right button of a gun, with rounds of its own. See SECONDARY. */
 export type SecondaryKind = 'launcher';
+/** Other ways for a gun to fire the rounds it has, also under the right button: 'burst' switches to several for one click and back, 'double' fires two at once. */
+export type FireMode = 'burst' | 'double';
 /** What goes off with a blast: thrown by hand, or fired from the launcher under a gun. */
 export type BlastKind = 'grenade' | 'launcher';
 /** What can kill a zombie. */
@@ -41,19 +43,27 @@ export interface WeaponDef {
   kick: number;
   push: number;
   range: number;
-  /** What the right button does: aim along the sights, or pull a second trigger. */
-  secondary: 'aim' | SecondaryKind;
+  /** What the right button does: aim along the sights, fire another way, or pull a second trigger. */
+  secondary: 'aim' | FireMode | SecondaryKind;
   /** Has a telescopic sight, and is only accurate through it. */
   scope?: boolean;
 }
 
 export const WEAPONS: Record<GunKind, WeaponDef> = {
-  pistol: { name: 'Pistol', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'aim' },
-  shotgun: { name: 'Shotgun', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'aim' },
+  pistol: { name: 'Pistol', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'burst' },
+  shotgun: { name: 'Shotgun', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'double' },
   smg: { name: 'SMG', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'launcher' },
   sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
   rifle: { name: 'Rifle 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
 };
+/** Seconds until a gun that was just taken in hand can fire. The one that was put away still has to wait for its own `rate`. */
+export const CHANGE = 0.25;
+/** One click in bursts: how many rounds, and seconds between them. All of it takes as long as that many single shots, so it is no faster in the long run. */
+export const SALVO = { shots: 3, gap: 0.06 };
+/** Two shells at once: each does what one alone would, so together twice as much. rate: seconds until the next shot. */
+export const DOUBLE = { shells: 2, rate: 1.7, kick: 3.2 };
+/** What a shot takes: rounds, seconds until the next one, and how hard it kicks. */
+export const costOf = (gun: GunKind, two = false) => (two ? { rounds: DOUBLE.shells, rate: DOUBLE.rate, kick: DOUBLE.kick } : { rounds: 1, rate: WEAPONS[gun].rate, kick: WEAPONS[gun].kick });
 /** Everything that takes ammunition. */
 export const GUNS: GunKind[] = ['pistol', 'shotgun', 'smg', 'sniper', 'rifle'];
 /** The guns everyone has from the start, besides the knife. */
@@ -137,17 +147,20 @@ export const SECONDARY: Record<SecondaryKind, SecondaryDef> = {
   launcher: { name: 'SMG grenade', drop: 1, max: 3, rate: 1, kick: 2.2, pull: (host, by, origin, dir) => host.grenades.launch(by, origin, dir) },
 };
 export const isSecondary = (kind: PickupKind | SupplyKind): kind is SecondaryKind => Object.hasOwn(SECONDARY, kind);
-/** The second trigger of a weapon. Null for a gun that aims instead, and for the knife, which has its two blows. */
+/** What the right button does with a weapon. Null for the knife, which has its two blows. */
+export const rightOf = (kind: WeaponKind | null) => (kind && kind !== 'knife' ? WEAPONS[kind].secondary : null);
+/** The second trigger of a weapon, if it has one with rounds of its own. */
 export function secondaryOf(kind: WeaponKind | null): SecondaryKind | null {
-  const what = kind && kind !== 'knife' ? WEAPONS[kind].secondary : 'aim';
-  return what === 'aim' ? null : what;
+  const what = rightOf(kind);
+  return what === 'aim' || what === 'burst' || what === 'double' ? null : what;
 }
 /** Rounds for every second trigger, as a game starts. */
 export const noRounds = (): Record<SecondaryKind, number> => ({ launcher: 0 });
 /** '+1 SMG grenade' */
 export const describeSecondary = (kind: SecondaryKind) => { const { name, drop } = SECONDARY[kind]; return `+${drop} ${name}${drop === 1 ? '' : 's'}`; };
 
-export interface Shot { weapon: GunKind; origin: THREE.Vector3; dir: THREE.Vector3; spread: number; seed: number }
+/** `two`: with DOUBLE, for guns that can. */
+export interface Shot { weapon: GunKind; origin: THREE.Vector3; dir: THREE.Vector3; spread: number; seed: number; two?: boolean }
 /** Where a ray meets a zombie. */
 export interface Hit { id: number; type: ZombieType; dist: number; head: boolean }
 /** The nearest zombie on a ray. */
@@ -164,11 +177,11 @@ const _u = new THREE.Vector3(), _w = new THREE.Vector3();
  * Traces every pellet of a shot and calls onPellet for each.
  * The spread comes from the seed, so the shooter's screen and the server agree on it.
  */
-export function castShot({ weapon, origin, dir: base, spread, seed }: Shot, world: Pick<Collision, 'raycast'>, hitTest: HitTest, onPellet: OnPellet) {
-  const d = WEAPONS[weapon], random = seeded(seed);
+export function castShot({ weapon, origin, dir: base, spread, seed, two }: Shot, world: Pick<Collision, 'raycast'>, hitTest: HitTest, onPellet: OnPellet) {
+  const d = WEAPONS[weapon], random = seeded(seed), pellets = d.pellets * costOf(weapon, two).rounds;
   _u.set(0, 1, 0).cross(base).normalize();
   _w.crossVectors(base, _u);
-  for (let i = 0; i < d.pellets; i++) {
+  for (let i = 0; i < pellets; i++) {
     const r = spread * Math.sqrt(random()), an = random() * Math.PI * 2;
     const dir = base.clone().addScaledVector(_u, Math.cos(an) * r).addScaledVector(_w, Math.sin(an) * r).normalize();
     const wall = world.raycast(origin, dir, d.range);

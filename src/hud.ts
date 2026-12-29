@@ -1,4 +1,4 @@
-import { ORDER, SECONDARY, WEAPONS, isGunDrop, secondaryOf, type SecondaryKind, type WeaponKind } from './sim/weapons.ts';
+import { ORDER, SECONDARY, WEAPONS, isGunDrop, secondaryOf, type FireMode, type SecondaryKind, type WeaponKind } from './sim/weapons.ts';
 import { BATTERY, cellsLeft } from './sim/pickups.ts';
 import { $, TOUCH } from './dom.ts';
 import { Feed, ICONS, icon } from './feed.ts';
@@ -24,8 +24,8 @@ export class Hud {
   game: Game;
   el: Elements;
   slotEls: HTMLElement[];
-  /** The second trigger that the plate beside the ammo is about, once there was one. */
-  second?: SecondaryKind;
+  /** The second trigger or the way to fire that the plate beside the ammo is about, once there was one. */
+  second?: SecondaryKind | FireMode;
   map: CanvasRenderingContext2D;
   mapSize = 184;
   feed: Feed;
@@ -115,7 +115,7 @@ export class Hud {
       this.el.mag.classList.toggle('empty', a.mag <= WEAPONS[gun].mag * 0.25);
     }
     this.el.picker.hidden = !weapons.picked;
-    this.#drawSecond(secondaryOf(gun));
+    this.#drawSecond(secondaryOf(gun) ?? (weapons.bursts ? 'burst' : null));
     this.slotEls.forEach((s) => {
       const k = s.dataset.k as WeaponKind;
       s.hidden = !weapons.has(k);
@@ -146,17 +146,18 @@ export class Hud {
     if (this.mapT <= 0) { this.mapT = 1 / 30; this.#drawMap(); }
   }
 
-  /** Rounds for the second trigger, beside the ammo of a gun that has one, also when none are left. */
-  #drawSecond(kind: SecondaryKind | null) {
-    const { second } = this.el;
+  /** Beside the ammo: rounds for the second trigger of a gun that has one, also when none are left, or that it fires bursts. */
+  #drawSecond(kind: SecondaryKind | 'burst' | null) {
+    const { second, rounds } = this.el;
     second.hidden = !kind;
     if (!kind) return;
     if (kind !== this.second) {
       this.second = kind;
       second.querySelector('svg')?.remove();
-      second.prepend(icon(ICONS[kind], `${SECONDARY[kind].name}s`));
+      second.prepend(icon(ICONS[kind], kind === 'burst' ? 'Burst fire' : `${SECONDARY[kind].name}s`));
+      rounds.hidden = kind === 'burst';
     }
-    this.#text('rounds', String(this.game.weapons.secondary[kind]));
+    if (kind !== 'burst') this.#text('rounds', String(this.game.weapons.secondary[kind]));
   }
 
   /** One bar per boss, always in the same order. */

@@ -6,7 +6,7 @@ import { makeGunSet, type GunSet } from './guns.ts';
 import type { Swing } from './knife.ts';
 import { makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { PlayerState } from './sim/protocol.ts';
-import { GRENADE, GUNS, KNIFE, SECONDARY, WEAPONS, type Blow, type GunKind } from './sim/weapons.ts';
+import { GRENADE, GUNS, KNIFE, SECONDARY, costOf, type Blow, type GunKind } from './sim/weapons.ts';
 import { lerp } from './sim/util.ts';
 import type { Held } from './throw.ts';
 
@@ -122,8 +122,8 @@ export class Teammate implements SurvivorPose {
   }
 
   /** Shows a shot; returns where the muzzle is. */
-  fire(weapon: GunKind, out: THREE.Vector3) {
-    this.recoil += WEAPONS[weapon].kick;
+  fire(weapon: GunKind, out: THREE.Vector3, two = false) {
+    this.recoil += costOf(weapon, two).kick;
     this.flashT = 0.05;
     return this.guns[weapon].userData.muzzle.getWorldPosition(out);
   }

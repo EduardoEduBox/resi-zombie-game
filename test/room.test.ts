@@ -6,10 +6,10 @@ import type { ServerPlayer, Untrusted } from '../server/player.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { BATTERY } from '../src/sim/pickups.ts';
 import { TICK, decodeMove, decodeSnapshot, encodeMove, type KickReason, type Message, type Move, type ServerMessage, type ShotMessage } from '../src/sim/protocol.ts';
-import { GUNS, SUPPLIES, type PickupKind } from '../src/sim/weapons.ts';
+import { CHANGE, DOUBLE, GUNS, SALVO, SUPPLIES, WEAPONS, type PickupKind } from '../src/sim/weapons.ts';
 import { TYPES, type ZombieType } from '../src/sim/types.ts';
 import { ROLL } from '../src/sim/roll.ts';
-import type { Point } from '../src/sim/util.ts';
+import { seeded, type Point } from '../src/sim/util.ts';
 import type { Zombie } from '../src/sim/zombies.ts';
 import { FOG } from '../src/sim/fog.ts';
 
@@ -206,6 +206,57 @@ test('rate of fire, ammunition and bad input are enforced', () => {
   const before = player.shots;
   room.shoot(player, shotAt(room, player, z));
   assert.equal(player.shots, before);
+});
+
+test('bursts at full pace reach the zombies, however unevenly they arrive', () => {
+  const { room, people: [{ player }] } = setup(), { rate } = WEAPONS.pistol, late = 0.1;
+  room.waves.update = () => {};
+  const z = target(room, player), random = seeded(7), arrivals: number[] = [];
+  z.hp = 1e9;
+  player.ammo.pistol = 1e3;
+  for (let b = 0; b < 40; b++) for (let i = 0; i < SALVO.shots; i++) arrivals.push(Math.max(arrivals.at(-1) ?? 0, b * SALVO.shots * rate + i * SALVO.gap + random() * late));
+  run(room, 0.5);
+  const start = room.time, all = arrivals.length;
+  while (arrivals.length) {
+    while (arrivals[0] <= room.time - start) { arrivals.shift(); player.takeShot(shotAt(room, player, z)); }
+    room.tick();
+    player.hp = 100;
+  }
+  assert.equal(player.shots, all);
+});
+
+test('two shells at once hurt twice as much, take both, and hold up only the shotgun', () => {
+  const { room, people: [{ player, events }] } = setup(), { mag, rate } = WEAPONS.shotgun;
+  room.waves.update = () => {};
+  const z = target(room, player, 'brute');
+  z.update = () => true;
+  z.set('chase');
+  z.hp = 1e6;
+  const fire = (over: Untrusted<ShotMessage>) => { const { hp } = z, had = player.ammo.shotgun; room.shoot(player, shotAt(room, player, z, { w: 'shotgun', ...over })); return [hp - z.hp, had - player.ammo.shotgun]; };
+  player.guns.push('shotgun', 'smg');
+  player.ammo.shotgun = mag; player.ammo.smg = 9;
+  run(room, 0.5);
+  const [one] = fire({});
+  assert.ok(one > 0);
+  run(room, rate + 0.1);
+  const [both, shells] = fire({ two: true });
+  assert.ok(Math.abs(both / one - 2) < 0.01, `${both} instead of twice ${one}`);
+  assert.equal(shells, DOUBLE.shells);
+  room.tick();
+  assert.deepEqual(events().flatMap((e) => (e.e === 'shot' ? [!!e.two] : [])), [false, true], 'the others see which it was');
+  run(room, CHANGE);
+  const before = player.shots;
+  room.shoot(player, shotAt(room, player, z, { w: 'smg' }));
+  assert.equal(player.shots, before + 1, 'another gun is ready');
+  run(room, rate);
+  assert.deepEqual(fire({}), [0, 0], 'this one is not, after the time of a normal shot');
+  run(room, DOUBLE.rate - rate);
+  player.ammo.shotgun = 1;
+  assert.deepEqual(fire({ two: true }), [0, 0], 'one shell is not two');
+  assert.equal(fire({ two: 'yes' })[1], 1);
+  const { shots } = player;
+  room.shoot(player, shotAt(room, player, z, { two: true }));
+  assert.equal(player.shots, shots, 'nor does a pistol have two');
 });
 
 test('players can run but not teleport, and stale positions are ignored', () => {
