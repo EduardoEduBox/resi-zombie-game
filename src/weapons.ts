@@ -5,6 +5,7 @@ import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
 import { FIRST, GRENADE, GUNS, KNIFE, ORDER, SECONDARY, START, WEAPONS, castCut, castShot, fireShot, landCut, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { Shells } from './shells.ts';
+import { PIN, handsFull, makeThrower, poseHands } from './throw.ts';
 import { look } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { BLOOD } from './blood.ts';
@@ -47,6 +48,8 @@ export class Weapons {
   /** The knife in first person: held like a gun, with the fist moving inside. */
   knife = new THREE.Group();
   fist = makeFist();
+  /** Both hands with a grenade, in first person. */
+  thrower = makeThrower();
   shells: Shells;
   #turn = new THREE.Vector2(); // how far the gun lags behind the view, and how fast it catches up
   #spin = new THREE.Vector2();
@@ -60,7 +63,7 @@ export class Weapons {
   picked: WeaponKind | null = null; // chosen with the wheel or a number key, but not in hand before the click
   pickT = 0;      // seconds left for that click
   cool = 0;       // seconds until the next shot
-  tossCool = 0;   // seconds until the next throw
+  throwT = Infinity; // seconds since a throw began, which is over after GRENADE.rate
   secondCool = 0; // seconds until the second trigger can be pulled again
   swing: Swing | null = null; // the blow with the knife that is under way
   struck = false; // and whether it has landed
@@ -87,7 +90,7 @@ export class Weapons {
     this.view.scale.setScalar(0.35);
     game.camera.add(this.view);
     this.tp = makeGunSet(game.player.gunMount);
-    this.view.add(this.knife.add(this.fist));
+    this.view.add(this.knife.add(this.fist), this.thrower.group);
     for (const k of GUNS) {
       const g = makeGun(k);
       const right = makeArm(), left = makeArm();
@@ -102,7 +105,7 @@ export class Weapons {
   reset() {
     this.guns = [...START];
     this.ammo = fullLoad();
-    this.grenades = 0; this.tossCool = 0;
+    this.grenades = 0; this.throwT = Infinity;
     this.secondary = noRounds(); this.secondCool = 0;
     this.current = FIRST;
     this.picked = null;
@@ -118,7 +121,9 @@ export class Weapons {
   /** The right button aims what is in hand, instead of pulling a second trigger or stabbing. */
   get aims() { return !!this.gun && !secondaryOf(this.gun); }
   /** A telescopic sight is of no use while drawing, reloading or working the bolt. Holding the button aims again afterwards. */
-  get aiming() { return this.aims && !this.game.player.roll && !this.game.player.helpless && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
+  get aiming() { return this.aims && !this.throwing && !this.game.player.roll && !this.game.player.helpless && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
+  /** Both hands are needed for a grenade, so nothing else can be done with them. */
+  get throwing() { return this.throwT < GRENADE.rate; }
   /** Looking through a telescopic sight. */
   get scoped() { return this.#scope && this.game.player.alive && this.aiming; }
   get spread() {
@@ -180,7 +185,7 @@ export class Weapons {
 
   reload() {
     const { gun } = this;
-    if (!gun) return;
+    if (!gun || this.throwing) return;
     const a = this.ammo[gun], d = WEAPONS[gun];
     if (this.reloading > 0 || a.mag >= d.mag || a.reserve <= 0) return;
     this.reloading = d.reload;
@@ -211,15 +216,27 @@ export class Weapons {
     this.reloading = 0; // or one more shell would go into a full shotgun
   }
 
-  /** Throws a grenade where the player looks. */
+  /** Takes out a grenade. First its pin is pulled, and a moment later it is thrown. Calls off a reload or a blow, as changing weapon does. */
   toss() {
-    const { game } = this, { player, camera } = game;
-    if (!player.alive || player.helpless || this.tossCool > 0) return;
+    const { game } = this, { player } = game;
+    if (!player.alive || player.helpless || this.throwing) return;
     if (this.grenades <= 0) { game.audio.click(0, 2600); game.hud.toast('No grenades'); return; }
+    this.throwT = 0;
+    this.reloading = 0;
+    this.swing = null;
+  }
+
+  /** A throw goes on. The grenade flies where the player looks once it leaves the hand, and only then is one less. */
+  #throw(dt: number) {
+    const { game } = this, { player, camera } = game, before = this.throwT, reached = (t: number) => before < t && this.throwT >= t;
+    if (before < GRENADE.leaves) {
+      if (!player.alive || player.helpless) { this.throwT = Infinity; return; } // it is kept
+      if (player.roll) return; // the view goes head over heels, so it waits
+    }
+    this.throwT += dt;
+    if (reached(PIN)) game.audio.pin();
+    if (!reached(GRENADE.leaves)) return;
     this.grenades--;
-    this.tossCool = GRENADE.rate;
-    this.raise = Math.min(this.raise, 0.35); // the gun drops while the other hand throws
-    this.cool = Math.max(this.cool, 0.3);
     _dir.set(0, 0, -1).applyQuaternion(camera.quaternion);
     if (game.online) game.online.toss(player.eye, _dir);
     else game.grenades.toss(player, player.eye, _dir);
@@ -229,11 +246,11 @@ export class Weapons {
   update(dt: number, input: Input) {
     this.pickT -= dt;
     if (this.pickT <= 0 || !this.game.player.alive || this.game.player.helpless) this.picked = null;
-    this.tossCool -= dt;
+    if (this.throwing) this.#throw(dt);
     this.secondCool -= dt;
     this.cool -= dt;
     this.rest -= dt;
-    this.raise = Math.min(1, this.raise + dt * 4.5);
+    this.raise = THREE.MathUtils.clamp(this.raise + dt * (handsFull(this.throwT) ? -9 : 4.5), 0, 1);
     this.bloom *= Math.exp(-dt * 7);
     this.kick *= Math.exp(-dt * 13);
     this.flashT -= dt;
@@ -255,7 +272,7 @@ export class Weapons {
       else if (this.swing.t >= rate) this.swing = null;
     }
     if (!input.stab) this.tired = false;
-    if (!player.alive || player.roll || player.helpless || this.latch || this.cool > 0 || this.rest > 0 || !(input.fire || input.stab)) return;
+    if (!player.alive || player.roll || player.helpless || this.throwing || this.latch || this.cool > 0 || this.rest > 0 || !(input.fire || input.stab)) return;
     const weak = player.stamina < KNIFE.stab.energy, blow: Blow = input.stab && !(weak && input.fire) ? 'stab' : 'slash';
     if (blow === 'stab' && weak) { // holding the button stabs as soon as there is enough again
       if (!this.tired) { this.tired = true; audio.click(0, 2600); hud.toast('Too tired to stab'); }
@@ -285,6 +302,7 @@ export class Weapons {
         }
       }
     }
+    if (this.throwing) return;
     const second = secondaryOf(gun); // first, or a held trigger would never leave it a turn
     if (second && p.alive && !p.roll && !p.helpless && input.second && !this.secondLatch && this.cool <= 0 && this.secondCool <= 0 && this.reloading <= 0) this.#pull(gun, second);
     if (p.alive && !p.roll && !p.helpless && input.fire && this.cool <= 0 && (d.auto || !this.latch)) {
@@ -424,6 +442,9 @@ export class Weapons {
     return (second ?? muzzle).getWorldPosition(out);
   }
 
+  /** The grenade in the hand that throws it. */
+  get held() { return this.game.player.tp > 0.5 ? this.game.player.grenade : this.thrower.grenade; }
+
   /** What a shot does to what it hits, by what that is made of. */
   #strike({ end, dir, wall }: Pellet, many: boolean) {
     const { fx, world, stains, air } = this.game, n = wall!.face!.normal.clone(), what = world.surfaceAt(end, dir), k = many ? 0.5 : 1, num = (x: number) => Math.ceil(x * k);
@@ -452,7 +473,11 @@ export class Weapons {
     const p = this.game.player, { gun } = this;
     this.view.visible = p.tp < 0.4 && p.alive && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
     for (const n of GUNS) this.fp[n].visible = this.tp[n].visible = n === gun;
-    this.knife.visible = p.knife.visible = !gun;
+    this.knife.visible = !gun;
+    p.knife.visible = !gun && !handsFull(this.throwT);
+    p.grenade.visible = this.throwT < GRENADE.leaves;
+    p.grenade.userData.pin.visible = this.throwT < PIN;
+    poseHands(this.thrower, this.throwT);
     if (gun && this.reloading > 0) this.stage = 1 - this.reloading / WEAPONS[gun].reload;
     this.work = THREE.MathUtils.clamp(this.work + (this.reloading > 0 ? dt : -dt) * 6, 0, 1);
     const work = THREE.MathUtils.smoothstep(this.work, 0, 1), held = gun ? Math.max(work, at(CYCLE[gun]?.tilt, this.rack) * 0.5) : 0;
@@ -482,6 +507,7 @@ export class Weapons {
       g.position.x += this.#turn.x * 0.14 * loose; g.position.y += Math.sin(t * 1.4) * 0.0018 * breath;
       this.shells.update(dt);
     }
+    this.thrower.group.position.set(Math.sin(p.phase) * 0.012 * bob + this.swayX, -Math.abs(Math.cos(p.phase)) * 0.014 * bob + this.swayY, 0);
     this.swayX *= Math.exp(-dt * 9); this.swayY *= Math.exp(-dt * 9);
 
     if (!gun) { poseFist(this.fist, this.swing); return; }

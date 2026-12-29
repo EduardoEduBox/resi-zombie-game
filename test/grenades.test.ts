@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
+import { flyGrenade, type Grenade } from '../src/sim/grenades.ts';
 import { TICK, type ServerMessage } from '../src/sim/protocol.ts';
 import type { Triple } from '../src/sim/util.ts';
 import { GRENADE } from '../src/sim/weapons.ts';
@@ -29,7 +31,7 @@ test('a game starts without grenades; drops and cleared waves bring them', () =>
   room.tick();
   assert.equal(player.grenades, GRENADE.drop);
   room.onWaveCleared(1);
-  assert.equal(player.grenades, GRENADE.drop + GRENADE.wave);
+  assert.equal(player.grenades, Math.min(GRENADE.max, GRENADE.drop + GRENADE.wave));
   for (let i = 0; i < 9; i++) player.collect('wave');
   assert.equal(player.grenades, GRENADE.max);
   room.pickups.drop('grenade', player.pos.x, player.pos.z);
@@ -66,15 +68,15 @@ test('a grenade bounces, goes off, kills the group around it and is scored', () 
 
 test('throws are limited, and bad ones are refused', () => {
   const { room, player, run, toss } = setup();
-  player.grenades = 3;
+  player.grenades = GRENADE.max;
   const m = { o: player.eye.toArray(), d: [0, 1, 0] };
   for (const bad of [{ o: [0, 500, 0] }, { o: null }, { d: [NaN, 0, 0] }, { d: [0, 0, 0] }]) room.toss(player, { ...m, ...bad });
-  assert.equal(player.grenades, 3);
+  assert.equal(player.grenades, GRENADE.max);
   for (let i = 0; i < 9; i++) toss([0, 1, 0]);
-  assert.equal(player.grenades, 2, 'one at a time');
+  assert.equal(player.grenades, GRENADE.max - 1, 'one at a time');
   run(GRENADE.rate);
   toss([0, 1, 0]);
-  assert.equal(player.grenades, 1);
+  assert.equal(player.grenades, GRENADE.max - 2);
 });
 
 test('the thrower can be hurt, teammates and those who left cannot', () => {
@@ -89,4 +91,26 @@ test('the thrower can be hurt, teammates and those who left cannot', () => {
   run(GRENADE.fuse + 0.1);
   assert.equal(player.hp, 1);
   assert.equal(room.over, false);
+});
+
+test('nobody carries more than three', () => {
+  assert.equal(GRENADE.max, 3);
+  const { room, player } = setup();
+  for (let i = 0; i < 5; i++) player.collect('grenade');
+  assert.equal(player.grenades, 3);
+  room.onWaveCleared(1);
+  assert.equal(player.grenades, 3);
+});
+
+test('a throw goes far, and is over before the grenade is, up to where one aims to reach furthest', () => {
+  const flat = { raycast: (o: THREE.Vector3, d: THREE.Vector3, far: number) => (d.y < 0 && o.y / -d.y <= far ? { distance: o.y / -d.y, point: o.clone().addScaledVector(d, o.y / -d.y), face: { normal: new THREE.Vector3(0, 1, 0) } } as THREE.Intersection : null) };
+  /** How far away and how high it goes off, thrown at this angle on flat ground. */
+  const thrown = (up: number) => {
+    const g: Grenade = { id: 1, kind: 'grenade', pos: new THREE.Vector3(0, 1.62, 0), v: new THREE.Vector3(Math.cos(up) * GRENADE.speed, Math.sin(up) * GRENADE.speed + GRENADE.lift, 0), t: 0 };
+    while (g.t < GRENADE.fuse) flyGrenade(g, TICK, flat);
+    return g.pos;
+  };
+  assert.ok(thrown(0).x > 22, `${thrown(0).x} m straight ahead`);
+  const best = Array.from({ length: 10 }, (_, i) => thrown(i * 0.1)).reduce((a, b) => (b.x > a.x ? b : a));
+  assert.ok(best.x > 33 && best.y < GRENADE.reach / 2, `${best.x} m at best, ${best.y} m up`);
 });

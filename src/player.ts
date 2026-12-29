@@ -4,6 +4,7 @@ import { TOUCH } from './dom.ts';
 import type { Game, Input } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
+import type { Held } from './throw.ts';
 import { onHorns } from './sim/bull.ts';
 import type { HostPlayer } from './sim/host.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
@@ -31,6 +32,7 @@ export class Player implements HostPlayer, SurvivorPose {
   gunMount: THREE.Group;
   vest: THREE.Mesh;
   knife: THREE.Mesh;
+  grenade: Held;
   doll?: Ragdoll;              // the body, once dead
   thirdPerson = false;
 
@@ -75,7 +77,7 @@ export class Player implements HostPlayer, SurvivorPose {
 
   constructor(game: Game) {
     this.game = game;
-    ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife } = makeSurvivor());
+    ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife, grenade: this.grenade } = makeSurvivor());
     game.scene.add(this.rig.root);
   }
 
@@ -122,6 +124,7 @@ export class Player implements HostPlayer, SurvivorPose {
   get secondary() { return this.game.weapons.secondary; }
   get guns() { return this.game.weapons.guns; }
   get swing() { return this.game.weapons.swing; }
+  get throwT() { return this.game.weapons.throwT; }
 
   look(dx: number, dy: number, sens: number) {
     const k = sens * lerp(1, this.game.weapons.scoped ? 0.2 : 0.6, this.aim) * (this.dazed > 0 ? 0.4 : 1);

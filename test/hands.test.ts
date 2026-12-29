@@ -12,7 +12,7 @@ interface Arms {
   readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
   browse(n: number): void; confirm(): boolean; reach(slot: number): void;
   secondary: Record<SecondaryKind, number>;
-  grenades: number; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
+  grenades: number; readonly throwing: boolean; toss(): void; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
 }
 const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
 const [{ Player }, { Weapons, SLOTS }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms; SLOTS: WeaponKind[][] }];
@@ -23,14 +23,14 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 const STEP = 1 / 60;
 /** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
 function setup(weapon: WeaponKind) {
-  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
+  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], thrown: THREE.Vector3[] = [], pins: number[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
     scene: new THREE.Scene(), camera, world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
     hud: { warn: none, hurt: none, hitmarker: none, toast: (s: string) => { toasts.push(s); } },
-    audio: { step: none, click: none, reload: none, cycle: none, shot: none, second: none, whoosh: (b: Blow) => { blows.push(b); } },
+    audio: { step: none, click: none, reload: none, cycle: none, shot: none, second: none, pin: () => { pins.push(thrown.length); }, toss: none, whoosh: (b: Blow) => { blows.push(b); } },
     fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none },
-    grenades: { launch: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { launched.push(dir.clone()); } },
+    grenades: { launch: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { launched.push(dir.clone()); }, toss: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { thrown.push(dir.clone()); } },
   };
   const player = new Player(game), weapons = new Weapons(Object.assign(game, { player }));
   Object.assign(game, { weapons });
@@ -48,7 +48,7 @@ function setup(weapon: WeaponKind) {
   if (weapon !== 'knife') weapons.take(weapon);
   weapons.select(weapon);
   run(1);
-  return { game, player, camera, weapons, blows, toasts, launched, run };
+  return { game, player, camera, weapons, blows, toasts, launched, thrown, pins, run };
 }
 
 test('guns do not fire or use ammunition during a roll, but work afterwards', () => {
@@ -171,6 +171,70 @@ test('nothing is launched while reloading or rolling, nor by a button still held
   weapons.select('smg');
   run(1, { aim: true });
   assert.equal(launched.length, 1, 'that click was meant for the pistol');
+});
+
+test('the pin is pulled first, and then the grenade flies where the player looks by now', () => {
+  const { player, camera, weapons, thrown, pins, toasts, run } = setup('pistol');
+  weapons.toss();
+  assert.deepEqual([weapons.throwing, toasts.length], [false, 1], 'there is none to begin with, and the player hears so');
+  weapons.grenades = 2;
+  weapons.toss();
+  run(GRENADE.leaves - 0.05);
+  assert.deepEqual([pins, thrown.length, weapons.grenades], [[0], 0, 2], 'without its pin, but still in the hand');
+  player.pitch = 0.5;
+  run(0.1);
+  assert.deepEqual([thrown.length, weapons.grenades], [1, 1]);
+  assert.ok(thrown[0].dot(camera.getWorldDirection(new THREE.Vector3())) > 0.99);
+  for (let t = 0; t < GRENADE.rate * 1.9; t += STEP) { weapons.toss(); run(STEP); }
+  assert.deepEqual([thrown.length, weapons.grenades], [2, 0], 'pressing the key faster does not help');
+});
+
+test('both hands are needed for it: no shot, blow, aiming or reload until it is over', () => {
+  const { player, weapons, thrown, run } = setup('rifle'), { mag } = WEAPONS.rifle;
+  weapons.grenades = 2;
+  weapons.ammo.rifle.mag = 5;
+  weapons.reload();
+  run(0.2);
+  weapons.toss();
+  assert.equal(weapons.reloading, 0, 'a reload is called off');
+  run(GRENADE.rate - 0.1, { fire: true, aim: true });
+  weapons.reload();
+  assert.deepEqual([weapons.ammo.rifle.mag, weapons.reloading, weapons.aiming, thrown.length], [5, 0, false, 1]);
+  assert.ok(player.aim < 0.01);
+  run(0.3, { fire: true, aim: true });
+  assert.ok(weapons.ammo.rifle.mag < 5 && weapons.aiming, 'the buttons are still held');
+  weapons.reload();
+  run(WEAPONS.rifle.reload + 0.1);
+  assert.equal(weapons.ammo.rifle.mag, mag);
+
+  const knife = setup('knife');
+  knife.weapons.grenades = 1;
+  knife.weapons.toss();
+  run(0);
+  knife.run(GRENADE.rate - 0.1, { fire: true });
+  assert.equal(knife.blows.length, 0);
+  knife.run(0.2, { fire: true });
+  assert.equal(knife.blows.length, 1);
+});
+
+test('during a roll the grenade stays in the hand, and whoever is dazed keeps it', () => {
+  const { player, weapons, thrown, run } = setup('pistol');
+  weapons.grenades = 2;
+  weapons.toss();
+  run(GRENADE.leaves - 0.1);
+  run(ROLL.duration - 0.1, { move: true, roll: true });
+  assert.equal(thrown.length, 0);
+  run(0.3);
+  assert.equal(thrown.length, 1, 'thrown right after it');
+  run(GRENADE.rate);
+  weapons.toss();
+  run(GRENADE.leaves / 2);
+  player.daze(0.2);
+  run(GRENADE.rate);
+  assert.deepEqual([thrown.length, weapons.grenades, weapons.throwing], [1, 1, false]);
+  weapons.toss();
+  run(GRENADE.rate);
+  assert.equal(weapons.grenades, 0);
 });
 
 test('on the horns of a bull, or dazed, the player goes where it goes and cannot fight', () => {

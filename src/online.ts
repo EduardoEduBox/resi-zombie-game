@@ -152,8 +152,9 @@ export class Online {
       case 'toss': {
         this.grenades.list.push({ id: ev.id, kind: ev.k, pos: new THREE.Vector3(...ev.p), v: new THREE.Vector3(...ev.v), t: 0 });
         if (ev.by === this.id) { playEvent(game, ev); break; }
-        const mate = ev.k === 'launcher' && this.team.get(ev.by ?? 0);
+        const mate = this.team.get(ev.by ?? 0);
         if (!mate) break;
+        if (ev.k === 'grenade') { game.grenadeView.thrown(ev.id, mate.toss()); break; }
         fx.muzzleFlash(mate.launch(_muzzle), 0.8);
         audio.second('launcher', mate.pos);
         game.grenadeView.leaves(ev.id, _muzzle);

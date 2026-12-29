@@ -36,11 +36,12 @@ export function makeFist() {
 }
 
 // Moments of a blow: from 0 to 1 until it lands, from 1 to 2 back to where it began. So they follow the times in `KNIFE`.
-const secondsTo = (moment: number, { lands, rate }: BlowDef) => (moment < 1 ? moment * lands : lands + (moment - 1) * (rate - lands));
+type Pace = Pick<BlowDef, 'lands' | 'rate'>;
+export const secondsTo = (moment: number, { lands, rate }: Pace) => (moment < 1 ? moment * lands : lands + (moment - 1) * (rate - lands));
 
-/** Where a motion is by now. A swing goes through its keys without stopping at each, and only turns around at one. */
-function flow(track: Track<Triple>, { blow, t }: Swing): Triple {
-  const times = track.map(([moment]) => secondsTo(moment, KNIFE[blow])), n = times.findIndex((s) => s > t);
+/** Where a motion is after `t` seconds. It goes through its keys without stopping at each, and only turns around at one. */
+export function flow(track: Track<Triple>, pace: Pace, t: number): Triple {
+  const times = track.map(([moment]) => secondsTo(moment, pace)), n = times.findIndex((s) => s > t);
   if (n <= 0) return track[n < 0 ? track.length - 1 : 0][1];
   const span = times[n] - times[n - 1], k = (t - times[n - 1]) / span;
   const along = (axis: number) => {
@@ -81,13 +82,13 @@ const ARM: Record<Blow, { arm: Track<Triple>; fore: Track<Triple> }> = {
 export function poseFist(fist: THREE.Object3D, swing: Swing | null) {
   if (!swing) { fist.position.set(0, 0, 0); fist.rotation.set(0, 0, 0); return; }
   const { p, r } = FIST[swing.blow];
-  fist.position.set(...flow(p, swing));
-  fist.rotation.set(...flow(r, swing));
+  fist.position.set(...flow(p, KNIFE[swing.blow], swing.t));
+  fist.rotation.set(...flow(r, KNIFE[swing.blow], swing.t));
 }
 
 export function poseArm(arm: THREE.Object3D, fore: THREE.Object3D, swing: Swing | null) {
   if (!swing) { arm.rotation.set(...REST); fore.rotation.set(...BENT); return; }
   const m = ARM[swing.blow];
-  arm.rotation.set(...flow(m.arm, swing));
-  fore.rotation.set(...flow(m.fore, swing));
+  arm.rotation.set(...flow(m.arm, KNIFE[swing.blow], swing.t));
+  fore.rotation.set(...flow(m.fore, KNIFE[swing.blow], swing.t));
 }

@@ -43,7 +43,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | How hands and guns move while reloading | `RELOAD` and `CYCLE` in `src/reload.ts` |
 | How the knife moves | `FIST` (first person) and `ARM` (third) in `src/knife.ts` |
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
-| Grenades: how many you get, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
+| Grenades: how many you get and can carry, throw, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
 | What the right button does with each gun: aim, or a second trigger | `secondary` in `WEAPONS`, `src/sim/weapons.ts` |
 | Grenade launcher: how many rounds you can carry, pace, flight | `SECONDARY` and `LAUNCHER` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |

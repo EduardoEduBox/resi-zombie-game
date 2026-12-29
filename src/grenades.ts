@@ -21,24 +21,26 @@ export const roundShape = () => (roundGeo ??= madeOf('metal', { paint: [NOSE] },
 const SHAPE: Record<BlastKind, () => THREE.BufferGeometry> = { grenade: grenadeShape, launcher: roundShape };
 const lampGeo = new THREE.SphereGeometry(0.035, 6, 5), lampMat = new THREE.MeshBasicMaterial({ color: '#ff3b24' });
 
-const UP = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3(), _size = new THREE.Vector3();
 const PUFF = 0.02; // seconds between two puffs behind a round
 const BIG = 1.8;   // how much larger than its shape a round flies, to be seen from behind
 
-interface Shown { m: THREE.Mesh; /** How far it is drawn from where it is, and how much of that is left. */ off: THREE.Vector3; left: number; puff: number }
+interface Shown { m: THREE.Mesh; /** How far it is drawn from where it is, how large it was there, and how much of both is left. */ off: THREE.Vector3; small: number; left: number; puff: number }
 
 /** Draws the grenades in a list, and the rounds from launchers. */
 export class GrenadeView {
   scene: THREE.Scene;
   trail: (at: THREE.Vector3) => void;
   shown = new Map<number, Shown>();
-  starts = new Map<number, THREE.Vector3>();
+  starts = new Map<number, { from: THREE.Vector3; small: number }>();
 
   /** @param trail leaves some smoke behind a round */
   constructor(scene: THREE.Scene, trail: (at: THREE.Vector3) => void) { this.scene = scene; this.trail = trail; }
 
-  /** A round flies from the eye, or it would miss the crosshair, but is seen to leave the gun here. */
-  leaves(id: number, from: THREE.Vector3) { this.starts.set(id, from.clone()); }
+  /** Everything flies from the eye, or it would miss the crosshair, but is seen to leave the gun here, as small as that is in first person. */
+  leaves(id: number, from: THREE.Vector3, small = 0.35) { this.starts.set(id, { from: from.clone(), small }); }
+  /** And this one the hand, out of which it takes the place of the grenade in there. */
+  thrown(id: number, held: THREE.Object3D) { this.leaves(id, held.getWorldPosition(_dir), held.getWorldScale(_size).x); }
 
   sync(list: Grenade[], dt: number) {
     const gone = new Set(this.shown.keys());
@@ -46,7 +48,7 @@ export class GrenadeView {
       gone.delete(g.id);
       let s = this.shown.get(g.id);
       if (!s) {
-        const m = new THREE.Mesh(SHAPE[g.kind](), sharedMaterial), from = this.starts.get(g.id);
+        const m = new THREE.Mesh(SHAPE[g.kind](), sharedMaterial), start = this.starts.get(g.id);
         m.castShadow = true;
         if (g.kind === 'grenade') {
           const lamp = new THREE.Mesh(lampGeo, lampMat);
@@ -54,14 +56,14 @@ export class GrenadeView {
           m.add(lamp);
         }
         this.scene.add(m);
-        this.shown.set(g.id, s = { m, off: new THREE.Vector3(), left: from ? 1 : 0, puff: 0 });
-        if (from) s.off.subVectors(from, g.pos);
+        this.shown.set(g.id, s = { m, off: new THREE.Vector3(), small: start?.small ?? 1, left: start ? 1 : 0, puff: 0 });
+        if (start) s.off.subVectors(start.from, g.pos);
       } else s.left *= Math.exp(-dt * 14);
       const { m } = s;
       m.position.copy(g.pos).addScaledVector(s.off, s.left);
+      m.scale.setScalar(THREE.MathUtils.lerp(g.kind === 'launcher' ? BIG : 1, s.small, s.left));
       if (g.kind === 'launcher') {
         m.quaternion.setFromUnitVectors(UP, _dir.copy(g.v).normalize()); // nose first
-        m.scale.setScalar(BIG - (BIG - 0.35) * s.left); // as small as the gun in first person, to begin with
         if ((s.puff -= dt) <= 0) { s.puff = PUFF; this.trail(m.position); }
         continue;
       }

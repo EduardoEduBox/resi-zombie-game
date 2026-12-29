@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { Rig } from './characters.ts';
 import { makeKnife, poseArm, type Swing } from './knife.ts';
 import { box, madeOf, merge, sharedMaterial } from './lowpoly.ts';
-import { clamp, type Point } from './sim/util.ts';
+import { makeHeld, poseThrow } from './throw.ts';
+import { clamp, type Point, type Triple } from './sim/util.ts';
 
 const WALK = 4.7;
 /** How tall a player is, as Brazilians are on average, and how tall the parts of the body are together. */
 export const TALL = 1.73;
 const BUILT = 1.94;
 const _rollAxis = new THREE.Vector3();
+/** Where guns are, in front of the chest. */
+const MOUNT: Triple = [-0.3, 0.4, 0.42];
 
 let vestGeo: THREE.BufferGeometry | undefined;
 function makeVest() {
@@ -24,20 +27,23 @@ function makeVest() {
   return vest;
 }
 
-/** A player's body with an empty mount for guns, and a knife and a vest to be shown while they are used. */
+/** A player's body with an empty mount for guns, and a knife, a grenade and a vest to be shown while they are used. */
 export function makeSurvivor(look = 0) {
   const rig = new Rig('survivor', { ownMaterial: false, scale: TALL / BUILT, look });
   const gunMount = new THREE.Group();
-  gunMount.position.set(-0.3, 0.4, 0.42);
+  gunMount.position.set(...MOUNT);
   gunMount.rotation.y = Math.PI;
   const vest = makeVest();
   rig.torso.add(gunMount, vest);
   const knife = makeKnife();
   knife.position.set(0, -0.28, 0);
   knife.rotation.set(-2.2, 0, Math.PI); // out of the fist, forward and up when the forearm is level
-  knife.visible = false;
-  rig.foreR.add(knife);
-  return { rig, gunMount, vest, knife };
+  const grenade = makeHeld();
+  grenade.position.set(0, -0.33, 0.03);
+  grenade.rotation.x = Math.PI; // up when the forearm is
+  knife.visible = grenade.visible = false;
+  rig.foreR.add(knife, grenade);
+  return { rig, gunMount, vest, knife, grenade };
 }
 
 export interface SurvivorPose {
@@ -61,6 +67,8 @@ export interface SurvivorPose {
   /** In the right hand, if visible; the left one has nothing to hold then. */
   knife: THREE.Object3D;
   swing: Swing | null;
+  /** Seconds since a grenade began to be thrown, up to GRENADE.rate. */
+  throwT: number;
   alive: boolean;
   /** Seconds since death. */
   deadT: number;
@@ -77,6 +85,7 @@ export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) 
   r.hips.position.y = r.dims.hip - Math.abs(cw) * 0.04 * amt;
   r.torso.rotation.set(0.08 + (s.sprinting ? 0.22 : 0) - s.pitch * 0.45, 0, 0);
   r.head.rotation.set(-s.pitch * 0.45 - (s.sprinting ? 0.15 : 0), 0, 0);
+  gunMount.position.set(...MOUNT);
   gunMount.rotation.x = s.pitch * 0.55 + (s.sprinting ? -0.55 : 0) + s.recoil * 0.12;
   const low = s.sprinting ? 0.45 : 0;
   r.armR.rotation.set(-0.55 + low, 0, -0.05); r.foreR.rotation.set(-1.1, 0, 0);
@@ -86,6 +95,7 @@ export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) 
     r.armR.rotation.x += low - s.pitch * 0.5;
     r.armL.rotation.set(-0.45 + low, 0, 0.12); r.foreL.rotation.set(-1.5, 0, -0.35);
   }
+  poseThrow(r, gunMount, s.throwT, s.pitch);
   if (s.alive && s.roll > 0) {
     const tuck = Math.sin(Math.PI * s.roll);
     r.root.rotation.y = s.rollFacing + Math.PI;

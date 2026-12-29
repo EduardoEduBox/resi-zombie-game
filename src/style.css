@@ -935,6 +935,46 @@ h3 {
   opacity: 1;
 }
 
+/* Right of health and armor, drawn like the button on a touch screen: only a picture, and how many are left */
+#grenades {
+  position: absolute;
+  left: calc(100% + 16px);
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--plate);
+  color: var(--hud);
+  text-shadow: none;
+}
+
+#grenades.dry {
+  opacity: .5;
+}
+
+#grenades svg {
+  width: 58%;
+  height: 58%;
+  fill: currentColor;
+}
+
+#grenades strong,
+#throw::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 1.5em;
+  border-radius: 1em;
+  background: #1c1915;
+  color: #f4f1ea;
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: center;
+}
+
 /* The foot of the plate, so its corners are almost square */
 .energy {
   height: 10px;
@@ -989,25 +1029,6 @@ h3 {
 #ammo small {
   font-size: 25px;
   line-height: 1;
-}
-
-#slots {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-  justify-items: end;
-}
-
-#slots li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  opacity: .62;
-}
-
-#slots li.dry {
-  text-decoration: line-through;
 }
 
 #cross,
@@ -1314,6 +1335,16 @@ h3 {
   #second svg {
     height: 42px;
   }
+
+  #grenades {
+    width: 62px;
+    height: 62px;
+    bottom: 7px;
+  }
+
+  #grenades strong {
+    font-size: 18px;
+  }
 }
 
 @media (max-height: 640px) {
@@ -1566,15 +1597,7 @@ h3 {
 
 #throw::after {
   content: attr(data-n);
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  min-width: 1.5em;
-  border-radius: 1em;
-  background: #1c1915;
-  color: #f4f1ea;
   font-size: calc(11 * var(--u));
-  line-height: 1.5;
 }
 
 #roll {
@@ -1632,7 +1655,7 @@ body:not([data-online]) #scores {
   background: var(--charge);
 }
 
-[data-touch] #torch {
+[data-touch] :is(#torch, #grenades) { /* the buttons tell */
   display: none;
 }
 
@@ -1800,24 +1823,21 @@ body:not([data-online]) #scores {
   left: calc(50% - 106 * var(--u));
   bottom: var(--b);
   display: flex;
-  gap: 0;
   padding: calc(2 * var(--u));
   border-radius: calc(5 * var(--u));
   background: var(--glass);
+  list-style: none;
 }
 
 [data-touch] #slots li {
+  display: flex;
+  align-items: center;
   justify-content: center;
   width: calc(42 * var(--u));
   height: calc(34 * var(--u));
   border: calc(1.5 * var(--u)) solid #0000;
   border-radius: calc(5 * var(--u));
-  opacity: 1;
   pointer-events: auto;
-}
-
-[data-touch] #slots li:not([data-k]) { /* the grenades have a button */
-  display: none;
 }
 
 [data-touch] #slots svg {
