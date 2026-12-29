@@ -107,7 +107,7 @@ export function playEvent(game: Game, ev: GameEvent) {
       break;
     case 'toss': if (ev.k === 'launcher') game.grenadeView.leaves(ev.id, game.weapons.mouth(_p)); else game.grenadeView.thrown(ev.id, game.weapons.held); break;
     case 'boom':
-      fx.explosion(at(ev.p));
+      fx.explosion(at(ev.p), GRENADE.reach);
       game.stains.drop('dirt', at(ev.p), 4, '#0c0b0a');
       for (let i = 0; i < 9; i++) game.air.puff(at(ev.p, 0.5), { dark: 0.8, thick: 0.5, size: 1.3, grow: 1.6, life: 2.6, up: 1.3, spread: 2 });
       audio.boom(at(ev.p));

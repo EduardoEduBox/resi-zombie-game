@@ -13,9 +13,10 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
   two thirds of a second after the key. In third person the whole body throws, and teammates can be seen throwing too.
 - Both hands are busy meanwhile, so nobody shoots, aims, strikes or reloads until the throw is over, and a reload is called off.
   Throws take a little longer than before. Rolling holds the grenade back until you are on your feet again.
-- Grenades fly about half as far again. Their blast is the same.
+- The blast of grenades hurts zombies up to 10 m away, instead of 7, and looks larger too. So does that of the SMG's grenade launcher.
+  It is no more dangerous to whoever threw it than before.
 - Up to 3 grenades can be carried, instead of 6.
-- With a mouse, grenades are now shown right of health and armor as on phones: a picture and how many are left.
+- With a mouse, grenades are now shown on a plate of their own, right of health and armor: a picture and how many are left.
 
 ## 0.27.0
 

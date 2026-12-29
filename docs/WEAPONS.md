@@ -141,7 +141,8 @@ Everything about them is in `GRENADE` (`src/sim/weapons.ts`), the flight and the
 - A roll holds the grenade back until it is over. Whoever is dazed, caught or down before it has left the hand keeps it.
 - `src/throw.ts` has the motion, in first person (`HANDS`) and on a character (`BODY`). Its moments go as those of the knife do, so
   they follow `GRENADE`. The pin is on the grenade first and in the left hand afterwards; `makeThrower` works out how it lies in there.
-- How far it goes is up to `speed`, `lift`, `gravity` and `fuse` together: thrown harder without a longer `fuse`, it goes off in the air.
+- `reach` is how far the blast hurts zombies, also that of the launcher, and how large it looks (`Effects.explosion`). `danger` is
+  the same for whoever threw it, and does not follow `reach`.
 - The blast loses strength with distance, and walls and cars give cover. It hurts zombies and whoever threw it,
   never teammates.
 - Online the page only asks for a throw (`toss`), once it leaves the hand. Teammates see the arm from just before that, without the pin.

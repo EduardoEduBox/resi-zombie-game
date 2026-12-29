@@ -935,44 +935,21 @@ h3 {
   opacity: 1;
 }
 
-/* Right of health and armor, drawn like the button on a touch screen: only a picture, and how many are left */
-#grenades {
+.life {
+  position: relative;
+}
+
+/* Right of health and armor, and as tall as those with the energy below them */
+.life #grenades {
   position: absolute;
-  left: calc(100% + 16px);
-  bottom: 10px;
-  display: grid;
-  place-items: center;
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  background: var(--plate);
-  color: var(--hud);
-  text-shadow: none;
+  left: calc(100% + 12px);
+  top: 0;
+  bottom: 0;
+  border-radius: 8px;
 }
 
 #grenades.dry {
   opacity: .5;
-}
-
-#grenades svg {
-  width: 58%;
-  height: 58%;
-  fill: currentColor;
-}
-
-#grenades strong,
-#throw::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  min-width: 1.5em;
-  border-radius: 1em;
-  background: #1c1915;
-  color: #f4f1ea;
-  font-size: 23px;
-  font-weight: 400;
-  line-height: 1.5;
-  text-align: center;
 }
 
 /* The foot of the plate, so its corners are almost square */
@@ -1008,13 +985,14 @@ h3 {
   min-width: 178px;
 }
 
-/* Rounds for the second trigger: one of them instead of a word */
+/* Grenades, and rounds for the second trigger: one of them instead of a word */
+#grenades,
 #second {
   align-items: center;
   gap: 14px;
 }
 
-#second svg {
+:is(#grenades, #second) svg {
   height: 58px;
   fill: currentColor;
 }
@@ -1332,18 +1310,8 @@ h3 {
     font-size: 19px;
   }
 
-  #second svg {
+  :is(#grenades, #second) svg {
     height: 42px;
-  }
-
-  #grenades {
-    width: 62px;
-    height: 62px;
-    bottom: 7px;
-  }
-
-  #grenades strong {
-    font-size: 18px;
   }
 }
 
@@ -1597,7 +1565,15 @@ h3 {
 
 #throw::after {
   content: attr(data-n);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 1.5em;
+  border-radius: 1em;
+  background: #1c1915;
+  color: #f4f1ea;
   font-size: calc(11 * var(--u));
+  line-height: 1.5;
 }
 
 #roll {

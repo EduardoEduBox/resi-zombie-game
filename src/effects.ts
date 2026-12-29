@@ -138,15 +138,15 @@ export class Effects {
     }
   }
 
-  /** Fireball, smoke, flying dirt and a flash. */
-  explosion(pos: Point) {
+  /** Fireball, smoke, flying dirt and a flash. @param reach metres up to which it hurts, so that it looks as large as it is */
+  explosion(pos: Point, reach: number) {
     const p = new THREE.Vector3().copy(pos);
     const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: look.plain ? new THREE.Color('#ffb347') : new THREE.Color('#ff9a3c').multiplyScalar(8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.copy(p).y += 0.4;
     this.scene.add(m);
-    this.rings.push({ m, t: 0, radius: 3.2 });
+    this.rings.push({ m, t: 0, radius: reach * 0.46 });
     const y = this.nav.floorBelow(p);
-    if (Number.isFinite(y)) this.shockwave({ x: p.x, y, z: p.z }, 6, '#c9b48c');
+    if (Number.isFinite(y)) this.shockwave({ x: p.x, y, z: p.z }, reach * 0.86, '#c9b48c');
     this.burst(p, { n: 34, color: '#ffc04d', shine: 6, speed: 9, size: 0.13, life: 0.45, gravity: 6 });
     this.burst(p, { n: 26, color: '#ff6a2b', shine: 4, speed: 6, size: 0.17, life: 0.6, gravity: 2 });
     this.burst(p, { n: 30, color: '#4a4742', speed: 2.6, size: 0.34, life: 1.5, gravity: -1.2 });

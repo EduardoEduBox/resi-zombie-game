@@ -110,7 +110,7 @@ export const describeSupply = (kind: SupplyKind, guns: readonly GunKind[]) => su
  * the hand, with its pin pulled by then; fuse: seconds from there to the blast; speed and lift: of the throw;
  * reach: metres of the blast; danger and own: metres and damage for the thrower.
  */
-export const GRENADE = { drop: 1, wave: 3, max: 3, rate: 1.1, leaves: 0.65, fuse: 2, speed: 22, lift: 4, gravity: 16, reach: 7, damage: 300, danger: 4.5, own: 45 };
+export const GRENADE = { drop: 1, wave: 3, max: 3, rate: 1.1, leaves: 0.65, fuse: 2, speed: 16, lift: 3, gravity: 16, reach: 10, damage: 300, danger: 4.5, own: 45 };
 export const describeGrenades = (n: number) => `+${n} grenade${n === 1 ? '' : 's'}`;
 
 /**

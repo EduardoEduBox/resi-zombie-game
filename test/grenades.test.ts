@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { flyGrenade, type Grenade } from '../src/sim/grenades.ts';
 import { TICK, type ServerMessage } from '../src/sim/protocol.ts';
 import type { Triple } from '../src/sim/util.ts';
 import { GRENADE } from '../src/sim/weapons.ts';
@@ -102,15 +101,22 @@ test('nobody carries more than three', () => {
   assert.equal(player.grenades, 3);
 });
 
-test('a throw goes far, and is over before the grenade is, up to where one aims to reach furthest', () => {
-  const flat = { raycast: (o: THREE.Vector3, d: THREE.Vector3, far: number) => (d.y < 0 && o.y / -d.y <= far ? { distance: o.y / -d.y, point: o.clone().addScaledVector(d, o.y / -d.y), face: { normal: new THREE.Vector3(0, 1, 0) } } as THREE.Intersection : null) };
-  /** How far away and how high it goes off, thrown at this angle on flat ground. */
-  const thrown = (up: number) => {
-    const g: Grenade = { id: 1, kind: 'grenade', pos: new THREE.Vector3(0, 1.62, 0), v: new THREE.Vector3(Math.cos(up) * GRENADE.speed, Math.sin(up) * GRENADE.speed + GRENADE.lift, 0), t: 0 };
-    while (g.t < GRENADE.fuse) flyGrenade(g, TICK, flat);
-    return g.pos;
+test('the blast hurts less the further away, up to its reach', () => {
+  const { room, player } = setup(), at = player.pos.clone(), { nav } = room.world;
+  const hurt = (far: number) => {
+    room.horde.clear();
+    const zombie = room.horde.spawn('walker', at.x + far, at.z, 100), full = zombie.hp;
+    zombie.pos.y = at.y;
+    zombie.update = () => true;
+    room.grenades.toss(player, at.clone().setY(nav.heightAt(at.x, at.z, at.y) + 0.3), new THREE.Vector3());
+    const [g] = room.grenades.list;
+    g.t = GRENADE.fuse;
+    g.v.set(0, 0, 0);
+    room.grenades.update(1e-3);
+    return full - zombie.hp;
   };
-  assert.ok(thrown(0).x > 22, `${thrown(0).x} m straight ahead`);
-  const best = Array.from({ length: 10 }, (_, i) => thrown(i * 0.1)).reduce((a, b) => (b.x > a.x ? b : a));
-  assert.ok(best.x > 33 && best.y < GRENADE.reach / 2, `${best.x} m at best, ${best.y} m up`);
+  const [near, half, edge, beyond] = [0.1, 0.5, 0.95, 1.05].map((part) => hurt(part * GRENADE.reach));
+  assert.equal(near, GRENADE.damage);
+  assert.ok(near > half && half > edge && edge > 0, `${near}, ${half}, ${edge}`);
+  assert.equal(beyond, 0);
 });
