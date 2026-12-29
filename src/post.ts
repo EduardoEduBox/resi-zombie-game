@@ -12,7 +12,7 @@ import { LIT, look } from './surfaces.ts';
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 type Uniforms = Record<string, THREE.IUniform>;
-const quad = (fragmentShader: string, uniforms: Uniforms, defines = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false }));
+const quad = (fragmentShader: string, uniforms: Uniforms, defines = {}, vertexShader = VERTEX) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false }));
 const target = (type: THREE.TextureDataType = THREE.HalfFloatType, format: THREE.PixelFormat = THREE.RGBAFormat) => new THREE.WebGLRenderTarget(1, 1, { type, format, depthBuffer: false });
 
 const DEPTH = /* glsl */`
@@ -60,10 +60,15 @@ const EYE = /* glsl */`
     gl_FragColor = vec4(mix(was > 0.0 ? was : now, now, was > 0.0 ? speed : 1.0), 0.0, 0.0, 1.0);
   }
 `;
+/** How far the eye has opened is the same for all pixels, so it is worked out only at the corners. */
+const OPEN = /* glsl */`
+  varying vec2 vUv; flat varying float open; uniform sampler2D eye; uniform float key;
+  void main() { vUv = uv; open = 1.2 * clamp(pow(key / max(texture2D(eye, vec2(0.5)).r, 0.001), 0.35), 0.72, 1.7); gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
 const FINISH = /* glsl */`
-  varying vec2 vUv;
-  uniform sampler2D tex, shade, bloom, wide, eye; uniform lowp sampler3D lut;
-  uniform vec2 size, shadeSize; uniform vec4 lens; uniform mat3 turned; uniform float blur, hurt, time, key;
+  varying vec2 vUv; flat varying float open;
+  uniform sampler2D tex, shade, bloom, wide; uniform lowp sampler3D lut;
+  uniform vec2 size, shadeSize; uniform vec4 lens; uniform mat3 turned; uniform float blur, hurt, time, rough;
   vec3 aces(vec3 c) {
     c = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (c / 0.6);
     c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
@@ -90,13 +95,13 @@ const FINISH = /* glsl */`
       c *= mix(a, 1.0, smoothstep(${LIT.toFixed(1)}, ${(LIT + 1).toFixed(1)}, max(c.r, max(c.g, c.b))));
     #endif
     c += texture2D(bloom, uv).rgb * 0.16 + texture2D(wide, uv).rgb * 0.13;
-    float seen = texture2D(eye, vec2(0.5)).r;
-    c = aces(c * 1.2 * clamp(pow(key / max(seen, 0.001), 0.35), 0.72, 1.7));
-    c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+    c = aces(c * open);
+    vec3 r1 = sqrt(c), r2 = sqrt(r1);
+    c = max(0.662002687 * r1 + 0.68412206 * r2 - 0.323583601 * sqrt(r2) - 0.022541147 * c, 0.0); // the curve of a screen, without the slow pow()
     c = texture(lut, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
     c *= 1.0 - smoothstep(0.12, 0.62, out2) * 0.55;
     float grain = fract(sin(dot(gl_FragCoord.xy + fract(time) * 71.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    gl_FragColor = vec4(c + grain * (0.035 - 0.02 * dot(c, vec3(0.33))), 1.0);
+    gl_FragColor = vec4(c + grain * mix(1.0 / 255.0, 0.035 - 0.02 * dot(c, vec3(0.33)), rough), 1.0) /* a trace always stays: it hides steps between dark colours */;
   }
 `;
 
@@ -163,7 +168,7 @@ class Gather extends Pass {
 class Finish extends Pass {
   uniforms: Uniforms;
   quad: FullScreenQuad;
-  constructor(uniforms: Uniforms) { super(); this.uniforms = uniforms; this.quad = quad(FINISH, uniforms, { SHADED: '' }); }
+  constructor(uniforms: Uniforms) { super(); this.uniforms = uniforms; this.quad = quad(FINISH, uniforms, { SHADED: '' }, OPEN); }
   override render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
     this.uniforms.tex.value = read.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : write);
@@ -171,8 +176,8 @@ class Finish extends Pass {
   }
 }
 
-/** Shares of the size of the screen that are drawn, from sharp to fast. */
-const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
+/** Shares of the size of the screen that are drawn, from sharp to fast. The first also has the better, slower smoothing of edges. */
+const SCALES = [1, 1, 0.85, 0.72, 0.6, 0.5];
 const GOAL = 1000 / 60;
 
 export class Picture {
@@ -190,26 +195,44 @@ export class Picture {
   #level = 0;
   #best = 0; // the sharpest of SCALES it may use
   #size = new THREE.Vector2(1, 1);
+  #sharp = { value: 0 };
   #turn = new THREE.Matrix4();
   #was = new THREE.Matrix4();
   // The pace of the last frames, and how long to wait before trying a sharper picture again.
-  #slow = 0; #count = 0; #calm = 0; #patience = 4; #tried = false;
+  #slow = 0; #count = 0; #sum = 0; #calm = 0; #patience = 4; #tried = false;
 
   /** Smears the picture when the view turns. */
   motion = true;
+  /** Grain like that of a film. */
+  grain = true;
   scene: THREE.Scene;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.scene = scene;
     this.renderer = renderer;
     this.camera = camera;
-    const buffer = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }), v = () => ({ value: new THREE.Vector2() });
-    this.composer = new EffectComposer(renderer, buffer);
+    const v = () => ({ value: new THREE.Vector2() });
+    // The scene needs light brighter than white and its depth. The finished picture does not, and takes half the memory.
+    const { composer } = (this.composer = new EffectComposer(renderer, target(THREE.UnsignedByteType)), this);
+    composer.renderTarget2.dispose();
+    composer.renderTarget2 = composer.readBuffer = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
     this.composer.setPixelRatio(1);
+    const smooth = this.smooth as unknown as Record<'_edgesRT' | '_weightsRT', THREE.WebGLRenderTarget>;
+    smooth._edgesRT.texture.type = smooth._weightsRT.texture.type = THREE.UnsignedByteType; // as its shaders were made for
     this.finish = new Finish({
       tex: { value: null }, shade: { value: this.gather.shade.texture }, bloom: { value: this.gather.halo[1].texture }, wide: { value: this.gather.halo[3].texture }, eye: { value: null }, lut: { value: colours() },
-      size: v(), shadeSize: v(), lens: { value: this.gather.lens }, turned: { value: new THREE.Matrix3() }, blur: { value: 0 }, hurt: { value: 0 }, time: { value: 0 }, key: { value: 0.18 },
+      size: v(), shadeSize: v(), lens: { value: this.gather.lens }, turned: { value: new THREE.Matrix3() }, blur: { value: 0 }, hurt: { value: 0 }, time: { value: 0 }, key: { value: 0.18 }, rough: { value: 1 },
     });
+    // Drawn on fewer pixels, the picture gets back some of its edges.
+    const { material } = this.rough;
+    material.uniforms.sharp = this.#sharp;
+    material.fragmentShader = material.fragmentShader.replace('uniform vec2 resolution;', 'uniform vec2 resolution; uniform float sharp;').replace(/(gl_FragColor = )([^;]+);/, `vec4 done = $2;
+      if (sharp > 0.0) {
+        vec3 a = texture2D(tDiffuse, vUv + vec2(resolution.x, 0.0)).rgb, b = texture2D(tDiffuse, vUv - vec2(resolution.x, 0.0)).rgb, c = texture2D(tDiffuse, vUv + vec2(0.0, resolution.y)).rgb, d = texture2D(tDiffuse, vUv - vec2(0.0, resolution.y)).rgb;
+        vec3 low = min(min(a, b), min(c, d)), high = max(max(a, b), max(c, d)); // never beyond what lies around it, so that no edge gets a halo
+        done.rgb = clamp(done.rgb + (done.rgb * 4.0 - a - b - c - d) * sharp, min(low, done.rgb), max(high, done.rgb));
+      }
+      $1done;`);
     for (const p of [new RenderPass(scene, camera), this.gather, this.finish, this.smooth, this.rough]) this.composer.addPass(p);
   }
 
@@ -219,10 +242,8 @@ export class Picture {
     renderer.toneMapping = look.plain ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     renderer.toneMappingExposure = look.plain ? 1.2 : 1;
     this.gather.shaded = on;
-    this.smooth.enabled = level > 1;
-    this.rough.enabled = level < 2;
-    this.#best = this.#level = on ? 0 : 1;
-    this.scale = SCALES[this.#level]; // resize() comes next
+    this.#best = level > 1 ? 0 : on ? 1 : 2;
+    this.#use(this.#best); // resize() comes next
     const m = this.finish.quad.material as THREE.ShaderMaterial;
     if (on === 'SHADED' in m.defines) return;
     if (on) m.defines.SHADED = ''; else delete m.defines.SHADED;
@@ -244,22 +265,31 @@ export class Picture {
     this.composer.setSize(Math.max(2, Math.round(w * this.scale)), Math.max(2, Math.round(h * this.scale)));
     this.finish.uniforms.shadeSize.value.set(1 / this.gather.shade.width, 1 / this.gather.shade.height);
   }
+  #use(level: number) {
+    this.#level = level;
+    this.scale = SCALES[level];
+    this.#sharp.value = (1 - this.scale) * 0.6;
+    this.smooth.enabled = level === 0;
+    this.rough.enabled = level > 0;
+  }
   setScale(k: number) { this.scale = k; this.setSize(this.#size.x, this.#size.y); }
 
   /** Draws fewer pixels when frames take too long, and more again once there is time to spare. */
   pace(ms: number) {
     if (look.plain || ms <= 0 || ms > 200) return; // the page was in the background
     this.#count++;
+    this.#sum += ms;
     if (ms > GOAL * 1.18) this.#slow++;
     if (this.#count < 40) return;
-    const share = this.#slow / this.#count;
+    const share = this.#slow / this.#count, far = this.#sum / this.#count > GOAL * 1.6 ? 2 : 1; // much too slow: no time to lose
     this.#calm = share < 0.08 ? this.#calm + (this.#count * GOAL) / 1000 : 0;
-    this.#slow = this.#count = 0;
+    this.#slow = this.#count = this.#sum = 0;
     if (share > 0.35 && this.#level < SCALES.length - 1) {
       if (this.#tried) this.#patience = Math.min(60, this.#patience * 2); // the sharper picture was too much
       this.#tried = false;
-      this.setScale(SCALES[++this.#level]);
-    } else if (this.#calm > this.#patience && this.#level > this.#best) { this.#calm = 0; this.#tried = true; this.setScale(SCALES[--this.#level]); }
+      this.#use(Math.min(SCALES.length - 1, this.#level + far));
+      this.setScale(this.scale);
+    } else if (this.#calm > this.#patience && this.#level > this.#best) { this.#calm = 0; this.#tried = true; this.#use(this.#level - 1); this.setScale(this.scale); }
   }
 
   render(dt: number, time: number) {
@@ -273,8 +303,10 @@ export class Picture {
     this.#was.extractRotation(camera.matrixWorld);
     u.blur.value = this.motion && dt > 0 ? Math.min(1, 0.008 / dt) : 0; // as if the shutter were open for that long
     this.hurt *= Math.exp(-dt * 2.6);
-    u.hurt.value = this.hurt; u.time.value = time; u.eye.value = gather.level;
-    this.composer.render(dt);
+    u.hurt.value = this.hurt; u.time.value = time; u.rough.value = this.grain ? 1 : 0; u.eye.value = gather.level;
+    const { composer } = this;
+    composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; // some passes leave them the other way round
+    composer.render(dt);
   }
 }
 const _m = new THREE.Matrix4();

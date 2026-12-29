@@ -74,6 +74,7 @@ export class Grenades {
     const { world, horde, players } = this.host, kills: Wound[] = [];
     this.host.emit({ e: 'boom', id, p: xyz(pos) });
     _c.copy(pos).setY(pos.y + 0.25);
+    this.host.ball.blast(pos, GRENADE.reach, by.id);
     let hits = 0;
     for (const zombie of [...horde.list]) {
       if (!zombie.alive) continue;

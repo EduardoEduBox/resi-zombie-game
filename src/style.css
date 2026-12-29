@@ -314,6 +314,12 @@ button.primary:hover {
   font-size: 13px;
 }
 
+#gpu {
+  margin: 0;
+  color: #d3d2cc;
+  font-size: 13px;
+}
+
 .levels input {
   accent-color: var(--lamp);
 }

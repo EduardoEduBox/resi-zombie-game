@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import condoUrl from '../condo.glb?url';
 import { facadeShape, groundShape, shutShape } from './facade.ts';
+import { entranceGround, entranceThings, signTexture, signs } from './entrance.ts';
+import { courtFloor, courtTexture, courtThings, nets } from './court.ts';
 import { Halls } from './hall.ts';
 import { SURFACES, surfaceId, surfaceMaterial, type Surface, type SurfaceMaterial } from './surfaces.ts';
-import { SITES, clearLots, onLot } from './sim/building.ts';
+import { GATE, SITES, clearLots, onLot } from './sim/building.ts';
 import { Collision, MAP_OFFSET, MAP_SCALE } from './sim/collision.ts';
 import type { Prop } from './props.ts';
 import { agedMaterial } from './weathering.ts';
@@ -12,6 +14,41 @@ import { agedMaterial } from './weathering.ts';
 const _box = new THREE.Box3();
 const _from = new THREE.Vector3();
 type MapMesh = THREE.Mesh<THREE.BufferGeometry, SurfaceMaterial>;
+/** A large shape in parts of so many metres, so that those out of sight are not drawn. */
+function inBlocks(whole: THREE.BufferGeometry, side = 30): THREE.BufferGeometry[] {
+  const at = whole.attributes.position, blocks = new Map<string, number[]>();
+  for (let i = 0; i < at.count; i += 3) {
+    const key = `${Math.floor(at.getX(i) / side)},${Math.floor(at.getZ(i) / side)}`, list = blocks.get(key);
+    if (list) list.push(i); else blocks.set(key, [i]);
+  }
+  return [...blocks.values()].map((list) => {
+    const part = new THREE.BufferGeometry();
+    for (const [name, { array, itemSize }] of Object.entries(whole.attributes)) {
+      const out = new Float32Array(list.length * 3 * itemSize);
+      list.forEach((i, k) => out.set((array as Float32Array).subarray(i * itemSize, (i + 3) * itemSize), k * 3 * itemSize));
+      part.setAttribute(name, new THREE.BufferAttribute(out, itemSize));
+    }
+    const kind = part.attributes.part; // in order: close by, close by and for shadows, always, from afar
+    if (kind) {
+      const n = [0, 0, 0, 0];
+      for (let i = 0; i < kind.count; i++) n[kind.getX(i)]++;
+      part.deleteAttribute('part');
+      part.userData.parts = n;
+      part.setDrawRange(0, n[0] + n[1] + n[2]);
+    }
+    return part;
+  });
+}
+/** Metres from which the simpler needles of a tree do. */
+const PLAIN_NEEDLES = 20;
+/** Chooses the part of a shape from inBlocks() to be drawn. */
+function choose(m: THREE.Mesh) {
+  const { geometry: g } = m, [near, thin, always, far] = g.userData.parts as number[], box = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!);
+  m.onBeforeRender = (_r, _s, eye) => { if (box.distanceToPoint(m.worldToLocal(_from.setFromMatrixPosition(eye.matrixWorld))) < PLAIN_NEEDLES) g.setDrawRange(0, near + thin + always); else g.setDrawRange(near + thin, always + far); };
+  // Half of the needles are enough for the shadow, and lamps hang below them.
+  m.onBeforeShadow = (_r, _o, _c, light) => (light as THREE.PerspectiveCamera).isPerspectiveCamera ? g.setDrawRange(near + thin, always) : g.setDrawRange(near, thin + always);
+}
+
 /** A picture of the map from above; x0, z0 and span place it in the world, in metres. */
 export interface Minimap { canvas: HTMLCanvasElement; x0: number; z0: number; span: number }
 
@@ -51,6 +88,8 @@ export class World extends Collision {
   halls!: Halls;
   /** The buildings and their lots, which are drawn in place of a part of the scan. */
   built: THREE.Mesh[] = [];
+  /** What stands at the entrance. */
+  things: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene) {
     super();
@@ -147,8 +186,8 @@ export class World extends Collision {
 
   /** What is at a place that a ray going this way hits: something with a sound and look of its own, or else concrete. */
   surfaceAt(at: THREE.Vector3, dir: THREE.Vector3): 'metal' | 'wood' | 'leaf' | 'concrete' {
-    const ray = new THREE.Raycaster(_from.copy(at).addScaledVector(dir, -0.15), dir, 0, 0.35), hit = ray.intersectObjects(this.meshes.filter((m) => m.name === 'pieces'), false)[0];
-    const surf = hit?.face && (hit.object as MapMesh).geometry.attributes.surf, name = surf ? SURFACES[surf.getX(hit.face!.a)] : 'concrete';
+    const ray = new THREE.Raycaster(_from.copy(at).addScaledVector(dir, -0.15), dir, 0, 0.35), hit = ray.intersectObjects<THREE.Mesh>([...this.meshes.filter((m) => m.name === 'pieces'), ...this.things], false)[0];
+    const surf = hit?.face && hit.object.geometry.attributes.surf, name = surf ? SURFACES[surf.getX(hit.face!.a)] : 'concrete';
     return name === 'metal' || name === 'paint' || name === 'glass' ? 'metal' : name === 'wood' || name === 'leaf' ? name : 'concrete';
   }
 
@@ -226,6 +265,13 @@ export class World extends Collision {
       return place;
     });
     this.halls = new Halls(inside, places, shutShape());
+    const gate = new THREE.Group(), leaves = surfaceMaterial({ fixed: true, side: THREE.DoubleSide }), sign = surfaceMaterial({ fixed: true, of: 'tile', map: signTexture(aniso), vertexColors: false });
+    gate.position.set(GATE.site.x, 0, GATE.site.z);
+    gate.rotation.y = GATE.site.turn;
+    this.things = [...inBlocks(entranceThings(this.forecourt)), ...inBlocks(courtThings(this.forecourt), 14)].map((g) => solid(g, leaves));
+    for (const m of this.things) if (m.geometry.userData.parts) choose(m);
+    gate.add(...inBlocks(entranceGround(this.forecourt)).map((g) => solid(g, material)), ...this.things, solid(signs(this.forecourt), sign), solid(courtFloor(), surfaceMaterial({ fixed: true, of: 'concrete', puddles: true, map: courtTexture(aniso), vertexColors: false })), nets());
+    places.push(gate);
     this.scene.add(...places, solid(groundShape(this.edges), material), this.halls.light);
     for (const p of places) p.updateMatrixWorld(true);
   }

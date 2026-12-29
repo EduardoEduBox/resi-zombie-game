@@ -5,6 +5,19 @@ import { KNIFE, WEAPONS, costOf, type Blow, type GunKind, type SecondaryKind } f
 
 // Gunshots are recordings, one file per shot; everything else is synthesised.
 const files = import.meta.glob<string>('./sons/*.wav', { eager: true, query: '?url', import: 'default' });
+/** Recorded voices of the zombies, by the start of the file's name. A voice without files stays synthesised. */
+const cries = import.meta.glob<string>('./sons/zumbis/*.mp3', { eager: true, query: '?url', import: 'default' });
+const VOICES = {
+  walker: 'andarilho', runner: 'saltador', bloater: 'inchado', flyer: 'harpia', brute: 'brutamontes', bull: 'touro',
+  leap: 'pulo', swoop: 'mergulho', spit: 'acido', boss: 'chefe', punch: 'soco', charge: 'investida', death: 'morte', bossDeath: 'morte-chefe',
+} as const;
+type Voice = keyof typeof VOICES;
+/** All files are equally loud. These keep zombies below the guns, and those that are heard all the time lowest. */
+const VOICE_VOLUME: Record<Voice, number> = {
+  walker: 0.16, runner: 0.15, bloater: 0.2, flyer: 0.12, brute: 0.28, bull: 0.32,
+  leap: 0.2, swoop: 0.2, spit: 0.24, boss: 0.42, punch: 0.34, charge: 0.36, death: 0.17, bossDeath: 0.38,
+};
+const CROWD = 5; // voices at once, so that a horde does not add up to a roar
 const urls = (name: string) => Object.keys(files).filter((f) => f.startsWith(`./sons/${name}`)).map((f) => files[f]);
 /** What there are recordings of. */
 type Loud = GunKind | 'grenade';
@@ -37,6 +50,9 @@ export class Audio {
   last: Record<string, number> = {};
   lastTake = -1;
   shots: Partial<Record<Loud, AudioBuffer[]>> = {};
+  voices: Partial<Record<Voice, AudioBuffer[]>> = {};
+  #last: Partial<Record<Voice, number>> = {};
+  #talking = 0;
   // The listener's place and direction.
   lx = 0;
   lz = 0;
@@ -57,6 +73,11 @@ export class Audio {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.#ambience();
     this.#music();
+    for (const [voice, name] of Object.entries(VOICES) as [Voice, string][]) {
+      const list = Object.keys(cries).filter((f) => new RegExp(`/${name}\\d+\\.mp3$`).test(f)).map((f) => cries[f]);
+      Promise.all(list.map(async (u) => ctx.decodeAudioData(await (await fetch(u)).arrayBuffer())))
+        .then((b) => { if (b.length) this.voices[voice] = b; }, (e) => console.warn(`No recording for ${voice}`, e));
+    }
     for (const [kind, list] of Object.entries(SHOTS) as [Loud, string[]][]) {
       Promise.all(list.map(async (u) => ctx.decodeAudioData(await (await fetch(u)).arrayBuffer())))
         .then((b) => { this.shots[kind] = b; }, (e) => console.warn(`No recording for ${kind}`, e)); // the synthesised shot stays
@@ -241,8 +262,26 @@ export class Audio {
     this.#tone(o, { dur: 0.24, type: 'sawtooth', from: 210, to: 95, vol: 0.4 });
     this.#hiss(o, { dur: 0.16, from: 1200, to: 200, vol: 0.7 });
   }
+  /** Plays a recorded voice, or says that there is none. @param must be heard even when many others are */
+  #cry(voice: Voice, pos: Spot, must = false, reach = 30) {
+    const takes = this.voices[voice];
+    if (!takes) return false;
+    if (!must && this.#talking >= CROWD) return true;
+    const s = this.ctx!.createBufferSource();
+    const last = this.#last[voice] ?? 0, take = takes.length > 1 ? (last + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length : 0; // never the same twice in a row
+    this.#last[voice] = take;
+    s.buffer = takes[take];
+    s.playbackRate.value = 0.92 + Math.random() * 0.16;
+    s.connect(this.#out(pos, VOICE_VOLUME[voice], reach));
+    s.onended = () => { this.#talking--; };
+    this.#talking++;
+    s.start();
+    return true;
+  }
   groan(type: ZombieType, pos: Spot, dying = false) {
     if (!this.#ready('groan', dying ? 0.05 : 0.35)) return;
+    const boss = type === 'brute' || type === 'bull';
+    if (this.#cry(dying ? (boss ? 'bossDeath' : 'death') : type, pos, dying && boss, boss ? 45 : 30)) return;
     const ctx = this.ctx!;
     const base = { walker: 95, runner: 210, bloater: 52, flyer: 330, brute: 42, bull: 58 }[type] * (0.85 + Math.random() * 0.3);
     const dur = dying ? 0.6 : 0.9 + Math.random() * 0.6;
@@ -256,8 +295,9 @@ export class Audio {
       wob.connect(wg).connect(o.frequency); wob.start(); wob.stop(ctx.currentTime + dur);
     }
   }
-  shriek(pos: Spot) {
+  shriek(pos: Spot, type?: ZombieType) {
     if (!this.#ready('shriek', 0.15)) return;
+    if (this.#cry(type === 'flyer' ? 'swoop' : 'leap', pos, true)) return; // the warning to step aside
     const o = this.#out(pos, 0.3);
     this.#tone(o, { dur: 0.45, type: 'sawtooth', from: 1300, to: 420, vol: 0.4, attack: 0.03 });
     this.#hiss(o, { dur: 0.4, type: 'bandpass', from: 3200, to: 1200, q: 2, vol: 0.8 });
@@ -265,6 +305,7 @@ export class Audio {
   swipe(pos: Spot) { if (this.#ready('swipe', 0.08)) this.#hiss(this.#out(pos, 0.3, 14), { dur: 0.16, type: 'bandpass', from: 900, to: 2600, q: 1.2 }); }
   spit(pos: Spot) {
     if (!this.#ready('spit')) return;
+    if (this.#cry('spit', pos, true)) return;
     const o = this.#out(pos, 0.6);
     this.#hiss(o, { dur: 0.35, type: 'bandpass', from: 500, to: 1600, q: 2 });
     this.#tone(o, { dur: 0.35, type: 'sawtooth', from: 85, to: 45, vol: 0.4 });
@@ -276,9 +317,12 @@ export class Audio {
     this.#tone(o, { dur: 0.6, from: 110, to: 26 });
     this.#hiss(o, { dur: 0.5, from: 1200, to: 90, vol: 0.8 });
   }
+  /** A brute strains as it hits. */
+  punch(pos: Spot) { if (this.#ready('punch', 0.2)) this.#cry('punch', pos, true, 40); }
   /** A brute, heard across the whole map. */
   roar(pos: Spot) {
     if (!this.#ready('roar', 0.4)) return;
+    if (this.#cry('boss', pos, true, 90)) return;
     const o = this.#out(pos, 1, 90);
     for (const [hz, v] of [[92, 0.7], [137, 0.45], [61, 0.7]]) this.#tone(o, { dur: 1.5, type: 'sawtooth', from: hz * 1.35, to: hz * 0.6, vol: v * 0.5, attack: 0.16 });
     this.#hiss(o, { dur: 1.4, type: 'bandpass', from: 900, to: 260, q: 1.4, vol: 1 });
@@ -286,6 +330,7 @@ export class Audio {
   /** A bull before it charges: a snort, then a bellow that rises for as long as it paws the ground. */
   bellow(pos: Spot) {
     if (!this.#ready('bellow', 0.4)) return;
+    if (this.#cry('charge', pos, true, 70)) return;
     const o = this.#out(pos, 1, 70);
     for (const t of [0, 0.42]) this.#hiss(o, { t, dur: 0.3, type: 'bandpass', from: 1400, to: 380, q: 1.1, vol: 0.9 });
     for (const [hz, v] of [[58, 0.6], [87, 0.4], [118, 0.25]]) this.#tone(o, { t: 0.7, dur: 1.4, type: 'sawtooth', from: hz * 0.8, to: hz * 1.7, vol: v * 0.6, attack: 0.5 });
@@ -295,6 +340,20 @@ export class Audio {
     const o = this.#out(pos, 0.9, 45);
     this.#hiss(o, { dur: 0.45, from: 2400, to: 160 });
     this.#tone(o, { dur: 0.3, from: 130, to: 38, vol: 0.8 });
+  }
+  /** A football that is kicked or bounces, at so many m/s. */
+  ball(pos: Spot, speed: number) {
+    if (!this.#ready('ball', 0.05)) return;
+    const o = this.#out(pos, 0.12 + Math.min(speed, 16) * 0.03, 25);
+    this.#tone(o, { dur: 0.13, from: 210, to: 78, vol: 0.9 });
+    this.#hiss(o, { dur: 0.05, from: 1500, to: 300, vol: 0.45 });
+  }
+  /** The net, then a whistle. */
+  goal(pos: Spot) {
+    if (!this.#ready('goal', 0.5)) return;
+    const o = this.#out(pos, 0.4, 40);
+    this.#hiss(o, { dur: 0.3, type: 'bandpass', from: 2600, to: 900, q: 1, vol: 0.8 });
+    for (const [t, dur] of [[0.25, 0.14], [0.46, 0.5]]) for (const hz of [2350, 2410]) this.#tone(o, { t, dur, type: 'triangle', from: hz, to: hz * 0.985, vol: 0.22, attack: 0.02 });
   }
   pickup() { if (this.#ready('pickup')) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
   wave(start: boolean) {

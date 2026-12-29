@@ -35,10 +35,10 @@ async function wake(): Promise<{ state: string; log?: string[] } | null> {
 /** Takes one line of what happens while the server starts, and who says so. */
 export type Report = (from: 'ec2' | 'boot' | 'game', text: string) => void;
 const INSTANCE: Record<string, string> = {
-  stopped: 'stopped, because nobody was playing. Starting it takes about a minute',
-  stopping: 'stopping. It can only be started once it is off',
-  pending: 'pending',
-  running: 'running',
+  stopped: 'desligado, porque ninguém estava jogando. Ligar leva cerca de um minuto',
+  stopping: 'desligando. Só dá para ligar depois que terminar',
+  pending: 'ligando',
+  running: 'ligado',
 };
 
 /** The connection to the server. */
@@ -80,11 +80,11 @@ export class Net {
         for (const line of answer?.log ?? []) say('boot', line);
         return answer;
       });
-      if (await this.reach()) { say('game', 'connected'); return true; }
+      if (await this.reach()) { say('game', 'conectado'); return true; }
       const answer = await asked;
       if (turn !== this.turn) break;
       if ((first && !answer) || performance.now() - since > WAKE_FOR) throw new Error('unreachable');
-      if (answer?.state === 'running') say('game', 'does not answer yet');
+      if (answer?.state === 'running') say('game', 'ainda não respondeu');
       await wait(2500);
     }
     return false;

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { seeded } from './sim/util.ts';
 import { shared } from './surfaces.ts';
 
 // The textures of src/surfaces.ts, drawn once by the graphics card while the game loads: nothing to download. Each of the
-// eight layers starts over without a seam. One texture has the colour of what shows through where a surface is worn
+// nine layers starts over without a seam. One texture has the colour of what shows through where a surface is worn
 // (as its square root, for finer dark tones) and how early it wears. The other has relief, roughness and shade.
 
-const SIZE = 512, LAYERS = 8;
+const SIZE = 512, LAYERS = 9;
 
 const NOISE = /* glsl */`
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -80,6 +81,13 @@ const LOOKS = /* glsl */`
       o.high = 0.4 + 0.2 * smoothstep(0.0, 0.3, pore) + 0.25 * fine + vein * 0.12 - rot * 0.2 * fine;
       o.shade = 0.52 + 0.3 * (c - 0.5) + 0.16 * (fine - 0.5) - 0.1 * (1.0 - smoothstep(0.0, 0.2, pore));
       o.under = mix(vec3(0.17, 0.05, 0.075), vec3(0.075, 0.07, 0.035), rot); o.early = max(vein * 0.72, rot * 0.7) + 0.12 * mid; o.rough = 0.3 + 0.5 * c;
+    } else if (layer == 8) { // paving stones: rows of blocks, none quite straight, with sand between them
+      vec2 q = bend(p, 9.0, 0.022); float row = floor(q.y * 30.0), n = 20.0, y = fract(q.y * 30.0), x = q.x * n + hash(vec2(mod(row, 30.0), 5.0)), i = floor(x);
+      float l = (hash(vec2(mod(i, n), mod(row, 30.0))) - 0.5) * 0.36, r = (hash(vec2(mod(i + 1.0, n), mod(row, 30.0))) - 0.5) * 0.36, f = fract(x);
+      float one = f < l ? i - 1.0 : f > 1.0 + r ? i + 1.0 : i, side = min(abs(f - l), abs(1.0 + r - f)) / n * 30.0, gap = min(side, min(y, 1.0 - y)) + (fine - 0.5) * 0.16;
+      float stone = smoothstep(0.1, 0.24, gap), tone = hash(vec2(mod(one, n), mod(row, 30.0)) + 17.0);
+      o.high = 0.25 + stone * (0.5 + 0.16 * (tone - 0.5)) + 0.12 * fine; o.shade = 0.42 + 0.34 * (tone - 0.5) + 0.2 * (fine - 0.5);
+      o.under = mix(vec3(0.42, 0.36, 0.27), vec3(0.6, 0.53, 0.41), fine); o.early = (1.0 - stone) * 0.95; o.rough = 0.6 - 0.15 * stone + 0.2 * (fine - 0.5);
     } else { // earth and leaves
       float clump = cells(p, 22.0), blade = cloud(p, vec2(70.0));
       o.high = 0.3 + 0.35 * blade + 0.3 * smoothstep(0.0, 0.5, clump); o.shade = 0.42 + 0.7 * (blade - 0.5) + 0.35 * (c - 0.5) + 0.12 * smoothstep(0.0, 0.4, clump);
@@ -89,7 +97,20 @@ const LOOKS = /* glsl */`
   }
 `;
 
-const RISE = [2.6, 2.2, 3.4, 1.8, 2.6, 3, 2.4, 4]; // how steep the relief of each layer looks
+const RISE = [2.6, 2.2, 3.4, 1.8, 2.6, 3, 2.4, 4, 3]; // how steep the relief of each layer looks
+
+/** Soft noise without any order: 64 by 64 random numbers and four steps from each to the next. */
+function drift() {
+  const n = 64, k = 4, side = n * k, at = Array.from({ length: n * n }, seeded(4711)), data = new Uint8Array(side * side), ease = (f: number) => f * f * (3 - 2 * f);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const i = Math.floor(x / k), j = Math.floor(y / k), a = ease((x % k) / k), b = ease((y % k) / k), v = (p: number, q: number) => at[((j + q) % n) * n + ((i + p) % n)];
+    data[y * side + x] = 255 * ((v(0, 0) * (1 - a) + v(1, 0) * a) * (1 - b) + (v(0, 1) * (1 - a) + v(1, 1) * a) * b);
+  }
+  const t = new THREE.DataTexture(data, side, side, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** Only the first call does anything, and very low graphics never need it. */
 export function bakeSurfaces(renderer: THREE.WebGLRenderer) {
@@ -127,4 +148,5 @@ export function bakeSurfaces(renderer: THREE.WebGLRenderer) {
   material.dispose();
   shared.surfColor.value = color.texture;
   shared.surfRelief.value = relief.texture;
+  shared.surfDrift.value = drift();
 }

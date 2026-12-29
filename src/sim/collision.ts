@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { BULL } from './bull.ts';
 import { HOUSES, clearLots, lotTriangles, measureEdges, type Edge } from './building.ts';
+import { entranceTriangles, groundTriangles, measureGround, type Heights } from './entrance.ts';
 import { NavGrid } from './nav.ts';
 import type { Triple } from './util.ts';
 
@@ -17,6 +18,13 @@ export const MAP_OFFSET = ORIGIN.map((v, i) => -v * MAP_SCALE[i]) as Triple;
 
 const _ray = new THREE.Ray(), _los = new THREE.Vector3();
 
+function join(...parts: Float32Array[]) {
+  const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.length; }
+  return all;
+}
+
 /** What the map is to the game rules: solid triangles and a walkable grid. No rendering. */
 export class Collision {
   // All set by build(), which comes before anything else.
@@ -27,16 +35,18 @@ export class Collision {
   wide!: NavGrid;
   /** Where the scan and the lots of the buildings meet. */
   edges!: Edge[];
+  /** Height of the ground at the entrance. */
+  forecourt!: Heights;
   /** Cell of the car park where players start. */
   home!: number;
 
   /** @param scan triangle soup in metres, nine numbers per triangle */
   build(scan: Float32Array) {
     scan = clearLots(scan);
-    this.edges = measureEdges(scan);
-    const lot = lotTriangles(this.edges), positions = new Float32Array(scan.length + lot.length);
-    positions.set(scan);
-    positions.set(lot, scan.length);
+    this.forecourt = measureGround(scan);
+    scan = join(scan, groundTriangles(this.forecourt));
+    this.edges = measureEdges(scan); // some lots end at the ground of the entrance
+    const positions = join(scan, lotTriangles(this.edges), entranceTriangles(this.forecourt));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.computeBoundingBox();

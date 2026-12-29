@@ -50,11 +50,11 @@ export interface WeaponDef {
 }
 
 export const WEAPONS: Record<GunKind, WeaponDef> = {
-  pistol: { name: 'Pistol', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'burst' },
-  shotgun: { name: 'Shotgun', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'double' },
-  smg: { name: 'SMG', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'launcher' },
+  pistol: { name: 'Pistola', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'burst' },
+  shotgun: { name: 'Escopeta', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'double' },
+  smg: { name: 'Submetralhadora', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'launcher' },
   sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
-  rifle: { name: 'Rifle 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
+  rifle: { name: 'Fuzil 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
 };
 /** Seconds until a gun that was just taken in hand can fire. The one that was put away still has to wait for its own `rate`. */
 export const CHANGE = 0.25;
@@ -110,8 +110,8 @@ export const SUPPLIES: Record<SupplyKind, Partial<Record<GunKind, number>>> = {
 };
 /** Only what fits the guns someone has. */
 export const suppliesOf = (kind: SupplyKind, guns: readonly GunKind[]) => (Object.entries(SUPPLIES[kind]) as [GunKind, number][]).filter(([k]) => guns.includes(k));
-const ROUNDS: Record<GunKind, string> = { shotgun: 'shells', smg: 'SMG rounds', pistol: 'pistol rounds', sniper: 'sniper rounds', rifle: 'rifle rounds' };
-/** '+8 shells, +32 SMG rounds, ...' */
+const ROUNDS: Record<GunKind, string> = { shotgun: 'cartuchos', smg: 'balas de submetralhadora', pistol: 'balas de pistola', sniper: 'balas de sniper', rifle: 'balas de fuzil' };
+/** '+8 cartuchos, +32 balas de submetralhadora, ...' */
 export const describeSupply = (kind: SupplyKind, guns: readonly GunKind[]) => suppliesOf(kind, guns).map(([k, n]) => `+${n} ${ROUNDS[k]}`).join(', ');
 
 /**
@@ -121,7 +121,7 @@ export const describeSupply = (kind: SupplyKind, guns: readonly GunKind[]) => su
  * reach: metres of the blast; danger and own: metres and damage for the thrower.
  */
 export const GRENADE = { drop: 1, wave: 3, max: 3, rate: 1.1, leaves: 0.65, fuse: 2, speed: 16, lift: 3, gravity: 16, reach: 10, damage: 300, danger: 4.5, own: 45 };
-export const describeGrenades = (n: number) => `+${n} grenade${n === 1 ? '' : 's'}`;
+export const describeGrenades = (n: number) => `+${n} granada${n === 1 ? '' : 's'}`;
 
 /**
  * A round from the launcher flies like a stone and goes off at the first thing it touches, with the blast of GRENADE.
@@ -133,6 +133,7 @@ export const LAUNCHER = { speed: 30, lift: 1.2, gravity: 10, girth: 0.1, fuse: 6
 export interface SecondaryDef {
   /** Of one round. */
   name: string;
+  plural: string;
   /** How many rounds a drop gives. There is no other way to get any: clearing a wave gives none. */
   drop: number;
   /** The most that can be carried. */
@@ -144,7 +145,7 @@ export interface SecondaryDef {
   pull(host: Host, by: HostPlayer, origin: THREE.Vector3, dir: THREE.Vector3): void;
 }
 export const SECONDARY: Record<SecondaryKind, SecondaryDef> = {
-  launcher: { name: 'SMG grenade', drop: 1, max: 3, rate: 1, kick: 2.2, pull: (host, by, origin, dir) => host.grenades.launch(by, origin, dir) },
+  launcher: { name: 'granada da submetralhadora', plural: 'granadas da submetralhadora', drop: 1, max: 3, rate: 1, kick: 2.2, pull: (host, by, origin, dir) => host.grenades.launch(by, origin, dir) },
 };
 export const isSecondary = (kind: PickupKind | SupplyKind): kind is SecondaryKind => Object.hasOwn(SECONDARY, kind);
 /** What the right button does with a weapon. Null for the knife, which has its two blows. */
@@ -157,7 +158,7 @@ export function secondaryOf(kind: WeaponKind | null): SecondaryKind | null {
 /** Rounds for every second trigger, as a game starts. */
 export const noRounds = (): Record<SecondaryKind, number> => ({ launcher: 0 });
 /** '+1 SMG grenade' */
-export const describeSecondary = (kind: SecondaryKind) => { const { name, drop } = SECONDARY[kind]; return `+${drop} ${name}${drop === 1 ? '' : 's'}`; };
+export const describeSecondary = (kind: SecondaryKind) => { const { name, plural, drop } = SECONDARY[kind]; return `+${drop} ${drop === 1 ? name : plural}`; };
 
 /** `two`: with DOUBLE, for guns that can. */
 export interface Shot { weapon: GunKind; origin: THREE.Vector3; dir: THREE.Vector3; spread: number; seed: number; two?: boolean }

@@ -7,13 +7,13 @@ import { MAX_PLAYERS, NAME_LENGTH, type ClientMessage, type KickReason, type Ref
 const REFRESH = 3000; // ms between looks at the list of rooms
 const RETRY = 3;      // looks between two tries to reach a server that did not answer
 const ERRORS: Record<Refusal | KickReason, string> = {
-  missing: 'That room has closed.',
-  full: `That room already has ${MAX_PLAYERS} players.`,
-  busy: 'The server has no space for another room right now. Join an open one, or try again later.',
-  version: 'The game was updated. Reload the page to play online.',
-  name: 'Choose a nickname first.',
-  idle: 'You left the room after 3 minutes without moving.',
-  crash: 'The room stopped because of an error on the server. Please create a new one.',
+  missing: 'Essa sala já fechou.',
+  full: `Essa sala já tem ${MAX_PLAYERS} jogadores.`,
+  busy: 'O servidor está sem espaço para outra sala agora. Entre em uma aberta ou tente mais tarde.',
+  version: 'O jogo foi atualizado. Recarregue a página para jogar online.',
+  name: 'Escolha um apelido primeiro.',
+  idle: 'Você saiu da sala por ficar 3 minutos sem se mexer.',
+  crash: 'A sala parou por um erro no servidor. Crie uma nova.',
 };
 
 /** The multiplayer menu: nickname, rooms, and the way in and out of them. */
@@ -44,15 +44,15 @@ export class Lobby {
       roster: (m) => game.online?.scores(m),
       rooms: ({ list }) => this.#showRooms(list),
       joined: (m) => { this.#busy(false); this.status(''); this.#clearLog(); game.enterOnline(new Online(game, this.net, m)); },
-      error: ({ why }) => { this.#busy(false); this.status(ERRORS[why] ?? 'The server refused the request.', true); if (why === 'name') this.name.focus(); },
-      kicked: ({ why }) => { game.exitOnline(); this.status(ERRORS[why] ?? 'You were removed from the room.', true); },
+      error: ({ why }) => { this.#busy(false); this.status(ERRORS[why] ?? 'O servidor recusou o pedido.', true); if (why === 'name') this.name.focus(); },
+      kicked: ({ why }) => { game.exitOnline(); this.status(ERRORS[why] ?? 'Você foi removido da sala.', true); },
       closed: () => {
         const inRoom = !!game.online, { waiting } = this;
         if (inRoom) game.exitOnline();
         this.#busy(false);
         this.#showRooms([]);
-        if (inRoom) this.status('The connection to the server was lost. If the room is still open, it is in the list.', true);
-        else if (waiting) this.status('Disconnected from the server. Try again.', true);
+        if (inRoom) this.status('A conexão com o servidor caiu. Se a sala ainda estiver aberta, ela aparece na lista.', true);
+        else if (waiting) this.status('Desconectado do servidor. Tente de novo.', true);
         if (game.state === 'lobby') this.#look();
       },
     });
@@ -75,7 +75,7 @@ export class Lobby {
     this.#showRooms([]);
     this.#lockUntilNamed();
     (this.nickname ? $('create') : this.name).focus();
-    if (!this.net.open) $('noRooms').textContent = 'Looking for rooms';
+    if (!this.net.open) $('noRooms').textContent = 'Procurando salas';
     this.#look();
   }
 
@@ -120,7 +120,7 @@ export class Lobby {
       catch {
         clearInterval(this.clock);
         this.#busy(false);
-        this.status('The multiplayer server cannot be reached. Try again in a moment.', true);
+        this.status('Não foi possível falar com o servidor. Tente de novo daqui a pouco.', true);
         return;
       }
       clearInterval(this.clock);
@@ -154,15 +154,15 @@ export class Lobby {
   #showRooms(list: RoomSummary[]) {
     $('rooms').replaceChildren(...list.map((r) => {
       const li = document.createElement('li'), b = document.createElement('button'), info = document.createElement('span');
-      info.textContent = `${r.code} · wave ${r.wave} · ${r.players}/${MAX_PLAYERS} players`;
+      info.textContent = `${r.code} · onda ${r.wave} · ${r.players}/${MAX_PLAYERS} jogadores`;
       b.type = 'button';
-      b.textContent = r.players >= MAX_PLAYERS ? 'Full' : 'Join';
+      b.textContent = r.players >= MAX_PLAYERS ? 'Cheia' : 'Entrar';
       b.dataset.full = r.players >= MAX_PLAYERS ? '1' : '';
       b.onclick = () => this.#join(r.code);
       li.append(info, b);
       return li;
     }));
-    $('noRooms').textContent = 'None yet. Create the first one.';
+    $('noRooms').textContent = 'Nenhuma ainda. Crie a primeira.';
     $('noRooms').hidden = list.length > 0;
     this.#lockUntilNamed();
   }

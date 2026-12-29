@@ -4,6 +4,7 @@ import { Waves } from '../src/sim/waves.ts';
 import { Pickups } from '../src/sim/pickups.ts';
 import { Acid } from '../src/sim/acid.ts';
 import { Rocks } from '../src/sim/rocks.ts';
+import { BALL, Ball } from '../src/sim/ball.ts';
 import { Grenades } from '../src/sim/grenades.ts';
 import { Fog } from '../src/sim/fog.ts';
 import { Snapshots } from '../src/sim/snapshots.ts';
@@ -11,7 +12,7 @@ import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent, Host, HostPlayer } from '../src/sim/host.ts';
 import { hitTestStates } from '../src/sim/pose.ts';
 import type { ZombiePose } from '../src/sim/types.ts';
-import { SECONDARY, fireShot, landCut, type BlastKind, type HitTest, type KillerKind, type Wound } from '../src/sim/weapons.ts';
+import { KNIFE, SECONDARY, fireShot, landCut, type BlastKind, type HitTest, type KillerKind, type Wound } from '../src/sim/weapons.ts';
 import { clamp, xyz, type Triple } from '../src/sim/util.ts';
 import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type RoomSummary, type Score, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
 import { ServerPlayer, type Send, type Untrusted } from './player.ts';
@@ -45,6 +46,7 @@ export class Room implements Host {
   acid: Acid;
   rocks: Rocks;
   grenades: Grenades;
+  ball: Ball;
   fog = new Fog();
 
   constructor({ code, map }: { code: string; map: Collision }) {
@@ -56,6 +58,7 @@ export class Room implements Host {
     this.acid = new Acid(this);
     this.rocks = new Rocks(this);
     this.grenades = new Grenades(this);
+    this.ball = new Ball(this);
   }
 
   get full() { return this.players.length >= MAX_PLAYERS; }
@@ -120,7 +123,7 @@ export class Room implements Host {
     const shot = player.takeShot(m);
     if (!shot || this.over) return;
     const to: Triple[] = [];
-    const result = fireShot(shot, this.world, this.#asSeen(shot.at), this.horde, player, (p) => { if (p.i % 2 === 0) to.push(xyz(p.end)); });
+    const result = fireShot(shot, this.world, this.#asSeen(shot.at), this.horde, player, (p) => { if (p.i % 2 === 0) to.push(xyz(p.end)); this.ball.struck(shot.origin, p.dir, p.dist, BALL.shot, player.id); });
     this.emit({ e: 'shot', by: player.id, w: shot.weapon, to, two: shot.two });
     if (!result) return;
     player.hits++;
@@ -133,6 +136,7 @@ export class Room implements Host {
     if (!cut || this.over) return;
     this.emit({ e: 'cut', by: player.id, b: cut.blow });
     const result = landCut(cut, this.world, this.#asSeen(cut.at), this.horde, player);
+    this.ball.struck(cut.origin, cut.dir, KNIFE[cut.blow].reach, BALL.cut, player.id, 0.25);
     if (!result) return;
     this.#credit(player, 'knife', result.kills);
     player.send({ t: 'mark', head: result.head, kill: result.kills.length > 0 });
@@ -191,7 +195,7 @@ export class Room implements Host {
     this.over = false;
     this.began = this.time;
     this.fog.reset();
-    this.horde.clear(); this.acid.clear(); this.rocks.clear(); this.grenades.clear(); this.pickups.clear(); this.past.clear();
+    this.horde.clear(); this.acid.clear(); this.rocks.clear(); this.grenades.clear(); this.ball.clear(); this.pickups.clear(); this.past.clear();
     this.waves.reset();
     this.events = [];
     for (const p of this.players) { p.newGame(); p.hp = 0; }
@@ -222,6 +226,7 @@ export class Room implements Host {
     this.acid.update(TICK);
     this.rocks.update(TICK);
     this.grenades.update(TICK);
+    this.ball.update(TICK);
 
     const { waves, horde, players, time } = this;
     this.past.push({ time, zombies: horde.list.map((z) => ({
@@ -231,7 +236,7 @@ export class Room implements Host {
     this.rosterT -= TICK;
     if (this.rosterT <= 0) { this.rosterT = 1; this.#say({ t: 'roster', list: this.#roster, late: Math.round(this.late), began: this.began, fog: this.fog.event }); this.late = 0; }
     this.#all(encodeSnapshot({
-      time, wave: waves.n, phase: this.over ? 'over' : waves.phase, timer: this.over ? this.overT : waves.timer, remaining: waves.remaining, players, zombies: horde.list,
+      time, wave: waves.n, phase: this.over ? 'over' : waves.phase, timer: this.over ? this.overT : waves.timer, remaining: waves.remaining, players, zombies: horde.list, balls: [this.ball],
     }));
   }
 }

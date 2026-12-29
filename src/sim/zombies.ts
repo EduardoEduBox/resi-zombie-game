@@ -209,7 +209,7 @@ class Zombie implements ZombieState {
           const tx = dx + player.vel.x * T * 0.6, tz = dz + player.vel.z * T * 0.6;
           this.vel.set(tx / T, (clamp(dy, -3, 2.5) + 0.5 * GRAVITY * T * T) / T, tz / T);
           this.yaw = Math.atan2(tx, tz);
-          host.emit({ e: 'shriek', p: xyz(this.pos) });
+          host.emit({ e: 'shriek', p: xyz(this.pos), k: this.type });
           this.set('leap');
         }
         break;
@@ -281,7 +281,7 @@ class Zombie implements ZombieState {
 
       case 'poise': // harpy: hangs in the air with raised wings, then commits to a swoop
         this.yaw = turn(this.yaw, toPlayer, dt * 9);
-        if (!this.hitDone) { this.hitDone = true; host.emit({ e: 'shriek', p: xyz(this.pos) }); }
+        if (!this.hitDone) { this.hitDone = true; host.emit({ e: 'shriek', p: xyz(this.pos), k: this.type }); }
         if (this.t > 0.6) {
           const T = clamp(dist / 12, 0.45, 1), h = this.pos.y - player.pos.y - 0.25;
           const tx = dx + player.vel.x * T * 0.5, tz = dz + player.vel.z * T * 0.5;
@@ -310,7 +310,7 @@ class Zombie implements ZombieState {
         if (free && dist > 1.7) move.set(dx / dist, 0, dz / dist).multiplyScalar(2.5);
         if (!free && !this.hitDone) {
           this.hitDone = true;
-          host.emit({ e: 'punch', p: xyz(a.set(this.pos.x + Math.sin(this.yaw) * 1.7, this.pos.y + 1, this.pos.z + Math.cos(this.yaw) * 1.7)) });
+          host.emit({ e: 'punch', p: xyz(a.set(this.pos.x + Math.sin(this.yaw) * 1.7, this.pos.y + 1, this.pos.z + Math.cos(this.yaw) * 1.7)), k: this.type });
         }
         if (this.t > 0.5 + host.strikeDelay && !this.hurtDone) {
           this.hurtDone = true;

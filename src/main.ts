@@ -24,6 +24,9 @@ import { dayPart } from './sim/daytime.ts';
 import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
 import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
+import { Ball } from './sim/ball.ts';
+import { BallView } from './court.ts';
+import { sharedMaterial } from './lowpoly.ts';
 import { Grenades, type Grenade } from './sim/grenades.ts';
 import { Picture } from './post.ts';
 import { look, shared } from './surfaces.ts';
@@ -49,8 +52,14 @@ const store = {
 
 export type Store = typeof store;
 
+/** The graphics card that the browser draws with, as short as a person would say it. */
+function gpuName(r: THREE.WebGLRenderer) {
+  const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), full = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  return (/ANGLE \([^,]*, ([^,]+?)( \(0x| Direct3D| OpenGL|,|\)$)/.exec(full)?.[1] ?? full).replaceAll('(R)', '').replaceAll('(TM)', '');
+}
+
 /** `fov` is the field of view from top to bottom, in degrees. */
-interface Settings { sens: number; fov: number; volume: number; music: number; quality: Quality; blur: boolean; fullscreen: boolean }
+interface Settings { sens: number; fov: number; volume: number; music: number; quality: Quality; blur: boolean; grain: boolean; fullscreen: boolean }
 const QUALITIES = ['verylow', 'low', 'medium', 'high'] as const;
 export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
@@ -75,7 +84,7 @@ interface LiveView {
  * in multiplayer `online` stands in for that and the rules run on the server.
  */
 export class Game implements Host, LiveView {
-  settings: Settings = { sens: 1, fov: 75, volume: 0.7, music: 0.7, quality: TOUCH ? 'medium' : 'high', blur: true, fullscreen: TOUCH, ...store.get<Partial<Settings>>('settings', {}) };
+  settings: Settings = { sens: 1, fov: 75, volume: 0.7, music: 0.7, quality: TOUCH ? 'medium' : 'high', blur: true, grain: true, fullscreen: TOUCH, ...store.get<Partial<Settings>>('settings', {}) };
   best = store.get('best', { score: 0, wave: 0 });
   state: GameState = 'loading';
   time = 0;
@@ -120,6 +129,8 @@ export class Game implements Host, LiveView {
   acid!: Acid;
   rocks!: Rocks;
   grenades!: Grenades;
+  ball!: Ball;
+  ballView!: BallView;
   fogSchedule = new Fog();
   hud!: Hud;
   /** The buttons on the screen, where there is no mouse. */
@@ -132,6 +143,13 @@ export class Game implements Host, LiveView {
     // Smooth edges come from the filters, which very low graphics do not have. This cannot be changed later on.
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'verylow', powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Laptops often run a browser on the slow graphics of the processor although there is a fast card, and only the owner can change that.
+    const gpu = gpuName(this.renderer), slow = /Intel(?!.*Arc)|Radeon(\(TM\))? (Vega \d+ )?Graphics|SwiftShader|Basic Render/i.test(gpu);
+    if (slow && !TOUCH) {
+      if (!('quality' in store.get<Partial<Settings>>('settings', {}))) this.settings.quality = 'medium';
+      $('gpu').textContent = `Placa em uso: ${gpu}. Se houver outra mais forte, escolha Alto desempenho para o navegador em Configurações do Windows > Tela > Elementos gráficos.`;
+      $('gpu').hidden = false;
+    }
     $('stage').append(this.renderer.domElement);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 340);
@@ -160,6 +178,7 @@ export class Game implements Host, LiveView {
     renderer.shadowMap.enabled = daylight.light.castShadow = level > 0;
     daylight.quality = picture.quality = shared.fine.value = level;
     picture.motion = settings.blur;
+    picture.grain = settings.grain;
     this.resize();
     if (!this.world?.root) return; // load() calls this again
     const { lamps, air, stains, weapons } = this, extras = [lamps.group, air.group, stains.mesh, weapons.shells.mesh];
@@ -212,6 +231,8 @@ export class Game implements Host, LiveView {
     this.acid = new Acid(this);
     this.rocks = new Rocks(this);
     this.grenades = new Grenades(this);
+    this.ball = new Ball(this);
+    this.ballView = new BallView(this.scene, sharedMaterial);
     this.hud = new Hud(this);
     if (TOUCH) this.touch = new Touch(this);
     this.reset();
@@ -244,6 +265,8 @@ export class Game implements Host, LiveView {
     this.acid.clear();
     this.rocks.clear();
     this.grenades.clear();
+    this.ball.clear();
+    this.ballView.sync(this.ball.pos);
     this.zombieView.clear();
     this.pickupView.clear();
     this.grenadeView.clear();
@@ -261,7 +284,7 @@ export class Game implements Host, LiveView {
     this.state = s;
     document.body.dataset.state = s;
     this.hud.show(s === 'playing' || s === 'paused' || s === 'dying');
-    $('best').textContent = this.best.score ? `Best: ${this.best.score.toLocaleString('en-US')} points, wave ${this.best.wave}` : '';
+    $('best').textContent = this.best.score ? `Recorde: ${this.best.score.toLocaleString('pt-BR')} pontos, onda ${this.best.wave}` : '';
     if (s !== 'playing') this.letGo();
     this.audio.scene(['playing', 'paused', 'dying'].includes(s));
     this.audio.pause(s === 'paused' && !this.online);
@@ -297,7 +320,7 @@ export class Game implements Host, LiveView {
       const room = [0, 1, 2, 3, 4, 5, 6, 7].every((k) => nav.canStand(x + Math.cos(k * Math.PI / 4) * BULL.room, z + Math.sin(k * Math.PI / 4) * BULL.room, pos.y));
       if (!room || !nav.playable(nav.index(x, z)) || !world.hasLineOfSight(eye, at.set(x, nav.heightAt(x, z) + 2, z))) continue;
       this.horde.spawn('bull', x, z, 1);
-      this.hud.banner('Boss fight', describeBosses(['bull']));
+      this.hud.banner('Luta contra chefe', describeBosses(['bull']));
       return;
     }
     const spot = this.waves.findSpawn();
@@ -311,9 +334,9 @@ export class Game implements Host, LiveView {
     this.online = online;
     document.body.dataset.online = '';
     $('pauseCode').textContent = online.code;
-    $('quit').textContent = 'Leave room';
+    $('quit').textContent = 'Sair da sala';
     this.play(false);
-    this.hud.feed.note(`Room ${online.code}`);
+    this.hud.feed.note(`Sala ${online.code}`);
   }
 
   exitOnline() {
@@ -321,7 +344,7 @@ export class Game implements Host, LiveView {
     this.online.dispose();
     this.online = null;
     delete document.body.dataset.online;
-    $('quit').textContent = 'Quit to menu';
+    $('quit').textContent = 'Voltar ao menu';
     this.reset();
     this.unlock();
     this.setState('lobby');
@@ -383,10 +406,10 @@ export class Game implements Host, LiveView {
     const newBest = this.score > this.best.score;
     if (newBest) { this.best = { score: this.score, wave: this.waves.n }; store.set('best', this.best); }
     const s = this.stats;
-    $('overWave').textContent = `You reached wave ${this.waves.n}`;
+    $('overWave').textContent = `Você chegou à onda ${this.waves.n}`;
     $('overStats').innerHTML = [
-      ['Score', this.score.toLocaleString('en-US') + (newBest ? ' (new best)' : '')], ['Kills', s.kills], ['Headshots', s.heads],
-      ['Accuracy', `${s.shots ? Math.round((s.hits / s.shots) * 100) : 0}%`],
+      ['Pontos', this.score.toLocaleString('pt-BR') + (newBest ? ' (novo recorde)' : '')], ['Abates', s.kills], ['Na cabeça', s.heads],
+      ['Precisão', `${s.shots ? Math.round((s.hits / s.shots) * 100) : 0}%`],
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     setTimeout(() => {
       if (this.state !== 'dying') return;
@@ -447,7 +470,7 @@ export class Game implements Host, LiveView {
     $('resume').onclick = () => this.play(false);
     $('multi').onclick = () => this.lobby.show();
     for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.onclick = () => this.#go(b.dataset.go as GameState);
-    $('quit').textContent = 'Quit to menu';
+    $('quit').textContent = 'Voltar ao menu';
     $('quit').onclick = $('toMenu').onclick = () => {
       if (this.online) { this.online.leave(); this.exitOnline(); return; }
       this.reset(); this.setState('menu');
@@ -457,9 +480,9 @@ export class Game implements Host, LiveView {
     const s = this.settings, fields = document.querySelectorAll<HTMLInputElement>('.settings [name]');
     const sync = () => {
       for (const el of fields) {
-        if (el.name === 'blur') el.disabled = s.quality === 'verylow'; // one of the filters
+        if (el.name === 'blur' || el.name === 'grain') el.disabled = s.quality === 'verylow'; // filters
         if (el.type === 'radio') el.checked = el.value === s.quality;
-        else if (el.type === 'checkbox') el.checked = !!s[el.name as 'blur' | 'fullscreen'];
+        else if (el.type === 'checkbox') el.checked = !!s[el.name as 'blur' | 'grain' | 'fullscreen'];
         else el.value = el.name === 'degrees' ? `${s.fov}°` : String(s[el.name as keyof Settings]);
       }
     };
@@ -474,6 +497,7 @@ export class Game implements Host, LiveView {
           case 'music': s.music = +el.value; this.audio.setMusicVolume(s.music); break;
           case 'quality': s.quality = el.value as Settings['quality']; this.applyQuality(); break;
           case 'blur': s.blur = this.picture.motion = el.checked; break;
+          case 'grain': s.grain = this.picture.grain = el.checked; break;
           case 'fullscreen': s.fullscreen = el.checked; this.fullscreen(s.fullscreen); break;
         }
         store.set('settings', s);
@@ -500,7 +524,7 @@ export class Game implements Host, LiveView {
   toggleView() {
     this.player.thirdPerson = !this.player.thirdPerson;
     store.set('third', this.player.thirdPerson);
-    this.hud.toast(this.player.thirdPerson ? 'Third person' : 'First person');
+    this.hud.toast(this.player.thirdPerson ? 'Terceira pessoa' : 'Primeira pessoa');
   }
 
   readInput(): Input {
@@ -541,10 +565,12 @@ export class Game implements Host, LiveView {
       this.horde.update(dt);
       this.pickups.update(dt);
       this.grenades.update(dt);
+      this.ball.update(dt);
       this.zombieView.sync(this.horde.list, this.time, dt);
     }
     this.pickupView.sync(this.live.pickups.list);
     this.grenadeView.sync(this.live.grenades.list, dt);
+    this.ballView.sync(online ? online.ball ?? this.ball.pos : this.ball.pos);
     this.fx.update(dt, this.world);
     if (!online) { this.acid.update(dt); this.rocks.update(dt); }
     if (online) this.score = online.roster.find((r) => r.id === online.id)?.score ?? 0;
@@ -591,6 +617,6 @@ game.load().catch((err) => {
   console.error(err);
   document.body.dataset.state = 'error';
   $('loadMsg').textContent = location.protocol === 'file:'
-    ? 'The game has to run from a local server. Use "npm run dev" in the project folder.'
-    : `The condo model could not be loaded: ${err.message}`;
+    ? 'O jogo precisa rodar em um servidor local. Use "npm start" na pasta do projeto.'
+    : `Não foi possível carregar o condomínio: ${err.message}`;
 });

@@ -165,7 +165,7 @@ export class Player implements HostPlayer, SurvivorPose {
     else if (isGunDrop(kind)) this.game.weapons.take(gunIn(kind));
     else this.game.weapons.resupply(kind);
     if (kind === 'wave') return; // the banner tells
-    this.game.hud.toast(kind === 'med' ? '+35 health' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Ballistic vest' : kind === 'battery' ? `+${BATTERY.drop} battery cells` : isSecondary(kind) ? describeSecondary(kind)
+    this.game.hud.toast(kind === 'med' ? '+35 de vida' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Colete balístico' : kind === 'battery' ? `+${BATTERY.drop} de bateria` : isSecondary(kind) ? describeSecondary(kind)
       : isGunDrop(kind) ? `${WEAPONS[gunIn(kind)].name} found${TOUCH ? '' : `: press ${ORDER.indexOf(gunIn(kind)) + 1}`}` : describeSupply(kind, this.guns));
     this.game.audio.pickup();
   }
@@ -173,7 +173,7 @@ export class Player implements HostPlayer, SurvivorPose {
   toggleTorch() {
     if (this.torch || this.battery > 0) { this.torch = !this.torch; return; }
     this.game.audio.click(0, 2600);
-    this.game.hud.toast('No battery for the flashlight');
+    this.game.hud.toast('Lanterna sem bateria');
   }
 
   /** The flashlight uses up its battery and goes out with it. */
@@ -183,7 +183,7 @@ export class Player implements HostPlayer, SurvivorPose {
     if (this.battery > 0) return;
     this.torch = false;
     this.game.audio.click(0, 1400);
-    this.game.hud.toast('The flashlight battery is empty');
+    this.game.hud.toast('A bateria da lanterna acabou');
   }
 
   /** Dead: the body falls by itself, and the camera stays with it. */
@@ -235,9 +235,9 @@ export class Player implements HostPlayer, SurvivorPose {
     this.moving = _wish.lengthSq() > 0.01;
 
     if (ctl.roll && !this.rollHeld && !this.roll) {
-      if (!this.onGround) this.game.hud.toast('Land before rolling');
-      else if (!this.moving) this.game.hud.toast('Move to roll');
-      else if (this.stamina < ROLL.energy) this.game.hud.toast('Not enough energy to roll');
+      if (!this.onGround) this.game.hud.toast('Espere tocar o chão para rolar');
+      else if (!this.moving) this.game.hud.toast('Ande para rolar');
+      else if (this.stamina < ROLL.energy) this.game.hud.toast('Sem energia para rolar');
       else {
         this.stamina -= ROLL.energy;
         this.roll = Number.EPSILON;
@@ -352,7 +352,7 @@ export class Player implements HostPlayer, SurvivorPose {
     // Rooftops and the woods cannot be reached by the horde, so they are not a refuge.
     const refuge = !this.game.mapOnly && !this.game.gunsOnly && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
     this.outside = refuge ? this.outside + dt : 0;
-    hud.warn(this.outside > 0.5 ? `Get back to the condo${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
+    hud.warn(this.outside > 0.5 ? `Volte para o condomínio${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
     if (this.outside > 5 && !this.game.online) { this.outside -= 0.5; this.damage(6, null); } // online, the server does this
   }
 

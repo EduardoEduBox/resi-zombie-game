@@ -4,7 +4,7 @@ import { lerp, lerpAngle, type Point } from './util.ts';
 
 const KEEP = 24; // snapshots, a bit over a second
 
-type Key = 'zombies' | 'players';
+type Key = 'zombies' | 'players' | 'balls';
 interface Entity { id: number; pos: Point; yaw: number }
 /** What tells the two kinds of entity apart, and has to be interpolated too. */
 interface Aim { pitch: number; roll: number; rollYaw: number; rollFacing: number }
