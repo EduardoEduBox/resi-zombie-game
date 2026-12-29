@@ -11,7 +11,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 - Half as many Leapers and Harpies in every wave, and a third fewer Bloaters. Walkers take their places, so the waves are as
   large as before.
-- Wave 8 is a fight against one Brute and one Bull, without a horde.
+- Wave 8 and every fourth wave after it is a fight against one Brute and one Bull, without a horde. Their number no longer grows.
 
 ## 0.23.0
 
