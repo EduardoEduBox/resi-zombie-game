@@ -95,7 +95,7 @@ export const SUPPLIES: Record<SupplyKind, Partial<Record<GunKind, number>>> = {
   smg: { smg: 32 },
   pistol: { pistol: 16 },
   sniper: { sniper: 4 },
-  rifle: { rifle: 20 },
+  rifle: { rifle: 30 },
   wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 20 },
 };
 /** Only what fits the guns someone has. */
