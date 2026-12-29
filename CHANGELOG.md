@@ -7,6 +7,12 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.25.0
+
+- A new gun to be found: the Brazilian 7.62 rifle, on key 6. It is automatic, with 20 rounds in the magazine and up to 90 in reserve.
+  Every bullet does more than twice the damage of one from the SMG, but the rifle kicks much harder, so short bursts hit best.
+- Zombies drop the rifle and its ammo like those of the other guns, and clearing a wave gives a magazine for it.
+
 ## 0.24.1
 
 - The graphics levels, each with its description, are under Options and in the pause menu only. Play Singleplayer starts the
