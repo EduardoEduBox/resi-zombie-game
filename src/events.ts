@@ -66,11 +66,11 @@ export function playEvent(game: Game, ev: GameEvent) {
       audio.splash(_p);
       break;
     case 'puddle': fx.puddle(at(ev.p), ev.r, ev.life); break;
-    case 'roar': audio.roar(at(ev.p)); jolt(player, ev.p, 0.5, 30); break;
+    case 'roar': audio.roar(at(ev.p), ev.k); jolt(player, ev.p, 0.5, 30); break;
     case 'bellow':
       audio.bellow(at(ev.p));
       jolt(player, ev.p, 0.35, 30);
-      if (ev.b >= 0 && ev.b === game.world.nav.buildingAt(player.pos)) hud.banner('Covardia é morte!', 'Saia do prédio');
+      if (ev.b >= 0 && ev.b === game.world.nav.buildingAt(player.pos)) { hud.banner('Covardia é morte!', 'Saia do prédio'); audio.title('coward'); }
       break;
     case 'stomp':
       fx.shockwave(at(ev.p), BULL.stomp.reach);
@@ -92,7 +92,7 @@ export function playEvent(game: Game, ev: GameEvent) {
     }
     case 'punch':
       fx.burst(at(ev.p), { n: 14, color: '#b9ab92', speed: 4, size: 0.09 });
-      audio.slam(_p);
+      if (ev.both) audio.fists(_p); else audio.slam(_p);
       if (ev.k) audio.punch(_p);
       jolt(player, ev.p, 0.7, 12);
       break;
@@ -123,15 +123,15 @@ export function playEvent(game: Game, ev: GameEvent) {
       hud.toast(who ? `Gol de ${who}!` : 'Gol!');
       break;
     }
-    case 'fog': hud.banner('Uma névoa está se aproximando.'); break;
+    case 'fog': hud.banner('Uma névoa está se aproximando.'); audio.title('fog'); break;
     case 'wave':
       if (ev.bosses) hud.banner('Luta contra chefe', describeBosses(Waves.bosses(ev.n)));
       else hud.banner(`Onda ${ev.n}`, HINTS[ev.n] ?? (ev.n % 5 === 0 ? 'Horda pesada' : `${ev.count} infectados`));
-      audio.wave(true);
+      audio.title(ev.bosses ? 'bossTitle' : 'wave');
       break;
     case 'clear':
       hud.banner(`Onda ${ev.n} vencida`, `+25 de vida, ${describeSupply('wave', player.guns)}, ${describeGrenades(GRENADE.wave)}`);
-      audio.wave(false);
+      audio.title('won');
       break;
   }
 }

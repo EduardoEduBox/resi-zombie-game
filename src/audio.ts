@@ -1,5 +1,6 @@
 import musicUrl from './sons/trilha.mp3?url';
 import type { ZombieType } from './sim/types.ts';
+import type { Moving } from './zombies.ts';
 import { CYCLE, RELOAD, type Click } from './reload.ts';
 import { KNIFE, WEAPONS, costOf, type Blow, type GunKind, type SecondaryKind } from './sim/weapons.ts';
 
@@ -9,18 +10,31 @@ const files = import.meta.glob<string>('./sons/*.wav', { eager: true, query: '?u
 const cries = import.meta.glob<string>(['./sons/zumbis/*.mp3', './sons/efeitos/*.mp3'], { eager: true, query: '?url', import: 'default' });
 const VOICES = {
   walker: 'andarilho', runner: 'saltador', bloater: 'inchado', flyer: 'harpia', brute: 'brutamontes', bull: 'touro',
-  leap: 'pulo', swoop: 'mergulho', spit: 'acido', boss: 'chefe', punch: 'soco', charge: 'investida', death: 'morte', bossDeath: 'morte-chefe',
+  leap: 'pulo', swoop: 'mergulho', spit: 'acido', punch: 'soco', death: 'morte', bossDeath: 'morte-chefe',
+  fists: 'punhos', claws: 'garras', wings: 'asas', chest: 'peito', huff: 'peito-voz', gorilla: 'rugido-gorila', beast: 'rugido-touro',
+  gallop: 'galope', snort: 'bufo', crack: 'estalo', snarl: 'rosnado', tear: 'arranca', tread: 'pisada', retch: 'ansia', belly: 'barriga', joint: 'juntas', dig: 'levantar',
+  wave: 'titulo-onda', won: 'titulo-vencida', bossTitle: 'titulo-chefe', fallen: 'titulo-caiu', fog: 'titulo-nevoa', coward: 'titulo-covardia',
   splash: 'respingo', swipe: 'golpe', slam: 'pancada', pain: 'gemido', blow: 'dano', crash: 'pedra',
   ammo: 'municao', med: 'vida', gear: 'equipar', step: 'passo', hit: 'acerto', head: 'cabeca', knife: 'faca',
   magOut: 'pente-tira', magIn: 'pente-poe', pull: 'ferrolho-puxa', release: 'ferrolho-solta', shell: 'cartucho', back: 'bomba-tras', forward: 'bomba-frente',
 } as const;
 type Voice = keyof typeof VOICES;
+/** The noises of moving zombies: how far they are heard, and how long after the last one of the same kind. Never many at once: it is there to be noticed, not listened to. */
+const MOVING: Record<Moving, readonly [reach: number, gap: number]> = {
+  claws: [18, 0.045], wings: [16, 0.045], gallop: [48, 0.16], snort: [38, 1.4], tread: [36, 0.12], belly: [12, 0.2], joint: [10, 0.3],
+  dig: [20, 0.35], chest: [50, 0.06], huff: [40, 0.5], crack: [40, 0.08], snarl: [40, 0.5], tear: [45, 0.3], retch: [24, 0.3],
+};
+/** What comes with the big titles on the screen. */
+type Title = 'wave' | 'won' | 'bossTitle' | 'fallen' | 'fog' | 'coward';
 /** All files are equally loud. These keep zombies below the guns, and those that are heard all the time lowest. */
 const VOICE_VOLUME: Record<Voice, number> = {
   walker: 0.16, runner: 0.15, bloater: 0.2, flyer: 0.12, brute: 0.28, bull: 0.32,
-  leap: 0.2, swoop: 0.2, spit: 0.24, boss: 0.42, punch: 0.34, charge: 0.36, death: 0.17, bossDeath: 0.38,
+  leap: 0.2, swoop: 0.2, spit: 0.24, punch: 0.34, death: 0.17, bossDeath: 0.38,
+  fists: 0.5, claws: 0.12, wings: 0.13, chest: 0.32, huff: 0.2, gorilla: 0.42, beast: 0.4,
+  gallop: 0.24, snort: 0.12, crack: 0.26, snarl: 0.16, tear: 0.32, tread: 0.17, retch: 0.26, belly: 0.08, joint: 0.08, dig: 0.14,
+  wave: 0.3, won: 0.22, bossTitle: 0.42, fallen: 0.3, fog: 0.2, coward: 0.3,
   splash: 0.4, swipe: 0.32, slam: 0.8, pain: 0.26, blow: 0.13, crash: 0.6,
-  ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.36, knife: 0.3,
+  ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.8, knife: 0.3,
   magOut: 0.24, magIn: 0.28, pull: 0.24, release: 0.28, shell: 0.26, back: 0.3, forward: 0.3,
 };
 const HEAVY: Partial<Record<GunKind, number>> = { rifle: 0.86, sniper: 0.82 }; // how much deeper the parts of a big gun sound
@@ -271,7 +285,7 @@ export class Audio {
     if (this.#ready('reload')) this.#clicks(kind, RELOAD[kind].clicks, WEAPONS[kind].reload);
   }
   hit(head: boolean) {
-    if (!this.#ready('hit', 0.03) || this.#play(head ? 'head' : 'hit')) return;
+    if (!this.#ready('hit', 0.03) || this.#play(head ? 'head' : 'hit', null, 1, 30, head ? 0.05 : 0)) return; // a moment later, or the shot would drown it
     const o = this.#out(null, head ? 0.25 : 0.14);
     this.#hiss(o, { dur: 0.07, from: 1800, to: 300 });
     if (head) this.#tone(o, { dur: 0.09, type: 'triangle', from: 1500, to: 900, vol: 0.6 });
@@ -301,6 +315,14 @@ export class Audio {
     s.start(this.ctx!.currentTime + t);
     return s;
   }
+  /** One of the noises a zombie makes as it moves. */
+  move(kind: Moving, pos: Spot) {
+    const [reach, gap] = MOVING[kind];
+    if (Math.hypot(pos.x - this.lx, pos.z - this.lz) > reach * 0.9 || !this.#ready(kind, gap)) return;
+    this.#play(kind, pos, 1, reach, 0, 0.75 + Math.random() * 0.4);
+  }
+  /** Both fists of a brute on the ground. */
+  fists(pos: Spot) { if (this.#ready('fists', 0.1) && !this.#play('fists', pos, 1, 45)) this.slam(pos); }
   /** Plays the voice of a zombie, or says that there is none. @param must be heard even when many others are */
   #cry(voice: Voice, pos: Spot, must = false, reach = 30) {
     if (!must && this.voices[voice] && this.#talking >= CROWD) return true;
@@ -351,10 +373,10 @@ export class Audio {
   }
   /** A brute strains as it hits. */
   punch(pos: Spot) { if (this.#ready('punch', 0.2)) this.#cry('punch', pos, true, 40); }
-  /** A brute, heard across the whole map. */
-  roar(pos: Spot) {
+  /** A boss, heard across the whole map. */
+  roar(pos: Spot, type: ZombieType) {
     if (!this.#ready('roar', 0.4)) return;
-    if (this.#cry('boss', pos, true, 90)) return;
+    if (this.#cry(type === 'bull' ? 'beast' : 'gorilla', pos, true, 90)) return;
     const o = this.#out(pos, 1, 90);
     for (const [hz, v] of [[92, 0.7], [137, 0.45], [61, 0.7]]) this.#tone(o, { dur: 1.5, type: 'sawtooth', from: hz * 1.35, to: hz * 0.6, vol: v * 0.5, attack: 0.16 });
     this.#hiss(o, { dur: 1.4, type: 'bandpass', from: 900, to: 260, q: 1.4, vol: 1 });
@@ -362,7 +384,7 @@ export class Audio {
   /** A bull before it charges: a snort, then a bellow that rises for as long as it paws the ground. */
   bellow(pos: Spot) {
     if (!this.#ready('bellow', 0.4)) return;
-    if (this.#cry('charge', pos, true, 70)) return;
+    if (this.#cry('beast', pos, true, 70)) return;
     const o = this.#out(pos, 1, 70);
     for (const t of [0, 0.42]) this.#hiss(o, { t, dur: 0.3, type: 'bandpass', from: 1400, to: 380, q: 1.1, vol: 0.9 });
     for (const [hz, v] of [[58, 0.6], [87, 0.4], [118, 0.25]]) this.#tone(o, { t: 0.7, dur: 1.4, type: 'sawtooth', from: hz * 0.8, to: hz * 1.7, vol: v * 0.6, attack: 0.5 });
@@ -388,9 +410,10 @@ export class Audio {
     for (const [t, dur] of [[0.25, 0.14], [0.46, 0.5]]) for (const hz of [2350, 2410]) this.#tone(o, { t, dur, type: 'triangle', from: hz, to: hz * 0.985, vol: 0.22, attack: 0.02 });
   }
   pickup(what: 'ammo' | 'med' | 'gear') { if (this.#ready('pickup') && !this.#play(what)) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
-  wave(start: boolean) {
-    if (!this.#ready('wave')) return;
-    const o = this.#out(null, 0.3);
+  title(kind: Title) {
+    if (!this.#ready(`title ${kind}`, 2) || this.#play(kind)) return;
+    if (kind !== 'wave' && kind !== 'won' && kind !== 'bossTitle') return;
+    const o = this.#out(null, 0.3), start = kind !== 'won';
     (start ? [98, 98, 73.4] : [196, 247, 294]).forEach((hz, i) => this.#tone(o, { t: i * (start ? 0.28 : 0.14), dur: start ? 0.7 : 0.5, type: start ? 'sawtooth' : 'triangle', from: hz, to: hz * 0.98, vol: 0.4, attack: 0.02 }));
   }
 }

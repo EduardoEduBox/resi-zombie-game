@@ -17,8 +17,8 @@ const CHEST = 0.9, WINGROOM = 0.55;   // harpy: middle of the body, and how clos
 const INSET = 2;                      // bull: how far behind the walls of a building it aims
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), move = new THREE.Vector3(), step = new THREE.Vector3();
-/** How much a zombie's legs move for every metre. */
-const STRIDE: Partial<Record<ZombieType, number>> = { runner: 2, brute: 1.5, bull: 0.9 };
+/** How much a zombie's legs move for every metre, so that its feet do not slide. Beyond `BOUND` metres per second steps get longer instead of faster. */
+const STRIDE: Partial<Record<ZombieType, number>> = { walker: 3.878, runner: 3.12, bloater: 4.488, brute: 2.6, bull: 1.33 }, BOUND = 7;
 const turn = (from: number, to: number, max: number) => from + clamp(angleTo(from, to), -max, max);
 const flat = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.z - q.z);
 
@@ -53,6 +53,7 @@ class Zombie implements ZombieState {
   fall = 1;
   climb = false;
   throwT = rand(1.5, 3); // seconds until a brute may throw again
+  tauntT = rand(3, 7);   // and until it may beat its chest
   side: number;          // which way round a harpy circles
   sideT = 0;
   pull = 0;              // how hard a swooping harpy is pulled up again, and for how long it swoops
@@ -77,7 +78,7 @@ class Zombie implements ZombieState {
     this.side = id & 1 ? 1 : -1;
     this.mark = this.pos.clone();
     host.emit({ e: 'spawn', p: xyz(this.pos) });
-    if (this.def.boss) host.emit({ e: 'roar', p: xyz(this.pos) });
+    if (this.def.boss) host.emit({ e: 'roar', k: this.type, p: xyz(this.pos) });
   }
 
   get alive() { return this.state !== 'dead'; }
@@ -156,6 +157,7 @@ class Zombie implements ZombieState {
     this.slow = Math.max(0, this.slow - dt);
     this.cooldown -= dt;
     this.throwT -= dt;
+    this.tauntT -= dt;
     if (thinking) {
       this.think = 0.22 + Math.random() * 0.1;
       this.los = dist < 26 && world.hasLineOfSight(a.copy(this.pos).setY(this.pos.y + (this.type === 'bull' ? 3 : 1.5)), player.eye);
@@ -304,13 +306,14 @@ class Zombie implements ZombieState {
         break;
       }
 
+      case 'smash': // brute: the same with both fists
       case 'punch': { // brute: half a second to get away, or out of its front
         const free = this.t < 0.5;
         this.yaw = turn(this.yaw, toPlayer, dt * (free ? 5 : 0.5));
         if (free && dist > 1.7) move.set(dx / dist, 0, dz / dist).multiplyScalar(2.5);
         if (!free && !this.hitDone) {
           this.hitDone = true;
-          host.emit({ e: 'punch', p: xyz(a.set(this.pos.x + Math.sin(this.yaw) * 1.7, this.pos.y + 1, this.pos.z + Math.cos(this.yaw) * 1.7)), k: this.type });
+          host.emit({ e: 'punch', p: xyz(a.set(this.pos.x + Math.sin(this.yaw) * 1.7, this.pos.y + 1, this.pos.z + Math.cos(this.yaw) * 1.7)), k: this.type, ...(this.state === 'smash' && { both: true }) });
         }
         if (this.t > 0.5 + host.strikeDelay && !this.hurtDone) {
           this.hurtDone = true;
@@ -327,6 +330,12 @@ class Zombie implements ZombieState {
         this.yaw = turn(this.yaw, toPlayer, dt * (this.t < 1 ? 5 : 1));
         if (this.t > 1 && !this.hitDone) { this.hitDone = true; this.hurl(player); }
         if (this.t > 1.5) { this.throwT = rand(4, 7); this.set('chase'); }
+        break;
+
+      case 'taunt': // brute: beats its chest and roars, but not while someone comes close
+        this.yaw = turn(this.yaw, toPlayer, dt * 4);
+        if (this.t > 1.9 && !this.hitDone) { this.hitDone = true; host.emit({ e: 'roar', k: this.type, p: xyz(this.pos) }); }
+        if (this.t > 3.4 || dist < 6) { this.tauntT = rand(16, 26); this.set('chase'); }
         break;
 
       case 'slam': // bloater: shock wave, can be jumped over
@@ -350,7 +359,7 @@ class Zombie implements ZombieState {
     if (airborne) { if (this.state !== 'swoop') this.fly(dt, move, player); }
     else if (this.state !== 'leap' && this.state !== 'charge') this.walk(dt, move, nav);
     this.gait = lerp(this.gait, move.length(), Math.min(1, dt * 8));
-    this.phase += airborne ? dt * 10 : dt * (STRIDE[this.type] ?? 2.7) * this.gait; // wings never rest
+    this.phase += airborne ? dt * 10 : dt * (STRIDE[this.type] ?? 4.71) * (Math.min(this.gait, BOUND) + Math.max(0, this.gait - BOUND) * 0.4); // wings never rest
     return true;
   }
 
@@ -359,7 +368,8 @@ class Zombie implements ZombieState {
     const { nav } = this.host.world, tight = nav.indoors(nav.index(this.pos.x, this.pos.z, this.pos.y));
     if (tight && !this.los) return null; // the player may be next door, or on the stairs overhead
     if (this.type === 'brute') {
-      if (dist < 2.7 && Math.abs(dy) < 2.4) return this.cooldown <= 0 && 'punch'; // tall enough to reach the top of a car
+      if (dist < 2.7 && Math.abs(dy) < 2.4) return this.cooldown <= 0 && (Math.random() < 0.5 ? 'smash' : 'punch'); // tall enough to reach the top of a car
+      if (this.tauntT <= 0 && dist > 9 && this.los) return 'taunt';
       return this.throwT <= 0 && dist > 5 && this.los && 'throw';
     }
     if (this.cooldown > 0) return null;

@@ -68,9 +68,10 @@ export interface Host {
 
 /** What happens in the simulation. `p` is where, `k` a kind and `h` 1 for a headshot. */
 export type SimEvent =
-  | { e: 'spawn' | 'roar' | 'swipe' | 'slam' | 'stomp'; p: Triple }
+  | { e: 'spawn' | 'swipe' | 'slam' | 'stomp'; p: Triple }
+  | { e: 'roar'; k: ZombieType; p: Triple }
   /** `k`: whose voice goes with it, if any. */
-  | { e: 'shriek' | 'punch'; p: Triple; k?: ZombieType }
+  | { e: 'shriek' | 'punch'; p: Triple; k?: ZombieType; both?: boolean } // with both fists
   | { e: 'bellow' | 'ram'; p: Triple; /** Number of the building that a bull is about to hit, or has hit; -1 when it goes for a player. */ b: number }
   | { e: 'groan'; k: ZombieType; p: Triple }
   | { e: 'hit'; z: number; k: ZombieType; h: 0 | 1; p: Triple; d: Triple; by?: number }

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { Snapshots } from '../src/sim/snapshots.ts';
-import { hitTestStates } from '../src/sim/pose.ts';
-import { STATES, TYPES, TYPE_NAMES, traits, type ZombieState, type ZombieType } from '../src/sim/types.ts';
+import { headPosition, hitTestStates } from '../src/sim/pose.ts';
+import { LAPS, STATES, TYPES, TYPE_NAMES, traits, type ZombieState, type ZombieType } from '../src/sim/types.ts';
 import { Waves } from '../src/sim/waves.ts';
 import type { Triple } from '../src/sim/util.ts';
 import { castShot } from '../src/sim/weapons.ts';
@@ -13,7 +13,7 @@ const near = (a: number, b: number, e: number, what: string) => assert.ok(Math.a
 const zombie = (id: number, type: ZombieType, over: Partial<ZombieState> = {}): ZombieState => ({ id, type, state: 'chase', t: 0, pos: new THREE.Vector3(), yaw: 0, gait: 0, phase: 0, climb: false, fall: 1, health: 1, ...traits(id, type), ...over });
 
 test('a snapshot survives the trip', () => {
-  const zombies = STATES.flatMap((state, i) => TYPE_NAMES.map((type, j) => zombie(i * 10 + j + 60000, type, { state, t: i * 0.3, health: i / 20, pos: new THREE.Vector3(-97.3 + i, 21.7, 97.2 - j), yaw: -2 + i, gait: 5.9, phase: 40 + i, climb: i % 2 === 0, fall: i % 2 ? 1 : -1 })));
+  const zombies = STATES.flatMap((state, i) => TYPE_NAMES.map((type, j) => zombie(i * 10 + j + 60000, type, { state, t: (i % 16) * 0.3, health: i / 20, pos: new THREE.Vector3(-97.3 + i, 21.7, 97.2 - j), yaw: -2 + i, gait: 5.9, phase: 40 + i, climb: i % 2 === 0, fall: i % 2 ? 1 : -1 })));
   const player: PlayerState = { id: 16, alive: true, onGround: false, sprinting: true, aiming: false, reloading: true, vest: true, weapon: 'smg', hp: 41.2, pos: new THREE.Vector3(1.5, 2.25, -3), yaw: 9, pitch: -1.45, roll: 0.4, rollYaw: -1, rollFacing: 1.25 };
   const s = decodeSnapshot(encodeSnapshot({ time: 1234.55, phase: 'fight', wave: 12, timer: 0, remaining: 345, players: [player], zombies, balls: [{ id: 0, pos: { x: -27.5, y: -0.25, z: -14.125 }, yaw: 0 }] }))!;
   assert.deepEqual(s.balls[0].pos, { x: -27.5, y: -0.25, z: -14.125 });
@@ -31,7 +31,7 @@ test('a snapshot survives the trip', () => {
     for (const k of ['x', 'y', 'z'] as const) near(z.pos[k], o.pos[k], 1 / 256, k);
     near(z.t, o.t, 0.011, 'state time');
     near(z.health, o.health, 0.02, 'health');
-    near(Math.cos(z.phase), Math.cos(o.phase), 0.03, 'phase');
+    near(z.phase, o.phase % (Math.PI * 2 * LAPS), 0.002, 'phase'); // which of its rounds it is counts as well
   });
 });
 
@@ -73,9 +73,9 @@ test('player roll progress follows the snapshot timeline', () => {
 
 test('shots at the head and at the body are told apart', () => {
   const z = zombie(7, 'walker'), from = new THREE.Vector3(0, 1, 10);
-  const aim = (y: number) => hitTestStates([z], 0, from, new THREE.Vector3(0, y - 1, -10).normalize(), 50);
-  assert.equal(aim(1.0)?.head, false);
-  assert.equal(aim(1.72)?.head, true);
+  const aim = (y: number) => hitTestStates([z], 0, from, new THREE.Vector3(0, y - 1, -10).normalize(), 50), head = headPosition(z, 0, new THREE.Vector3()).y;
+  assert.equal(aim(0.9)?.head, false);
+  assert.equal(aim(head + 0.18)?.head, true);
   assert.equal(aim(3), null);
   assert.equal(hitTestStates([{ ...z, state: 'dead' }], 0, from, new THREE.Vector3(0, 0, -1), 50), null);
 });

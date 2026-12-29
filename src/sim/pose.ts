@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rig } from '../characters.ts';
-import { TYPES, type ZombiePose, type ZombieType } from './types.ts';
+import { lasts, makePose, mix, offset, read, sample, wear, type Mover } from './moves.ts';
+import { LAPS, TYPES, type ZombiePose, type ZombieType } from './types.ts';
 import { clamp, lerp } from './util.ts';
 import type { Hit } from './weapons.ts';
 
@@ -14,7 +15,120 @@ const LYING: Partial<Record<ZombieType, number>> = { bloater: 0.5, brute: 0.6 };
 /** How far from its middle anything of a zombie can be, squared and for a scale of 1. A bull rears up higher than others. */
 const BROAD: Partial<Record<ZombieType, number>> = { bull: 11 };
 
+/** From 0 to 1 while t goes from a to b, without a jolt at either end. */
+const ease = (t: number, a: number, b: number) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+/** Up to 1 and down again. */
+const span = (t: number, a: number, b: number, c: number, d: number) => ease(t, a, b) * (1 - ease(t, c, d));
+/** How often the legs of each go round before its walk repeats, and how many walks of its own it has. */
+const WALKS: Record<Mover, [laps: number, characters: number]> = { walker: [6, 4], runner: [6, 1], bloater: [3, 1], brute: [6, 1], bull: [1, 1] };
+/** How deep in the ground one lies that is about to claw its way out, more than a thin one. */
+const DEEP: Record<Mover, number> = { walker: 0.15, runner: 0.25, bloater: 0.85, brute: 0.8, bull: 2 };
+
+const base = makePose(), other = makePose(), held = makePose();
+
+/**
+ * Most of what zombies do is recorded (`moves.ts`), and the pose is a mix of what it does and of how it walks or stands.
+ * What is not recorded is worked out by `makeshift`, and so is everything harpies do.
+ */
 export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
+  const { type: kind, t, state } = z;
+  if (kind === 'flyer') { makeshift(rig, z, time); if (state !== 'spawn' && state !== 'dead') flutter(rig, z, time); return; }
+  if (state === 'dead') { straighten(rig); makeshift(rig, z, time); return; }
+
+  // How it walks, or stands
+  const amt = clamp(z.gait / z.speed, 0, 1), [laps, characters] = WALKS[kind], own = z.id % characters, lap = z.phase / (Math.PI * 2 * laps);
+  const walk = `walk${own}` as 'walk0', idle = `idle${own}` as 'idle0', run = state === 'charge' ? 1 : amt;
+  if (run < 1) { sample(base, kind, idle, time + z.id * 0.37); if (run > 0) mix(base, sample(other, kind, walk, lap * lasts(kind, walk)), run); }
+  else sample(base, kind, walk, lap * lasts(kind, walk));
+
+  let sunk = 0;
+  /** Lets something else than walking show, by a share of k. */
+  const act = (k: number) => mix(base, held, k);
+  /** The same for what is not recorded. */
+  const old = (k: number) => { straighten(rig); makeshift(rig, z, time); read(rig, held); straighten(rig); act(k); };
+  if (state === 'spawn') {
+    sunk = (1 - ease(t, 0, 0.45)) * DEEP[kind];
+    if (kind !== 'bull') { sample(held, kind, 'rise', t); act(1 - ease(t, 0.85, 1.08)); }
+  } else if (kind === 'walker') {
+    if (state === 'claw') { sample(held, kind, `claw${own}` as 'claw0', t); act(span(t, 0, 0.1, 0.72, 0.95)); }
+  } else if (kind === 'runner') {
+    if (state === 'crouch') { sample(held, kind, 'crouch', t); act(ease(t, 0, 0.1)); }
+    else if (state === 'leap') { sample(held, kind, 'leap', t); act(1); }
+    else if (state === 'recover') { sample(held, kind, 'recover', t); act(1 - ease(t, 0.42, 0.65)); }
+    else if (state === 'scratch') old(span(t, 0, 0.1, 0.4, 0.55));
+  } else if (kind === 'bloater') {
+    if (state === 'vomit') { sample(held, kind, 'vomit', t < 1.1 ? t : 1.1 + (t - 1.1) * 1.8); act(span(t, 0, 0.14, 1.32, 1.5)); }
+    else if (state === 'slam') old(span(t, 0, 0.15, 1.35, 1.6));
+  } else if (kind === 'brute') {
+    if (state === 'punch' || state === 'smash') { sample(held, kind, state, t); act(span(t, 0, 0.12, 0.85, 1.15)); }
+    else if (state === 'throw') { sample(held, kind, 'throw', t); act(span(t, 0, 0.12, 1.25, 1.5)); }
+    else if (state === 'taunt') { sample(held, kind, 'taunt', t); act(span(t, 0, 0.2, 3.1, 3.4)); }
+  } else if (state === 'brace') { sample(held, kind, 'brace', t); act(ease(t, 0, 0.12)); }
+  else if (state === 'charge') { sample(held, kind, 'brace', 2); act(1 - ease(t, 0, 0.18)); }
+  else if (state === 'stomp') { sample(held, kind, 'stomp', t); act(span(t, 0, 0.12, 1.85, 2.1)); }
+  else if (state === 'recover') old(span(t, 0, 0.15, 1.05, 1.3));
+  wear(rig, base);
+
+  const { root } = rig, s = TYPES[kind].scale * z.size, [up, ahead] = offset(base);
+  root.scale.setScalar(s);
+  root.rotation.set(0, z.yaw, 0);
+  root.position.set(z.pos.x + Math.sin(z.yaw) * ahead * s, z.pos.y + (up - sunk) * s, z.pos.z + Math.cos(z.yaw) * ahead * s);
+  if (z.climb && state === 'chase' && kind !== 'bull') {
+    const sw = Math.sin(z.phase);
+    rig.armL.rotation.set(-2.6 + sw * 0.4, 0, 0.1); rig.armR.rotation.set(-2.6 - sw * 0.4, 0, -0.1); rig.legL.rotation.set(-0.9, 0, 0); rig.shinL.rotation.set(1.2, 0, 0);
+  }
+  if (rig.rock) carry(rig, rig.rock, state === 'throw' ? t : 0);
+}
+
+/** Takes back all that a movement did. */
+function straighten(r: Rig) {
+  for (const o of [r.torso, r.mid, r.chest, r.belly, r.nape, r.head, r.jaw, r.claviL, r.claviR, r.armL, r.armR, r.foreL, r.foreR, r.handL, r.handR, r.legL, r.legR, r.shinL, r.shinR, r.footL, r.footR, r.neck, r.neck2, r.neck3, r.limb, r.claw, r.tail, r.tail2, r.tail3]) o?.quaternion.identity();
+  r.hips.position.set(0, r.dims.hip, r.dims.joints?.hips?.[2] ?? 0);
+  r.hips.quaternion.identity();
+  r.torso.position.set(0, 0.06, 0);
+  r.torso.scale.setScalar(1);
+  const { belly } = r;
+  if (belly) { belly.position.fromArray(belly.userData.home); belly.scale.setScalar(1); }
+}
+
+/** The rock is torn out between both hands, and then lies on the right one. */
+function carry(r: Rig, rock: THREE.Object3D, t: number) {
+  rock.visible = t > 0.22 && t < 1;
+  if (!rock.visible) return;
+  r.root.updateMatrixWorld(true);
+  const palm = r.handR!.localToWorld(a.set(0, -0.15, 0)), between = r.handL!.localToWorld(b.set(0, -0.15, 0)).lerp(palm, 0.5);
+  between.y -= 0.1;
+  r.handR!.localToWorld(palm.set(0, -0.62, 0));
+  rock.position.copy(r.torso.worldToLocal(between.lerp(palm, ease(t, 0.42, 0.75))));
+  rock.rotation.set(t * 2, 0.4, t);
+}
+
+/** Numbers between -1 and 1 that hold for a while and then jump to the next: `steps` of them until they repeat. */
+function jerks(share: number, steps: number, salt: number) {
+  const u = share * steps, i = Math.floor(u), of = (n: number) => { const v = Math.sin((((n % steps) + steps) % steps) * 127.1 + salt * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+  return lerp(of(i - 1), of(i), ease(u - i, 0, 0.12));
+}
+/** A nervous bird: its head jumps from one side to the other, the body rises with every beat, and it screams before it dives. */
+function flutter(r: Rig, z: ZombiePose, time: number) {
+  const { phase: s, t, state } = z, hov = state === 'chase' ? 1 : state === 'poise' ? 1 - ease(t, 0, 0.2) : 0, share = s / (Math.PI * 2 * LAPS);
+  const scream = state === 'poise' ? span(t, 0.05, 0.2, 0.5, 0.62) : 0, dive = state === 'swoop' ? ease(t, 0, 0.15) : 0;
+  const glance = jerks(share, 24, 7 + (z.id % 13)), tilt = jerks(share, 24, 8 + (z.id % 11)), sw = Math.sin(s), down = Math.max(0, Math.cos(s)), kick = 0.35 * Math.sin(time * 13 + z.id);
+  r.hips.position.y -= hov * sw * 0.09;
+  r.hips.rotation.x += hov * 0.1 * Math.cos(s) - scream * 0.35;
+  r.torso.rotation.set(0.1 + hov * 0.1 * Math.cos(s + 0.6) - scream * 0.3, hov * glance * 0.1, dive * 0.25 * Math.sin(t * 4));
+  r.head.rotation.x += -0.1 + hov * tilt * 0.18 + scream * (-0.35 + Math.sin(t * 70) * 0.06);
+  r.head.rotation.y = hov * glance * 0.95; r.head.rotation.z = hov * tilt * 0.6 + scream * Math.sin(t * 70) * 0.08;
+  for (const [arm, fore, m] of [[r.armL, r.foreL, 1], [r.armR, r.foreR, -1]] as const) {
+    arm.rotation.z = lerp(arm.rotation.z, m * (1.6 + sw * 0.85), hov) + m * scream * (0.15 + Math.sin(t * 60) * 0.06);
+    fore.rotation.z = lerp(fore.rotation.z, m * (-0.35 + Math.sin(s - 1.25) * 0.75), hov);
+    arm.rotation.x -= hov * down * 0.3;
+  }
+  r.legL.rotation.x += hov * (-0.35 + kick * 0.6); r.legR.rotation.x += hov * (-0.15 - kick * 0.6);
+  r.shinL.rotation.x += hov * kick; r.shinR.rotation.x -= hov * kick;
+}
+
+/** Poses worked out from sines alone: all that harpies do, and the few movements of others that are not recorded. */
+function makeshift(rig: Rig, z: ZombiePose, time: number) {
   const r = rig, t = z.t, sw = Math.sin(z.phase), cw = Math.cos(z.phase);
   const amt = clamp(z.gait / z.speed, 0, 1);
   const root = r.root;
@@ -234,9 +348,9 @@ function poseBull(r: Rig, z: ZombiePose, amt: number, time: number) {
 function bullShape(r: Rig): [THREE.Vector3, THREE.Vector3, number][] {
   const { headR, bodyR } = TYPES.bull, at = (part: THREE.Object3D, x = 0, y = 0, z = 0) => part.localToWorld(new THREE.Vector3(x, y, z));
   r.root.updateMatrixWorld(true);
-  const shoulder = at(r.torso, 0, 0.05, 1.12), chin = at(r.head), elbow = at(r.claw!);
+  const shoulder = at(r.chest!, 0, -0.03, 0.34), chin = at(r.head), elbow = at(r.claw!);
   const legs = ([[r.armL, r.foreL], [r.armR, r.foreR], [r.legL, r.shinL], [r.legR, r.shinR]] as const).flatMap(([upper, lower]): [THREE.Vector3, THREE.Vector3, number][] => [[at(upper), at(lower), 0.09], [at(lower), at(lower, 0, -0.5, 0.04), 0.065]]);
-  return [[at(r.head, 0, -0.06, 0.03), at(r.head, 0, -0.46, 0.02), headR], [at(r.hips, 0, 0.1, 0), shoulder, bodyR], [at(r.neck!), chin, 0.13], ...legs, [at(r.limb!), elbow, 0.08], [elbow, at(r.claw!, 0, -0.55, 0), 0.06]];
+  return [[at(r.head, 0, -0.06, 0.03), at(r.head, 0, -0.46, 0.02), headR], [at(r.hips, 0, 0.1, 0), shoulder, bodyR], [at(r.neck!), at(r.neck3!), 0.13], [at(r.neck3!), chin, 0.13], ...legs, [at(r.limb!), elbow, 0.08], [elbow, at(r.claw!, 0, -0.55, 0), 0.06]];
 }
 
 /** The arms are wings: rotation.z spreads and beats them, rotation.x twists them. */
@@ -288,8 +402,10 @@ export function hitTestRig(rig: Rig, z: ZombiePose, origin: THREE.Vector3, dir: 
   const h0 = b.clone().add(up);
   const head = capsule(h0, h0.clone().add(up.multiplyScalar(0.5)), def.headR * s);
   rig.hips.getWorldPosition(a);
-  const feet = def.flies ? rig.shinL.getWorldPosition(_feet) : _feet.copy(z.pos);
-  let body = Math.min(capsule(a, b.clone(), def.bodyR * s), capsule(feet, a, def.bodyR * 0.8 * s));
+  const feet = def.flies ? rig.shinL.getWorldPosition(_feet) : _feet.copy(rig.root.position).setY(z.pos.y);
+  // Thin ones carry their head bent forward, where a body that reached up to it would swallow it.
+  const top = z.type === 'walker' || z.type === 'runner' ? rig.chest!.getWorldPosition(_top) : _top.copy(b);
+  let body = Math.min(capsule(a, top, def.bodyR * s), capsule(feet, a, def.bodyR * 0.8 * s));
   if (def.flies) for (const [arm, fore] of [[rig.armL, rig.foreL], [rig.armR, rig.foreR]]) { // the inner half of each wing counts too
     body = Math.min(body, capsule(arm.getWorldPosition(a), fore.getWorldPosition(_feet), 0.14 * s));
   }
@@ -302,7 +418,7 @@ export function hitTestRig(rig: Rig, z: ZombiePose, origin: THREE.Vector3, dir: 
   if (dist > far || dist === Infinity) return null;
   return { id: z.id, type: z.type, dist, head: head <= body + 0.08 };
 }
-const _feet = new THREE.Vector3();
+const _feet = new THREE.Vector3(), _top = new THREE.Vector3();
 
 // One unseen rig per type is enough to answer questions about any zombie.
 const spare: Partial<Record<ZombieType, Rig>> = {};

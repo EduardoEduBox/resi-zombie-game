@@ -1,6 +1,6 @@
 import { Rig } from './characters.ts';
 import { Color, Vector3, type Camera, type Scene } from 'three';
-import { BONES, HordeView, MOST_WOUNDS, type Drawn } from './horde.ts';
+import { HordeView, MOST_WOUNDS, landed, type Drawn } from './horde.ts';
 import { VARIANTS } from './characters.ts';
 import { BLOOD } from './blood.ts';
 import type { Ragdoll, Ragdolls } from './ragdoll.ts';
@@ -13,9 +13,33 @@ import type { Hit } from './sim/weapons.ts';
 const SINK = 3;         // seconds a body lies before it sinks into the ground
 const BLOW = 1.1;       // speed a bullet or pellet gives a body of normal weight
 const HARDEST = 6;      // and what a whole shotgun blast gives at most
+const REST = [4, 2, 1];  // one out of so many pictures moves the limbs of one that is not drawn, casts only a shadow, or is in sight
 const TELEPORT = 20;    // metres per second; whatever is faster did not walk there
 
+type Kind = ZombieState['type'];
+/** What a zombie can be heard by as it moves. */
+export type Moving = 'claws' | 'wings' | 'gallop' | 'snort' | 'tread' | 'belly' | 'joint' | 'dig' | 'chest' | 'huff' | 'crack' | 'snarl' | 'tear' | 'retch';
+/** When in a round of its movement each paw or foot comes down, or the wings do, and what that sounds like. A gallop is one recording a round. */
+const BEATS: Partial<Record<Kind, { at: number[]; what: Moving }>> = {
+  runner: { at: [0, 0.16, 0.5, 0.68], what: 'claws' }, flyer: { at: [0.375], what: 'wings' }, brute: { at: [0.45, 0.95], what: 'tread' },
+  bull: { at: [0.33], what: 'gallop' }, bloater: { at: [0, 0.5], what: 'belly' }, walker: { at: [0.48, 0.98], what: 'joint' },
+};
+/** Noises at certain moments of what it does, in seconds since it began. */
+const CUES: Partial<Record<`${Kind} ${ZombieState['state']}`, [at: number, what: Moving][]>> = {
+  'brute taunt': [[0.35, 'huff'], ...Array.from({ length: 7 }, (_, i): [number, Moving] => [0.767 + 0.147 * i, 'chest'])],
+  'brute throw': [[0.5, 'tear']],
+  'bull brace': [[0.6, 'snarl'], [0.75, 'crack'], [1, 'crack'], [1.25, 'crack'], [1.5, 'crack']],
+  'bloater vomit': [[0.2, 'retch']],
+};
+const DIG: [number, Moving][] = [[0.12, 'dig']];
+const beats = ({ type, phase }: ZombieState) => BEATS[type]?.at.reduce((n, at) => n + Math.floor(phase / (Math.PI * 2) - at), 0) ?? 0;
+
 interface Shown extends Drawn {
+  /** How many of its BEATS have been. */
+  beat: number;
+  /** What it was doing, and for how long. */
+  did: ZombieState['state'];
+  since: number;
   z: ZombieState;
   /** Was it standing when last drawn? In single player `z` itself has changed by then. */
   stood: boolean;
@@ -45,9 +69,12 @@ export class ZombieView {
   scene: Scene;
   ragdolls: Ragdolls;
   nav: Collision['nav'];
+  /** Called for every noise that goes with a movement. */
+  heard?: (what: Moving, z: ZombieState) => void;
   shown = new Map<number, Shown>();
   view = new HordeView();
   #checked = 0;
+  #frame = 0;
 
   constructor(scene: Scene, ragdolls: Ragdolls, nav: Collision['nav']) {
     this.scene = scene;
@@ -59,14 +86,16 @@ export class ZombieView {
 
   sync(list: ZombieState[], time: number, dt: number) {
     const gone = new Set(this.shown.keys());
+    this.#frame++;
     for (const z of list) {
       gone.delete(z.id);
       let s = this.shown.get(z.id);
       const known = !!s;
       if (!s) {
-        s = { rig: new Rig(z.type, { look: z.look, ownMaterial: false }), type: z.type, variant: z.look % VARIANTS[z.type], look: lookOf(z), scars: [], dead: 0, behind: false, heat: 0, z, stood: false, vel: new Vector3(), blow: new Vector3(), at: new Vector3(), low: 0 };
+        s = { rig: new Rig(z.type, { look: z.look, ownMaterial: false, bare: true }), type: z.type, variant: z.look % VARIANTS[z.type], look: lookOf(z), scars: [], dead: 0, behind: false, heat: 0, beat: beats(z), did: z.state, since: z.state === 'spawn' ? 0 : z.t, z, stood: false, vel: new Vector3(), blow: new Vector3(), at: new Vector3(), low: 0 };
         this.shown.set(z.id, s);
       }
+      this.#listen(s, z);
       const died = s.stood && z.state === 'dead';
       s.stood = z.state !== 'dead';
       s.z = z;
@@ -74,6 +103,7 @@ export class ZombieView {
       s.dead = z.state === 'dead' ? z.t + 0.001 : 0;
       if (died) this.#drop(s);
       if (s.doll) this.#lie(s, s.doll, dt);
+      else if (known && s.stood && !s.doll && (this.#frame + z.id) % REST[s.shows ?? 2]) s.rig.root.position.copy(z.pos); // nobody sees how it moves
       else { // also those that were dead before this page saw them
         _was.copy(s.rig.root.position);
         poseZombie(s.rig, z, time);
@@ -83,6 +113,18 @@ export class ZombieView {
       s.blow.multiplyScalar(Math.exp(-dt * 12));
     }
     for (const id of gone) this.#remove(id);
+  }
+
+  /** Finds out what is to be heard of it since the last picture. */
+  #listen(s: Shown, z: ZombieState) {
+    const beat = beats(z), what = BEATS[z.type]?.what, from = s.did === z.state ? s.since : 0;
+    if (what && beat !== s.beat && (z.state === 'chase' || z.state === 'charge') && (z.type === 'flyer' || z.gait > 0.6)) {
+      if (what !== 'joint' || Math.random() < (z.id % 4 === 3 ? 0.35 : 0.1)) this.heard?.(what, z); // some have worse joints than others
+      if (what === 'gallop' && Math.random() < 0.3) this.heard?.('snort', z);
+    }
+    const cues = z.state === 'spawn' ? DIG : CUES[`${z.type} ${z.state}`];
+    if (cues) for (const [at, noise] of cues) if (from < at && z.t >= at && z.t < at + 0.4) this.heard?.(noise, z);
+    s.beat = beat; s.did = z.state; s.since = z.t;
   }
 
   /** Goes limp in the pose it was last seen in. */
@@ -118,18 +160,8 @@ export class ZombieView {
 
   /** Leaves a wound where the shot landed, on the limb nearest to there. */
   #scar(s: Shown) {
-    let best = Infinity;
-    const scar = { bone: 1, at: new Vector3() };
-    s.rig.root.updateMatrixWorld(true);
-    BONES.forEach((name, bone) => {
-      const part = s.rig[name];
-      if (!part?.visible) return;
-      if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
-      const p = part.worldToLocal(_was.copy(s.at)), on = part.geometry.boundingBox!.clampPoint(p, _dir), d = on.distanceTo(p);
-      if (d < best) { best = d; scar.bone = bone; scar.at.copy(on); }
-    });
     if (s.scars.length >= MOST_WOUNDS) s.scars.shift();
-    s.scars.push(scar);
+    s.scars.push(landed(s, s.at));
   }
 
   /** Hands all of them to the graphics card. */

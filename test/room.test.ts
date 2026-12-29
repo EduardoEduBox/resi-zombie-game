@@ -162,6 +162,7 @@ test('zombies drop every kind of ammunition about equally often', () => {
 test('a kill is scored and reaches everyone\'s kill feed', () => {
   const { room, people: [a, b] } = setup(['Ana', 'Bia']);
   const z = target(room, a.player);
+  z.set('chase'); // out of the ground, where it lies at first
   room.tick();
   for (let i = 0; i < 5 && z.alive; i++) { room.shoot(a.player, shotAt(room, a.player, z)); run(room, 0.2); }
   assert.equal(z.alive, false);

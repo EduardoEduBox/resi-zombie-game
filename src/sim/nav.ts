@@ -42,6 +42,8 @@ export class NavGrid {
   blocked: Uint8Array;
   cost: Uint8Array;
   dist: Int32Array;
+  /** What `dist` was last worked out for. */
+  goal = '';
   offsets: number[];
   buckets: number[][];
   /** 1 for every cell of the playable region, once setHome() has found it. */
@@ -90,6 +92,7 @@ export class NavGrid {
   fork(): NavGrid {
     const nav: NavGrid = Object.create(this);
     nav.dist = new Int32Array(this.dist.length).fill(INF);
+    nav.goal = '';
     return nav;
   }
 
@@ -103,7 +106,7 @@ export class NavGrid {
     nav.blocked = blocked.slice().fill(1, outdoors);
     nav.cost = cost.slice().fill(0, outdoors * 8);
     nav.joined = new Uint8Array(blocked.length);
-    nav.dist = new Int32Array(blocked.length).fill(INF);
+    nav.dist = new Int32Array(blocked.length).fill(INF); nav.goal = '';
     for (let c = r * w + r; c < outdoors - r * w - r; c++) {
       if (blocked[c] || !around.some((o) => blocked[c + o])) continue;
       for (let d = 0; d < 8; d++) { // every step that leads to this cell
@@ -355,6 +358,9 @@ export class NavGrid {
     const { dist, cost, buckets, outdoors, joined } = this;
     const starts = targets.map((p) => this.nearestOpen(p.x, p.z, 40, false, p.y)).filter((c) => c >= 0);
     if (!starts.length) return;
+    const goal = `${reach} ${starts}`;
+    if (goal === this.goal) return; // the way there has not changed, and working it out takes milliseconds
+    this.goal = goal;
     dist.fill(INF);
     let pending = 0;
     for (const c of starts) if (dist[c]) { dist[c] = 0; buckets[0].push(c); pending++; }

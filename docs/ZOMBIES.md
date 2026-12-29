@@ -13,7 +13,7 @@ The names in the code differ from the ones players see.
 | `runner` | Leaper | 2 | `crouch`, then `leap`; `scratch` up close | Step aside as it jumps, not while it crouches |
 | `bloater` | Bloater | 3 | `vomit` acid that leaves a puddle; `slam` up close | Leave the acid, jump the slam |
 | `flyer` | Harpy | 4 | `poise` with a shriek, then `swoop` | Step aside just after the dive starts |
-| `brute` | Brute | 4, then every 4th | `throw` a rock; `punch` that launches people | Sidestep the rock, sprint away from the punch |
+| `brute` | Brute | 4, then every 4th | `throw` a rock; `punch` or `smash` that launches people; `taunt` from afar hurts nobody | Sidestep the rock, sprint away from the punch |
 | `bull` | Bull | 8, then every 4th | `brace`, then `charge`; `stomp` up close | Sidestep the charge, get away or jump as it rears up, stay out of the buildings |
 
 - **Attacks announce themselves.** Each has a wind-up, because that is what makes it fair. Keep one in new attacks.
@@ -57,6 +57,21 @@ which comes `host.strikeDelay` later.
 
 The pose is a pure function of the state (`src/sim/pose.ts`). The server poses zombies too, to judge shots,
 so what can be hit always matches what is drawn. Keep randomness and frame-by-frame memory out of it.
+
+### Movements
+
+Most of what zombies do is recorded: `src/sim/moves-data.ts` holds the frames, `src/sim/moves.ts` reads and mixes them, and `pose.ts`
+says which one plays when. What is not recorded, and everything a Harpy does, is still worked out in `makeshift`.
+
+- The frames are written by `node ferramentas/animacoes/gravar.mjs <folder>`, from two free packs that its first lines name. What each
+  kind does with them is in `movimentos.js` next to it. Never edit `moves-data.ts` by hand.
+- `STRIDE` in `src/sim/zombies.ts` has to fit the walks, or feet slide. A change of the walks needs a new number there.
+- `wear` sets the turns of the joints without the angles of three.js, which would take longer than the pose itself. Whoever needs
+  `rotation` calls `straighten` first.
+- Zombies nobody sees move their limbs only in some of the pictures (`REST` in `src/zombies.ts`), and `placeBones` in `src/horde.ts`
+  works out where bones are. Compare the frame rate with 50 zombies before and after touching either.
+- Noises that go with a movement are in `BEATS` and `CUES` in `src/zombies.ts`: at a point of each step, or so many seconds into a state.
+  They need no event, so they are the same in both modes.
 
 ### Falling
 
@@ -107,7 +122,7 @@ The type checker finds the places marked with ✓ once `ZombieType` has the new 
 2. `src/sim/protocol.ts`: raise `PROTOCOL`, so that open pages are asked to reload.
 3. `src/sim/zombies.ts`: a branch in `chooseAttack` and its states in the `switch`. A type without a
    branch attacks like a Bloater.
-4. `src/sim/pose.ts`: how it moves. A type without a branch is posed as a Bloater. Extra parts that can be
+4. `src/sim/pose.ts`: how it moves. A type without recorded movements goes through `makeshift`, and there without a branch it is posed as a Bloater. Extra parts that can be
    hit go in `hitTestRig`; a body that is not upright has a list of its own, as `bullShape`.
 5. `src/characters.ts`: its shape in `BUILDERS` ✓ and `VARIANTS` ✓.
 6. `src/sim/waves.ts`: when and how many, in `roster`.
@@ -115,5 +130,6 @@ The type checker finds the places marked with ✓ once `ZombieType` has the new 
    `SimEvent` in `src/sim/host.ts`.
 8. `src/hud.ts`: minimap colour in `DOT` ✓. `src/style.css`: its colour in the kill feed (`#feed .name`).
 9. `src/audio.ts`: its voice in `groan` ✓, and a recording in `src/sons/zumbis/` if there is one (`VOICES`, `VOICE_VOLUME`).
+   What it is heard by as it moves goes in `BEATS` and `CUES` in `src/zombies.ts`.
 10. Loot: `arms` ✓ in `TYPES`, higher the stronger it is, and if special: `lootFrom` in `src/sim/pickups.ts`.
 11. A test in `test/room.test.ts`: it reaches the player, its attack hurts, and it can be shot.

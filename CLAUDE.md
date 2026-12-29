@@ -34,7 +34,8 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
 
 ## Layout
 
-- `src/sim/`: the rules, without rendering or DOM. **Used by both the browser and the server.**
+- `src/sim/`: the rules, without rendering or DOM. **Used by both the browser and the server.** `moves.ts` plays the recorded
+  movements of zombies, whose frames in `moves-data.ts` are written by a program.
 - `src/`: the browser side: drawing, sound, input, HUD, lobby. `main.ts` holds `Game`, `online.ts` a
   game that runs on the server, `ragdoll.ts` the falling bodies (Rapier, never on the server),
   `touch.ts` the buttons on phones, each of which stands for a key, `reload.ts` hands and gun parts while reloading, `knife.ts` the knife and its motion,
@@ -49,9 +50,9 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   Very low graphics are the look from before all of these: `look.plain` in `surfaces.ts`. Whatever is added to the picture has to stay out of it.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
-- `ferramentas/`: tools that rebuild and measure the map, written in Portuguese.
+- `ferramentas/`: tools that rebuild and measure the map, and `animacoes/` that records how zombies move, written in Portuguese.
 
 ## How it fits together
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ZombieAction } from './types.ts';
+import { LAPS, type ZombieAction } from './types.ts';
 import { lerp, lerpAngle, type Point } from './util.ts';
 
 const KEEP = 24; // snapshots, a bit over a second
@@ -30,7 +30,7 @@ function between(a: Known, b: Known, k: number, dt: number) {
   }
   if (!moves(a) || !moves(b)) return out;
   out.gait = lerp(a.gait, b.gait, k);
-  out.phase = lerpAngle(a.phase, b.phase, k);
+  out.phase = lerpAngle(a.phase / LAPS, b.phase / LAPS, k) * LAPS;
   out.t = b.t - (1 - k) * dt;
   if (a.state !== b.state && out.t < 0) { out.state = a.state; out.t = a.t + k * dt; }
   out.t = Math.max(0, out.t);

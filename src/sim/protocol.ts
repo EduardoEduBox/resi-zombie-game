@@ -3,12 +3,12 @@
 
 import type { GameEvent } from './host.ts';
 import type { FogEvent } from './fog.ts';
-import { STATES, TYPE_NAMES, traits, type ZombieState } from './types.ts';
+import { LAPS, STATES, TYPE_NAMES, traits, type ZombieState } from './types.ts';
 import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 18;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 19;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -17,9 +17,9 @@ export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 const SNAPSHOT = 1, MOVE = 2;
-const HEAD = 22, PLAYER = 16, ZOMBIE = 15, MOVE_SIZE = 17;
+const HEAD = 22, PLAYER = 16, ZOMBIE = 16, MOVE_SIZE = 17;
 const POS = 256;                      // steps per metre: +-128 m fits in 16 bits
-const ANGLE = 65536 / (Math.PI * 2);
+const ANGLE = 65536 / (Math.PI * 2), ROUND = ANGLE / LAPS;
 const CELL = 25;                      // steps per cell of the battery, so that whole ones arrive whole
 const PHASES: WaveStatus['phase'][] = ['break', 'fight', 'over'];
 
@@ -135,8 +135,8 @@ export function encodeSnapshot({ time, phase, wave, timer, remaining, players, z
     putPos(v, o + 4, z.pos);
     v.setUint16(o + 10, Math.round(z.yaw * ANGLE) & 0xffff, true);
     v.setUint8(o + 12, byte(z.gait * 30));
-    v.setUint8(o + 13, Math.round(z.phase * (256 / (Math.PI * 2))) & 0xff);
-    v.setUint8(o + 14, Math.ceil(Math.max(0, Math.min(1, z.health)) * 63) | (z.climb ? 64 : 0) | (z.fall < 0 ? 128 : 0));
+    v.setUint16(o + 13, Math.round(z.phase * ROUND) & 0xffff, true);
+    v.setUint8(o + 15, Math.ceil(Math.max(0, Math.min(1, z.health)) * 63) | (z.climb ? 64 : 0) | (z.fall < 0 ? 128 : 0));
     o += ZOMBIE;
   }
   return v.buffer;
@@ -154,10 +154,10 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
     snap.players.push({ id: v.getUint8(o), ...getFlags(v.getUint16(o + 1, true)), hp: v.getUint8(o + 3), pos: getPos(v, o + 4), yaw: v.getUint16(o + 10, true) / ANGLE, pitch: v.getInt8(o + 12) / 80, roll: v.getUint8(o + 13) / 255, rollYaw: v.getUint8(o + 14) * (Math.PI * 2 / 256), rollFacing: v.getUint8(o + 15) * (Math.PI * 2 / 256) });
   }
   for (let i = v.getUint16(2, true); i > 0; i--, o += ZOMBIE) {
-    const id = v.getUint16(o, true), k = v.getUint8(o + 2), f = v.getUint8(o + 14), type = TYPE_NAMES[k & 7];
+    const id = v.getUint16(o, true), k = v.getUint8(o + 2), f = v.getUint8(o + 15), type = TYPE_NAMES[k & 7];
     snap.zombies.push({
       id, type, state: STATES[k >> 3], climb: !!(f & 64), fall: f & 128 ? -1 : 1, health: (f & 63) / 63, t: v.getUint8(o + 3) / 50, pos: getPos(v, o + 4),
-      yaw: v.getUint16(o + 10, true) / ANGLE, gait: v.getUint8(o + 12) / 30, phase: v.getUint8(o + 13) * ((Math.PI * 2) / 256), ...traits(id, type),
+      yaw: v.getUint16(o + 10, true) / ANGLE, gait: v.getUint8(o + 12) / 30, phase: v.getUint16(o + 13, true) / ROUND, ...traits(id, type),
     });
   }
   return snap;
