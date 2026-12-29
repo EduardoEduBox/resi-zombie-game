@@ -7,6 +7,17 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.30.0
+
+- The right button switches the pistol to burst fire and back, instead of aiming. In bursts, each click fires 3 shots in quick succession.
+  The pause after them is longer, so a burst hits hard at once but is no faster than single shots in the long run. The burst's picture
+  beside the ammo says that it is on.
+- The right button of the shotgun fires two shells at once, instead of aiming, for twice the damage. The next shot takes twice as long,
+  and the gun kicks harder. With a single shell left, it is a normal shot.
+- On a touch screen, the aim button shows three rounds with the pistol and two shells with the shotgun. A ring around it means that
+  burst fire is on.
+- Changing weapon no longer cuts short the wait after a slow shot, such as that of the sniper rifle. The gun you change to is ready as quickly as before.
+
 ## 0.29.0
 
 - The pistol and the shotgun have new models, as detailed as the other guns. The pistol is a 1911 with wooden grips, whose slide opens
