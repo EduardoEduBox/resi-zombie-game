@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.24.0
+
+- A fourth graphics level, very low: the look the game had before 0.22.0. No shadows, filters, textures, street lamps, ground
+  fog or stains, and by far the fastest. Nobody bumps into the lamps and barrels that are not there.
+
 ## 0.23.1
 
 - Half as many Leapers and Harpies in every wave, and a third fewer Bloaters. Walkers take their places, so the waves are as
