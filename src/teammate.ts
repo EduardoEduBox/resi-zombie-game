@@ -6,7 +6,7 @@ import { makeGunSet, type GunSet } from './guns.ts';
 import type { Swing } from './knife.ts';
 import { makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { PlayerState } from './sim/protocol.ts';
-import { GUNS, KNIFE, WEAPONS, type Blow, type GunKind } from './sim/weapons.ts';
+import { GUNS, KNIFE, SECONDARY, WEAPONS, type Blow, type GunKind } from './sim/weapons.ts';
 import { lerp } from './sim/util.ts';
 
 const FASTEST = 16; // metres per second a body may keep; more was a teleport or a hiccup
@@ -122,6 +122,13 @@ export class Teammate implements SurvivorPose {
     this.recoil += WEAPONS[weapon].kick;
     this.flashT = 0.05;
     return this.guns[weapon].userData.muzzle.getWorldPosition(out);
+  }
+
+  /** Shows a round leaving the launcher; returns where that is. */
+  launch(out: THREE.Vector3) {
+    const { second, muzzle } = this.guns[GUNS.find((k) => this.guns[k].visible) ?? 'smg'].userData;
+    this.recoil += SECONDARY.launcher.kick;
+    return (second ?? muzzle).getWorldPosition(out);
   }
 
   /** Shows a blow with the knife. Word of it comes when it lands, so most of the wind-up is left out. */

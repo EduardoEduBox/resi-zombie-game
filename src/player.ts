@@ -9,7 +9,7 @@ import type { HostPlayer } from './sim/host.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
 import { ROLL } from './sim/roll.ts';
 import type { Point } from './sim/util.ts';
-import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSupply, gunIn, isGunDrop, type PickupKind, type SupplyKind } from './sim/weapons.ts';
+import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSecondary, describeSupply, gunIn, isGunDrop, isSecondary, type PickupKind, type SupplyKind } from './sim/weapons.ts';
 
 const RADIUS = 0.38, EYE = 1.62;
 const WALK = 4.7, SPRINT = 7.4, AIM = 2.9;
@@ -119,6 +119,7 @@ export class Player implements HostPlayer, SurvivorPose {
   /** On the horns of a bull, or dazed: neither moves nor fights. */
   get helpless() { return this.held >= 0 || this.dazed > 0; }
   get grenades() { return this.game.weapons.grenades; }
+  get secondary() { return this.game.weapons.secondary; }
   get guns() { return this.game.weapons.guns; }
   get swing() { return this.game.weapons.swing; }
 
@@ -155,12 +156,13 @@ export class Player implements HostPlayer, SurvivorPose {
   collect(kind: PickupKind | SupplyKind) {
     if (kind === 'med') this.heal(35);
     else if (kind === 'grenade') this.game.weapons.addGrenades(GRENADE.drop);
+    else if (isSecondary(kind)) this.game.weapons.addSecondary(kind);
     else if (kind === 'vest') this.armor = Math.min(VEST.max, this.armor + VEST.gain);
     else if (kind === 'battery') this.battery = charge(this);
     else if (isGunDrop(kind)) this.game.weapons.take(gunIn(kind));
     else this.game.weapons.resupply(kind);
     if (kind === 'wave') return; // the banner tells
-    this.game.hud.toast(kind === 'med' ? '+35 health' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Ballistic vest' : kind === 'battery' ? `+${BATTERY.drop} battery cells`
+    this.game.hud.toast(kind === 'med' ? '+35 health' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Ballistic vest' : kind === 'battery' ? `+${BATTERY.drop} battery cells` : isSecondary(kind) ? describeSecondary(kind)
       : isGunDrop(kind) ? `${WEAPONS[gunIn(kind)].name} found${TOUCH ? '' : `: press ${ORDER.indexOf(gunIn(kind)) + 1}`}` : describeSupply(kind, this.guns));
     this.game.audio.pickup();
   }
@@ -242,7 +244,7 @@ export class Player implements HostPlayer, SurvivorPose {
     }
     this.rollHeld = !!ctl.roll;
     const rolling = this.roll > 0;
-    const wantSprint = ctl.sprint && ctl.z < 0 && !ctl.aim && !ctl.fire && !ctl.stab;
+    const wantSprint = ctl.sprint && ctl.z < 0 && !ctl.aim && !ctl.fire && !ctl.second && !ctl.stab;
     this.sprinting = !rolling && wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
     if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting ? -0.17 : 0.22), 0, 1);
 
