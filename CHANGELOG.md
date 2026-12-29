@@ -7,6 +7,18 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.33.0
+
+- Zombies move in a new way. Walkers have four walks of their own, some of them with spasms. Leapers run on all fours, Bloaters
+  sway with their belly, Harpies move like nervous birds, and all of them claw their way out of the ground.
+- The Brute moves like a gorilla, beats its chest from afar, and also strikes with both fists. The Bull gallops, and cracks its neck
+  before it charges.
+- Movements can be heard: claws, wings, the steps of a Brute, a real gallop, cracking bones, a stone torn out of the ground. Both
+  bosses have new roars.
+- Every title on the screen has a sound of its own: a wave that starts or is won, a boss, the fog, falling, and hiding from a Bull.
+- A headshot cracks, a moment after the shot so that it can be heard.
+- The game is as fast as before with 50 zombies, and faster on very low graphics.
+
 ## 0.32.0
 
 - Looking down shows the player's own body, from the chest to the feet, with the vest if there is one. The legs walk and jump along.
