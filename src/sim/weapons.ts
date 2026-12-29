@@ -96,7 +96,7 @@ export const SUPPLIES: Record<SupplyKind, Partial<Record<GunKind, number>>> = {
   pistol: { pistol: 16 },
   sniper: { sniper: 4 },
   rifle: { rifle: 30 },
-  wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 20 },
+  wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 30 },
 };
 /** Only what fits the guns someone has. */
 export const suppliesOf = (kind: SupplyKind, guns: readonly GunKind[]) => (Object.entries(SUPPLIES[kind]) as [GunKind, number][]).filter(([k]) => guns.includes(k));
