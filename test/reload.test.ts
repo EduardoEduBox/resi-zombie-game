@@ -54,7 +54,7 @@ test('the left hand carries the magazine out of the gun and a new one in', () =>
 });
 
 test('a hand is on the slide, the pump or the bolt while it is pulled back', () => {
-  const cases = [['pistol', 'left', 'reload'], ['smg', 'left', 'reload'], ['shotgun', 'left', 'cycle'], ['sniper', 'right', 'reload'], ['sniper', 'right', 'cycle']] as const;
+  const cases = [['pistol', 'left', 'reload'], ['smg', 'left', 'reload'], ['rifle', 'left', 'reload'], ['shotgun', 'left', 'cycle'], ['sniper', 'right', 'reload'], ['sniper', 'right', 'cycle']] as const;
   for (const [kind, side, phase] of cases) {
     const { hands, slide, pose } = setup(kind), held: THREE.Vector3[] = [];
     let last = 0;

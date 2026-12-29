@@ -12,14 +12,15 @@ import { BLOOD } from './blood.ts';
 /** Where a weapon is held, seen from the eye: at the hip, and while aiming. */
 const HIP: Record<WeaponKind, Triple> = {
   knife: [0.21, -0.2, -0.4],
-  pistol: [0.2, -0.2, -0.42], shotgun: [0.19, -0.2, -0.36], smg: [0.19, -0.2, -0.38], sniper: [0.19, -0.21, -0.34],
+  pistol: [0.2, -0.2, -0.42], shotgun: [0.19, -0.2, -0.36], smg: [0.19, -0.2, -0.38], sniper: [0.19, -0.21, -0.34], rifle: [0.19, -0.2, -0.36],
 };
-const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.104, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3] };
+const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.104, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3], rifle: [0, -0.095, -0.36] };
 
 /** How far from there a gun is held up, and turned, to be reloaded or cycled. */
 const WORK: Record<GunKind, { p: Triple; r: Triple }> = {
   pistol: { p: [-0.08, 0.1, -0.16], r: [0.3, 0.85, -0.3] }, shotgun: { p: [-0.05, 0.08, -0.06], r: [0.3, 0.3, -0.5] },
   smg: { p: [-0.08, 0.1, -0.08], r: [0.3, 0.35, -0.45] }, sniper: { p: [-0.1, 0.06, -0.2], r: [0.18, 0.25, -0.25] },
+  rifle: { p: [-0.08, 0.1, -0.1], r: [0.26, 0.35, -0.45] },
 };
 
 const _o = new THREE.Vector3(), _dir = new THREE.Vector3(), _base = new THREE.Vector3(), _aim = new THREE.Vector3(),
@@ -328,7 +329,8 @@ export class Weapons {
     this.flashT = 0.045;
     _dir.set(0, 0, -1).applyQuaternion(game.camera.quaternion);
     for (let i = 0; i < (d.pellets > 1 ? 4 : 2); i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.12 + i * 0.1), { dark: 0.25, thick: 0.2, size: 0.07, grow: 0.5, life: 0.9, up: 0.25, spread: 0.04 });
-    if (kind === 'pistol' || kind === 'smg') this.shells.throw(player.tp > 0.5 ? _muzzle : _p.copy(_muzzle).addScaledVector(_dir, -0.16), game.camera, false);
+    // It throws the cartridge out by itself, or the pump or bolt does so a moment later.
+    if (!CYCLE[kind]) this.shells.throw(player.tp > 0.5 ? _muzzle : _p.copy(_muzzle).addScaledVector(_dir, -0.16), game.camera, false);
     else setTimeout(() => this.shells.throw(_p.copy(game.camera.position).addScaledVector(_dir.set(0.12, -0.1, -0.35).applyQuaternion(game.camera.quaternion), 1), game.camera, kind === 'shotgun'), 420);
     this.bloom = Math.min(0.045, this.bloom + d.bloom);
     this.kick = Math.min(2.4, this.kick + d.kick);

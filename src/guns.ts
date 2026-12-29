@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { box, tube, pipe, madeOf, merge } from './lowpoly.ts';
+import { box, tube, pipe, hull, madeOf, merge, type Ring } from './lowpoly.ts';
 import { surfaceMaterial } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { GUNS, type GunKind } from './sim/weapons.ts';
 
 export interface Gun extends THREE.Group {
   userData: {
-    /** The part that is pulled back: pistol slide, shotgun pump, SMG cocking handle, sniper bolt. */
+    /** The part that is pulled back: pistol slide, shotgun pump, SMG or rifle cocking handle, sniper bolt. */
     slide: THREE.Mesh;
     /** The part that is replaced: the magazine, or the shell going into the shotgun. */
     mag: THREE.Mesh;
@@ -25,7 +25,9 @@ interface GunParts extends Record<Shape, THREE.BufferGeometry[]> { muzzle: Tripl
 
 // Guns point down -Z with the grip near the origin.
 const STEEL = '#3b4048', DARK = '#1e2126', WOOD = '#7a4a26', LIGHT = '#6a727c', GUNMETAL = '#363b43', GREY = '#555d68', BRASS = '#d8b24a';
-const X90: Triple = [Math.PI / 2, 0, 0];
+const X90: Triple = [Math.PI / 2, 0, 0], Z90: Triple = [0, 0, Math.PI / 2];
+// The rifle: steel with a dull brown finish that does not rust, bare where it is worn, black plastic, and rubber at the shoulder.
+const IRON = '#4b463f', WORN = '#6b645a', SOOT = '#2b2925', PLASTIC = '#1b1d1f', PAD = '#131415';
 
 /** The telescopic sight, this high above the grip. The glass lies inside the rims, bright enough to be seen from the hip and on the ground. */
 const SCOPE = 0.132, GLASS = '#5fb4ea', GLINT = '#dcf3ff';
@@ -46,7 +48,13 @@ const telescope = () => [
   ...[-0.065, -0.185].flatMap((z) => [tube(0.024, 0.024, 0.02, GREY, { p: [0, SCOPE, z], r: X90, seg: 10 }), box(0.022, 0.034, 0.02, GREY, { p: [0, 0.098, z] })]),
 ];
 
-const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8322a'], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
+// Cross-sections of the rifle, from front to back.
+const GUARD: Ring[] = [[0.0465, -0.45, 0.027, 0.029], [0.0465, -0.2, 0.029, 0.03], [0.0465, -0.187, 0.026, 0.028]];
+const STOCK: Ring[] = [[0.037, 0.078, 0.023, 0.036], [0.029, 0.112, 0.02, 0.029], [0.022, 0.145, 0.02, 0.026], [0.008, 0.21, 0.023, 0.04], [-0.0115, 0.318, 0.026, 0.0635]];
+const BUTT: Ring[] = [[-0.0125, 0.318, 0.0275, 0.0665], [-0.0125, 0.34, 0.0275, 0.0665], [-0.0125, 0.349, 0.021, 0.059]];
+const BEADS: Ring[] = [-0.174, -0.155, -0.136, -0.117, -0.098].flatMap((z): Ring[] => [[0, z - 0.0085, 0.006, 0.006], [0, z, 0.0095, 0.0095], [0, z + 0.0085, 0.006, 0.006]]);
+
+const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8322a', IRON, SOOT, PLASTIC], rubber: [PAD], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
   pistol: {
     body: [
       box(0.04, 0.05, 0.2, DARK, { p: [0, 0.03, -0.08] }), box(0.036, 0.13, 0.055, WOOD, { p: [0, -0.05, 0.0], r: [0.22, 0, 0] }),
@@ -110,6 +118,42 @@ const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8
     mag: [box(0.034, 0.06, 0.085, GREY, { p: [0, -0.035, -0.14] })],
     rounds: [tube(0.009, 0.009, 0.075, BRASS, { p: [0, -0.002, -0.14], r: X90 })],
     muzzle: [0, 0.062, -0.97], support: [0.01, -0.01, -0.36],
+  },
+  // The Brazilian 7.62 rifle, measured from a model of a real one: as long as that, but a third wider, like all guns here.
+  rifle: {
+    body: [
+      // Receiver: the upper part with its rounded cover, the lower part, and the well that the magazine goes into.
+      box(0.042, 0.05, 0.275, IRON, { p: [0, 0.04, -0.0575] }), box(0.036, 0.014, 0.27, IRON, { p: [0, 0.066, -0.06], tx: 0.5 }),
+      box(0.04, 0.03, 0.145, IRON, { p: [0, 0.013, 0.0075] }), box(0.041, 0.034, 0.108, IRON, { p: [0, 0.009, -0.122], r: [-0.17, 0, 0] }),
+      box(0.045, 0.02, 0.078, WORN, { p: [0, 0.052, -0.133] }), box(0.0445, 0.006, 0.14, SOOT, { p: [0, 0.043, -0.113] }), // where cartridges leave, and the slot of the handle
+      tube(0.009, 0.009, 0.046, WORN, { p: [0, 0.01, -0.067], r: Z90, seg: 8 }), tube(0.006, 0.006, 0.047, WORN, { p: [0, 0.008, -0.002], r: Z90 }), tube(0.005, 0.005, 0.046, WORN, { p: [0, 0.012, 0.062], r: Z90 }),
+      box(0.006, 0.008, 0.03, WORN, { p: [-0.024, 0.009, -0.014], r: [-0.3, 0, 0] }), box(0.016, 0.026, 0.012, SOOT, { p: [0, -0.011, -0.077] }),
+      // Trigger and its guard.
+      box(0.01, 0.004, 0.073, IRON, { p: [0, -0.036, -0.023] }), box(0.01, 0.04, 0.004, IRON, { p: [0, -0.018, -0.058], r: [0.08, 0, 0] }), box(0.008, 0.026, 0.008, WORN, { p: [0, -0.014, -0.03], r: [0.25, 0, 0] }),
+      // Grip and stock, one behind the other.
+      box(0.042, 0.105, 0.05, PLASTIC, { p: [0, -0.043, 0.044], r: [-0.52, 0, 0], tx: 0.85, tz: 0.9 }),
+      ...STOCK.slice(1).map((ring, i) => hull([STOCK[i], ring], PLASTIC)), hull(BUTT, PAD), // in pieces, because the eye is inside while aiming: each has an end to look at
+      // Handguard with its vents, the ring behind it, and the block with the front sight.
+      hull(GUARD, PLASTIC), ...[-0.345, -0.384, -0.423].map((z) => box(0.0535, 0.006, 0.026, SOOT, { p: [0, 0.055, z] })),
+      box(0.036, 0.05, 0.02, SOOT, { p: [0, 0.045, -0.19] }), box(0.034, 0.05, 0.042, IRON, { p: [0, 0.047, -0.471], tx: 0.7 }), tube(0.009, 0.009, 0.024, WORN, { p: [0, 0.066, -0.5], r: X90, seg: 8 }),
+      ...[-0.009, 0.009].map((x) => box(0.004, 0.02, 0.018, IRON, { p: [x, 0.081, -0.474] })), box(0.0035, 0.02, 0.004, WORN, { p: [0, 0.078, -0.474] }),
+      // Barrel, flash hider, and the loop for a sling.
+      tube(0.0085, 0.0085, 0.18, WORN, { p: [0, 0.039, -0.58], r: X90, seg: 8 }), tube(0.0135, 0.0135, 0.085, IRON, { p: [0, 0.039, -0.7075], r: X90, seg: 8 }),
+      tube(0.0142, 0.0142, 0.006, SOOT, { p: [0, 0.039, -0.728], r: X90, seg: 8 }), tube(0.0142, 0.0142, 0.006, SOOT, { p: [0, 0.039, -0.714], r: X90, seg: 8 }),
+      box(0.012, 0.026, 0.01, IRON, { p: [0, 0.03, -0.526] }), pipe(0.013, 0.0095, 0.004, WORN, { p: [0, 0.007, -0.526], r: X90, s: [1.35, 1, 0.8], seg: 8 }),
+      // Rear sight: a ring to look through, between two ears.
+      box(0.03, 0.014, 0.034, IRON, { p: [0, 0.069, 0.073] }), box(0.01, 0.012, 0.006, IRON, { p: [0, 0.076, 0.08] }), pipe(0.0105, 0.0072, 0.005, IRON, { p: [0, 0.0895, 0.08], r: X90, seg: 10 }),
+      ...[-0.0135, 0.0135].map((x) => box(0.003, 0.02, 0.014, IRON, { p: [x, 0.082, 0.078] })),
+      // The handle to carry it by, folded down on the right.
+      hull(BEADS, PLASTIC, { p: [0.031, 0.0265, 0], seg: 6 }), box(0.004, 0.05, 0.005, WORN, { p: [0.0245, 0.048, -0.183], r: [0, 0, 0.2] }),
+    ],
+    slide: [tube(0.0075, 0.0055, 0.022, PLASTIC, { p: [-0.034, 0.043, -0.183], r: Z90, seg: 8 }), box(0.006, 0.01, 0.03, WORN, { p: [-0.022, 0.043, -0.176] })],
+    mag: [
+      box(0.028, 0.125, 0.078, IRON, { p: [0, -0.049, -0.1275] }), box(0.031, 0.012, 0.083, SOOT, { p: [0, -0.113, -0.1275], r: [-0.18, 0, 0] }),
+      ...[-0.148, -0.107].map((z) => box(0.0305, 0.1, 0.006, WORN, { p: [0, -0.052, z] })),
+    ],
+    rounds: [tube(0.007, 0.007, 0.05, BRASS, { p: [0, 0.018, -0.115], r: X90 }), tube(0.002, 0.006, 0.02, '#b8683a', { p: [0, 0.018, -0.15], r: [-Math.PI / 2, 0, 0] })],
+    muzzle: [0, 0.039, -0.76], support: [0.01, 0.008, -0.32],
   },
 }));
 const geo: Partial<Record<GunKind, Record<Shape, THREE.BufferGeometry>>> = {};

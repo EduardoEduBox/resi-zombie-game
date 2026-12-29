@@ -8,8 +8,8 @@ const files = import.meta.glob<string>('./sons/*.wav', { eager: true, query: '?u
 const urls = (name: string) => Object.keys(files).filter((f) => f.startsWith(`./sons/${name}`)).map((f) => files[f]);
 /** What there are recordings of. */
 type Loud = GunKind | 'grenade';
-const SHOTS: Record<Loud, string[]> = { pistol: urls('pistola'), shotgun: urls('shotgun'), smg: urls('sub'), sniper: urls('sniper'), grenade: urls('granada') };
-const SHOT_VOLUME = { pistol: 0.6, shotgun: 0.95, smg: 0.42, sniper: 0.95, grenade: 1.1 };
+const SHOTS: Record<Loud, string[]> = { pistol: urls('pistola'), shotgun: urls('shotgun'), smg: urls('sub'), sniper: urls('sniper'), rifle: urls('fuzil'), grenade: urls('granada') };
+const SHOT_VOLUME = { pistol: 0.6, shotgun: 0.95, smg: 0.42, sniper: 0.95, rifle: 0.62, grenade: 1.1 };
 const MUSIC = { menu: 0.4, game: 0.17 }; // quieter while playing, so that zombies can be heard
 
 /** A place on the ground; sounds without one are the player's own. */
@@ -166,8 +166,8 @@ export class Audio {
       if (!pos) this.cycle(kind);
       return;
     }
-    const o = this.#out(pos, { pistol: 0.5, shotgun: 0.8, smg: 0.36, sniper: 0.85 }[kind], 75);
-    const k = { pistol: [0.16, 5200, 190], shotgun: [0.38, 3400, 120], smg: [0.1, 6200, 230], sniper: [0.45, 4600, 150] }[kind];
+    const o = this.#out(pos, { pistol: 0.5, shotgun: 0.8, smg: 0.36, sniper: 0.85, rifle: 0.55 }[kind], 75);
+    const k = { pistol: [0.16, 5200, 190], shotgun: [0.38, 3400, 120], smg: [0.1, 6200, 230], sniper: [0.45, 4600, 150], rifle: [0.2, 4400, 160] }[kind];
     this.#hiss(o, { dur: k[0], vol: 1, from: k[1], to: 260 });
     this.#hiss(o, { dur: k[0] * 3.2, vol: 0.16, from: 900, to: 120 }); // echo off the buildings
     this.#tone(o, { dur: k[0] * 0.8, vol: 0.9, from: k[2], to: 42 });
