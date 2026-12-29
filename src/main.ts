@@ -26,11 +26,13 @@ import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
 import { Grenades, type Grenade } from './sim/grenades.ts';
 import { Picture } from './post.ts';
-import { shared } from './surfaces.ts';
+import { look, shared } from './surfaces.ts';
+import { bakeSurfaces } from './bake.ts';
+import { setStar } from './guns.ts';
 import { Air } from './air.ts';
 import { Stains } from './stains.ts';
 import { Lamps } from './lamps.ts';
-import { obstaclesOf, placeProps, type Obstacle } from './props.ts';
+import { obstaclesOf, placeProps, type Obstacle, type Props } from './props.ts';
 import { Daylight } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { Audio } from './audio.ts';
@@ -49,7 +51,7 @@ export type Store = typeof store;
 
 /** `fov` is the field of view from top to bottom, in degrees. */
 interface Settings { sens: number; fov: number; volume: number; music: number; quality: Quality; blur: boolean; fullscreen: boolean }
-const QUALITIES = ['low', 'medium', 'high'] as const;
+const QUALITIES = ['verylow', 'low', 'medium', 'high'] as const;
 export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
 type GameState = 'loading' | 'menu' | 'setup' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
@@ -102,6 +104,7 @@ export class Game implements Host, LiveView {
   stains!: Stains;
   /** What stands about that the rules do not know of. */
   obstacles: Obstacle[] = [];
+  #props!: Props;
   #loaded = false;
   #change = 0;
   player!: Player;
@@ -126,7 +129,8 @@ export class Game implements Host, LiveView {
   online: Online | null = null;
 
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Smooth edges come from the filters, which very low graphics do not have. This cannot be changed later on.
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'verylow', powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     $('stage').append(this.renderer.domElement);
     this.scene = new THREE.Scene();
@@ -149,13 +153,18 @@ export class Game implements Host, LiveView {
 
   /** Sets everything that costs time to the level that was chosen, then has the shaders built before the next frame. */
   async applyQuality() {
-    const { settings, renderer, daylight, picture } = this, level = Math.max(0, QUALITIES.indexOf(settings.quality)), change = ++this.#change;
+    const { settings, renderer, daylight, picture } = this, level = Math.max(0, QUALITIES.indexOf(settings.quality) - 1), change = ++this.#change;
+    look.plain = daylight.uniforms.plain.value = settings.quality === 'verylow';
+    setStar(look.plain);
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.25, 1.75][level]));
     renderer.shadowMap.enabled = daylight.light.castShadow = level > 0;
     daylight.quality = picture.quality = shared.fine.value = level;
     picture.motion = settings.blur;
     this.resize();
     if (!this.world?.root) return; // load() calls this again
+    const { lamps, air, stains, weapons } = this, extras = [lamps.group, air.group, stains.mesh, weapons.shells.mesh];
+    if (look.plain) this.scene.remove(...extras); else { this.scene.add(...extras); bakeSurfaces(renderer); }
+    this.obstacles = look.plain ? [] : obstaclesOf(this.#props); // nobody should bump into what is not shown
     this.lamps.quality = this.air.quality = this.zombieView.view.quality = level;
     this.fx.flash.castShadow = level > 1;
     this.scene.traverse((o) => { const { material } = o as Partial<THREE.Mesh>; if (material) for (const m of [material].flat()) m.needsUpdate = true; });
@@ -185,11 +194,10 @@ export class Game implements Host, LiveView {
     this.audio.volume = this.settings.volume;
     this.audio.musicVolume = this.settings.music;
     this.fx = new Effects(this.scene, nav);
-    const props = placeProps(nav, { x: nav.cellX(this.world.home), z: nav.cellZ(this.world.home) });
+    const props = this.#props = placeProps(nav, { x: nav.cellX(this.world.home), z: nav.cellZ(this.world.home) });
     this.lamps = new Lamps(this.scene, props);
     this.air = new Air(this.scene, this.lamps, props.manholes, this.world.headlights());
     this.stains = new Stains(this.scene, this.world, props.manholes);
-    this.obstacles = obstaclesOf(props);
     this.ragdolls = new Ragdolls(this.world);
     this.player = new Player(this);
     this.player.thirdPerson = store.get('third', false);
@@ -445,6 +453,7 @@ export class Game implements Host, LiveView {
     const s = this.settings, fields = document.querySelectorAll<HTMLInputElement>('.settings [name]');
     const sync = () => {
       for (const el of fields) {
+        if (el.name === 'blur') el.disabled = s.quality === 'verylow'; // one of the filters
         if (el.type === 'radio') el.checked = el.value === s.quality;
         else if (el.type === 'checkbox') el.checked = !!s[el.name as 'blur' | 'fullscreen'];
         else el.value = el.name === 'degrees' ? `${s.fov}°` : String(s[el.name as keyof Settings]);
@@ -559,9 +568,11 @@ export class Game implements Host, LiveView {
     this.daylight.update(dayPart(this.live.clock), f, this.fogAmount);
     this.torch.intensity = this.player.torch ? this.daylight.torch : 0; // never hidden: with another number of lights every shader would be built again
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);
-    this.lamps.update(dt, this.time, f, this.daylight.uniforms.stars.value);
-    this.air.update(dt, this.time, this.camera.position, this.daylight.uniforms.stars.value, this.daylight.bright, this.renderer.domElement.height * this.picture.scale / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2, this.fx);
-    this.stains.update(dt);
+    if (!look.plain) {
+      this.lamps.update(dt, this.time, f, this.daylight.uniforms.stars.value);
+      this.air.update(dt, this.time, this.camera.position, this.daylight.uniforms.stars.value, this.daylight.bright, this.renderer.domElement.height * this.picture.scale / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2, this.fx);
+      this.stains.update(dt);
+    }
     this.world.arrange(this.camera.position);
     this.zombieView.draw(this.camera, this.world);
     this.picture.render(dt, this.time);

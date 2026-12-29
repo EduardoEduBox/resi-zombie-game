@@ -25,6 +25,7 @@ export class Shells {
   }
 
   throw(from: THREE.Vector3, camera: THREE.Camera, red: boolean) {
+    if (!this.mesh.parent) return; // not shown with very low graphics
     const i = this.#next, s = this.list[i];
     this.#next = (i + 1) % MOST;
     s.p.copy(from);

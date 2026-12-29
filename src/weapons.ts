@@ -5,6 +5,7 @@ import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
 import { FIRST, GRENADE, GUNS, KNIFE, ORDER, START, WEAPONS, castCut, castShot, fireShot, landCut, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { Shells } from './shells.ts';
+import { look } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { BLOOD } from './blood.ts';
 
@@ -311,7 +312,9 @@ export class Weapons {
       const { i, end, hit, wall } = pellet;
       if (i % 2 === 0) fx.tracer(_muzzle, end);
       this.#blood(pellet);
-      if (!hit && wall) this.#strike(pellet, d.pellets > 1);
+      if (hit || !wall) return;
+      if (look.plain) fx.burst(end, { n: d.pellets > 1 ? 2 : 4, color: '#cdbf9f', speed: 1.8, size: 0.04, life: 0.45 });
+      else this.#strike(pellet, d.pellets > 1);
     };
     if (game.online) {
       castShot(shot, world, hitTest, draw);

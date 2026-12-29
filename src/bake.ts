@@ -91,7 +91,10 @@ const LOOKS = /* glsl */`
 
 const RISE = [2.6, 2.2, 3.4, 1.8, 2.6, 3, 2.4, 4]; // how steep the relief of each layer looks
 
-export function bakeSurfaces(renderer: THREE.WebGLRenderer, anisotropy: number) {
+/** Only the first call does anything, and very low graphics never need it. */
+export function bakeSurfaces(renderer: THREE.WebGLRenderer) {
+  if (shared.surfColor.value) return;
+  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const target = () => {
     const t = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, LAYERS, { depthBuffer: false });
     Object.assign(t.texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy });

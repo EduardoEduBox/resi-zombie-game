@@ -43,9 +43,10 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `surfaces.ts` what everything is made of, with textures drawn by `bake.ts`; `horde.ts` draws all zombies of a look at once;
   `lamps.ts` lights, `props.ts` where they stand, `air.ts` fog, beams, dust and smoke, `stains.ts` blood, dirt and bullet
   holes, `shells.ts` cartridges, and `post.ts` turns the scene into the picture, on fewer pixels when it is slow.
+  Very low graphics are the look from before all of these: `look.plain` in `surfaces.ts`. Whatever is added to the picture has to stay out of it.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand and what zombies are made of, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `hands` energy and aiming in the browser, `loot` guns to be found and ammo for them, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that rebuild and measure the map, written in Portuguese.
 

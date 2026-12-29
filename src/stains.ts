@@ -78,6 +78,7 @@ export class Stains {
 
   /** @param normal of what it lies on @param long how much longer than wide */
   add(kind: Stain, at: Point, normal: THREE.Vector3, size: number, color: string, long = 1, fixed = false, turn = Math.random() * 6.28) {
+    if (!this.mesh.parent) return; // not shown with very low graphics
     const i = fixed ? this.#fixed++ : this.#next;
     if (fixed && i >= FIXED) return;
     if (!fixed) this.#next = FIXED + ((this.#next + 1 - FIXED) % MOVING);
@@ -103,6 +104,7 @@ export class Stains {
 
   /** Blood that flies on past what was hit, onto the wall or the ground behind it. */
   splash(from: readonly [number, number, number], way: readonly [number, number, number] | null, color: string) {
+    if (!this.mesh.parent) return;
     const eye = _s.fromArray(from).clone(), dir = way ? new THREE.Vector3(...way) : new THREE.Vector3(Math.random() - 0.5, -0.6, Math.random() - 0.5);
     if (way) dir.add(_p.set((Math.random() - 0.5) * 0.5, -0.25 - Math.random() * 0.3, (Math.random() - 0.5) * 0.5));
     const hit = this.map.raycast(eye, dir.normalize(), 3.5);

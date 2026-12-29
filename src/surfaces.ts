@@ -43,6 +43,9 @@ export const shared = {
   envHigh: { value: new THREE.Color() }, envLow: { value: new THREE.Color() }, envFloor: { value: new THREE.Color() },
 };
 
+/** The look the game began with, for very low graphics: colours and light, without any of the textures and wear below. */
+export const look = { plain: false };
+
 /** A light that does not reach a pixel costs nothing there. Most pixels are out of reach of most lights. */
 const chunk = THREE.ShaderChunk as Record<string, string>;
 chunk.lights_pars_begin = chunk.lights_pars_begin.replace('light.color = directionalLight.color;\n\t\tlight.visible = true;', 'light.color = directionalLight.color;\n\t\tlight.visible = light.color != vec3( 0.0 );');
@@ -217,12 +220,18 @@ export function surfaceMaterial({ map = null, color = '#fff', of, fixed, scan, d
   const m = new THREE.MeshStandardMaterial({ map, color, vertexColors, flatShading: flat, side });
   Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, scan && { SCAN: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, of && { MADE_OF: surfaceId(of) });
   m.onBeforeCompile = weave;
+  m.customProgramCacheKey = () => `${m.onBeforeCompile}${look.plain}`;
   return m;
 }
 
 /** Puts all of the above into the shader of a material. */
 export function weave(s: THREE.WebGLProgramParametersWithUniforms) {
-  Object.assign(s.uniforms, shared);
+  Object.assign(s.uniforms, shared); // for the plain look as well: three.js keeps them when it goes back to a shader it has already built
+  if (look.plain) {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.lambert, simple = '#undef STANDARD\n'; // which the material defines, and which asks for more than this has
+    s.vertexShader = simple + vertexShader; s.fragmentShader = simple + fragmentShader;
+    return;
+  }
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`);
   s.fragmentShader = s.fragmentShader
     .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${FRAGMENT_PARS}`)
