@@ -3,17 +3,18 @@ import { makeArm, makeGun, makeGunSet, type GunSet } from './guns.ts';
 import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
-import { FIRST, GRENADE, GUNS, KNIFE, ORDER, START, WEAPONS, castCut, castShot, fireShot, landCut, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { FIRST, GRENADE, GUNS, KNIFE, ORDER, SECONDARY, START, WEAPONS, castCut, castShot, fireShot, landCut, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { Shells } from './shells.ts';
 import { look } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { BLOOD } from './blood.ts';
 
-/** Where a weapon is held, seen from the eye: at the hip, and while aiming. */
+/** Where a weapon is held, seen from the eye: at the hip. */
 const HIP: Record<WeaponKind, Triple> = {
   knife: [0.21, -0.2, -0.4],
   pistol: [0.2, -0.2, -0.42], shotgun: [0.19, -0.2, -0.36], smg: [0.19, -0.2, -0.38], sniper: [0.19, -0.21, -0.34], rifle: [0.19, -0.2, -0.36],
 };
+/** And while aiming, which only guns do whose `secondary` in WEAPONS is 'aim'. */
 const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.104, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3], rifle: [0, -0.095, -0.36] };
 
 /** How far from there a gun is held up, and turned, to be reloaded or cycled. */
@@ -49,9 +50,11 @@ export class Weapons {
   guns: GunKind[] = [...START];
   ammo = fullLoad();
   grenades = 0;
+  secondary = noRounds(); // for the second triggers
   current: WeaponKind = FIRST;
   cool = 0;       // seconds until the next shot
   tossCool = 0;   // seconds until the next throw
+  secondCool = 0; // seconds until the second trigger can be pulled again
   swing: Swing | null = null; // the blow with the knife that is under way
   struck = false; // and whether it has landed
   rest = 0;       // seconds until the next one, also while another weapon is in hand
@@ -68,6 +71,7 @@ export class Weapons {
   swayY = 0;
   run = 0;        // 0 to 1, how far the gun is lowered for a sprint
   latch = false;  // the trigger has to be released before the next shot
+  secondLatch = false; // and the second one, always
 
   constructor(game: Game) {
     this.game = game;
@@ -92,18 +96,21 @@ export class Weapons {
     this.guns = [...START];
     this.ammo = fullLoad();
     this.grenades = 0; this.tossCool = 0;
+    this.secondary = noRounds(); this.secondCool = 0;
     this.current = FIRST;
     this.swing = null; this.rest = 0; this.tired = false;
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.raise = 0; this.kick = 0; this.flashT = 0; this.work = 0; this.rack = 1; this.swayX = this.swayY = 0;
-    this.latch = false;
+    this.latch = this.secondLatch = false;
   }
 
   /** The gun in hand, or null for the knife. */
   get gun(): GunKind | null { return this.current === 'knife' ? null : this.current; }
   /** Has a telescopic sight. */
   get #scope() { return !!this.gun && !!WEAPONS[this.gun].scope; }
+  /** The right button aims what is in hand, instead of pulling a second trigger or stabbing. */
+  get aims() { return !!this.gun && !secondaryOf(this.gun); }
   /** A telescopic sight is of no use while drawing, reloading or working the bolt. Holding the button aims again afterwards. */
-  get aiming() { return !!this.gun && !this.game.player.roll && !this.game.player.helpless && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
+  get aiming() { return this.aims && !this.game.player.roll && !this.game.player.helpless && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
   /** Looking through a telescopic sight. */
   get scoped() { return this.#scope && this.game.player.alive && this.aiming; }
   get spread() {
@@ -130,7 +137,7 @@ export class Weapons {
     this.rack = 1;
     this.raise = 0;
     this.cool = 0.25;
-    this.latch = true;
+    this.latch = this.secondLatch = true;
     this.game.audio.click(0, 1500, 0.12);
   }
   cycle(n: number) {
@@ -152,6 +159,7 @@ export class Weapons {
     if (kind === 'wave') this.addGrenades(GRENADE.wave);
   }
   addGrenades(n: number) { this.grenades = Math.min(GRENADE.max, this.grenades + n); }
+  addSecondary(k: SecondaryKind) { this.secondary[k] = Math.min(SECONDARY[k].max, this.secondary[k] + SECONDARY[k].drop); }
   /** At least a starting load, as the server grants after a respawn. */
   restock() {
     for (const k of START) {
@@ -166,6 +174,7 @@ export class Weapons {
   fill() {
     for (const k of GUNS) { this.take(k); this.ammo[k] = { mag: WEAPONS[k].mag, reserve: WEAPONS[k].max }; }
     this.grenades = GRENADE.max;
+    for (const k of Object.keys(SECONDARY) as SecondaryKind[]) this.secondary[k] = SECONDARY[k].max;
     this.reloading = 0; // or one more shell would go into a full shotgun
   }
 
@@ -186,6 +195,7 @@ export class Weapons {
 
   update(dt: number, input: Input) {
     this.tossCool -= dt;
+    this.secondCool -= dt;
     this.cool -= dt;
     this.rest -= dt;
     this.raise = Math.min(1, this.raise + dt * 4.5);
@@ -193,6 +203,7 @@ export class Weapons {
     this.kick *= Math.exp(-dt * 13);
     this.flashT -= dt;
     if (!input.fire && !input.stab) this.latch = false;
+    if (!input.second) this.secondLatch = false;
     if (this.gun) this.#handle(this.gun, dt, input);
     else this.#wield(dt, input);
     this.#pose(dt);
@@ -239,6 +250,8 @@ export class Weapons {
         }
       }
     }
+    const second = secondaryOf(gun); // first, or a held trigger would never leave it a turn
+    if (second && p.alive && !p.roll && !p.helpless && input.second && !this.secondLatch && this.cool <= 0 && this.secondCool <= 0 && this.reloading <= 0) this.#pull(gun, second);
     if (p.alive && !p.roll && !p.helpless && input.fire && this.cool <= 0 && (d.auto || !this.latch)) {
       if (a.mag > 0 && (this.reloading <= 0 || d.shells)) {
         this.reloading = 0;
@@ -345,6 +358,35 @@ export class Weapons {
     player.pitch = Math.min(1.45, player.pitch + d.kick * 0.007);
     player.yaw += (Math.random() - 0.5) * d.kick * 0.008;
     audio.shot(kind);
+  }
+
+  /** The second trigger of a gun: one round for each click. */
+  #pull(gun: GunKind, kind: SecondaryKind) {
+    const { game } = this, { player, fx, audio } = game, d = SECONDARY[kind];
+    this.secondLatch = true;
+    if (this.secondary[kind] <= 0) { audio.click(0, 2600); game.hud.toast(`No ${d.name}s`); return; }
+    this.secondary[kind]--;
+    this.secondCool = d.rate;
+    this.cool = Math.max(this.cool, 0.3);
+    this.#aim(WEAPONS[gun].range);
+    if (game.online) game.online.second(gun, _o, _base); // the server lets it fly
+    else d.pull(game, player, _o, _base);
+
+    fx.muzzleFlash(this.mouth(_muzzle), 0.8);
+    _dir.set(0, 0, -1).applyQuaternion(game.camera.quaternion);
+    for (let i = 0; i < 5; i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.1 + i * 0.1), { dark: 0.2, thick: 0.3, size: 0.1, grow: 0.7, life: 1, up: 0.25, spread: 0.05 });
+    this.kick = Math.min(2.4, this.kick + d.kick);
+    player.recoil += d.kick;
+    player.pitch = Math.min(1.45, player.pitch + d.kick * 0.007);
+    audio.second(kind);
+  }
+
+  /** Where the rounds of the second trigger leave the gun in hand. */
+  mouth(out: THREE.Vector3) {
+    const { player } = this.game;
+    if (!this.gun) return out.copy(player.eye);
+    const { second, muzzle } = (player.tp > 0.5 ? this.tp : this.fp)[this.gun].userData;
+    return (second ?? muzzle).getWorldPosition(out);
   }
 
   /** What a shot does to what it hits, by what that is made of. */

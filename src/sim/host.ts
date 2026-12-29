@@ -7,7 +7,7 @@ import type { Rocks } from './rocks.ts';
 import type { ZombieType } from './types.ts';
 import type { Point, Triple } from './util.ts';
 import type { Waves } from './waves.ts';
-import type { Blow, GunKind, KillerKind, PickupKind, SupplyKind, Wound } from './weapons.ts';
+import type { BlastKind, Blow, GunKind, KillerKind, PickupKind, SecondaryKind, SupplyKind, Wound } from './weapons.ts';
 import type { Horde } from './zombies.ts';
 
 /** A player as the rules see one, be it the person at this page or someone in a room. */
@@ -25,6 +25,8 @@ export interface HostPlayer {
   onGround: boolean;
   /** How many they carry. */
   readonly grenades: number;
+  /** Rounds for the second trigger of their guns. */
+  readonly secondary: Readonly<Record<SecondaryKind, number>>;
   /** Cells left for the flashlight. */
   readonly battery: number;
   /** The guns they have. */
@@ -59,7 +61,7 @@ export interface Host {
   emit(event: GameEvent): void;
   onWaveCleared(n: number): void;
   /** A grenade hurt zombies, and killed these. */
-  onBlast(by: HostPlayer, kills: Wound[]): void;
+  onBlast(by: HostPlayer, kills: Wound[], w: BlastKind): void;
 }
 
 /** What happens in the simulation. `p` is where, `k` a kind and `h` 1 for a headshot. */
@@ -70,7 +72,7 @@ export type SimEvent =
   | { e: 'hit'; z: number; k: ZombieType; h: 0 | 1; p: Triple; d: Triple; by?: number }
   | { e: 'die'; z: number; k: ZombieType; p: Triple; at: Triple }
   | { e: 'spit' | 'rock'; id: number; p: Triple; v: Triple; g: number }
-  | { e: 'toss'; id: number; p: Triple; v: Triple }
+  | { e: 'toss'; id: number; k: BlastKind; p: Triple; v: Triple; by?: number }
   | { e: 'splat' | 'crash' | 'boom'; id: number; p: Triple }
   | { e: 'puddle'; p: Triple; r: number; life: number }
   | { e: 'drop'; id: number; k: PickupKind; p: Triple }

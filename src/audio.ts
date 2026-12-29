@@ -1,7 +1,7 @@
 import musicUrl from './sons/trilha.mp3?url';
 import type { ZombieType } from './sim/types.ts';
 import { CYCLE, RELOAD, type Click } from './reload.ts';
-import { KNIFE, WEAPONS, type Blow, type GunKind } from './sim/weapons.ts';
+import { KNIFE, WEAPONS, type Blow, type GunKind, type SecondaryKind } from './sim/weapons.ts';
 
 // Gunshots are recordings, one file per shot; everything else is synthesised.
 const files = import.meta.glob<string>('./sons/*.wav', { eager: true, query: '?url', import: 'default' });
@@ -185,6 +185,18 @@ export class Audio {
     else this.#hiss(o, { t, dur: 0.13, type: 'bandpass', from: 1500, to: 4200, q: 1.4 });
   }
   toss() { if (this.#ready('toss')) { this.click(0, 3200, 0.2); this.#hiss(this.#out(null, 0.2), { t: 0.06, dur: 0.22, type: 'bandpass', from: 500, to: 1700, q: 1.2 }); } }
+  /** The second trigger of a gun. @param pos where a teammate pulled it; leave out for the player's own */
+  second(kind: SecondaryKind, pos: Spot | null = null) {
+    if (!this.#ready(pos ? 'their second' : 'second', pos ? 0.03 : 0)) return;
+    const o = this.#out(pos, 0.7, 60);
+    switch (kind) {
+      case 'launcher': // a hollow thump, and the breech closing on the next round
+        this.#tone(o, { dur: 0.22, from: 240, to: 58 });
+        this.#hiss(o, { dur: 0.16, vol: 0.7, from: 1500, to: 180 });
+        this.#hiss(o, { t: 0.03, dur: 0.4, vol: 0.12, type: 'bandpass', from: 700, to: 1900, q: 1.2 });
+        if (!pos) { this.click(0.42, 1100, 0.2); this.click(0.56, 1800, 0.2); }
+    }
+  }
   boom(pos: Spot) {
     if (!this.#ready('boom', 0.04)) return;
     const take = this.shots.grenade?.[0], o = this.#out(pos, SHOT_VOLUME.grenade, 120);

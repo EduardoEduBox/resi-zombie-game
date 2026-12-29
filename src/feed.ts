@@ -13,6 +13,7 @@ export const ICONS: Record<KillerKind, Icon> = {
   smg: ['0 0 40 16', 'M0 2h2v2h8V2h15V0h3v2h7v2h5v2h-5v2H24l3 7-4 1-3-8h-4l-2 6h-4l2-7H2v5H0z'],
   sniper: ['0 0 64 16', 'M0 6l12-1h5V4h2V3h-3V0h20v3h-3v1h2v1h27v2H40v2H26l-1 3h-5l1-3h-5l-2 4h-4l1-4-9 1-2 3H0z'],
   rifle: ['0 0 54 16', 'M0 3h10l3-1.5V0h1.5v1.5H39V.5h2V3h9v-.6h4V5h-4v-.6h-9v1H26V15l-4-1V7h-4l-3 6.5-3-1.5 3-5h-2L1 12H0z'],
+  launcher: ['0 0 14 26', 'M7 0c3.3 2 4.8 5.2 4.8 9.4H2.2C2.2 5.2 3.7 2 7 0zM1.6 10.8h10.8v2.8H1.6zM1.6 15h10.8v7.4H1.6zM.6 23.6h12.8V26H.6z'],
   grenade: ['0 0 14 16', 'M5 0h7v2l2 6-1 1-2-5H9v1a5.5 5.5 0 1 1-4 0z'],
 };
 const HEADSHOT: Icon = ['0 0 16 16', 'M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm0 2.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 0 1 8 2.2zM8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'];

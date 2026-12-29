@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { HostPlayer } from '../src/sim/host.ts';
-import { FIRST, GRENADE, KNIFE, START, WEAPONS, gunIn, isGunDrop, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, gunIn, isGunDrop, isSecondary, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { BATTERY, VEST, charge, soak } from '../src/sim/pickups.ts';
 import { clamp, type Point, type Triple } from '../src/sim/util.ts';
-import { TICK, type CutMessage, type KickReason, type Move, type PlaceReason, type PlayerState, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
+import { TICK, type CutMessage, type KickReason, type Move, type PlaceReason, type PlayerState, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
 import type { Room } from './room.ts';
 
 const EYE = 1.62;
@@ -70,6 +70,8 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   grenades = 0;
   tossCool = 0; // seconds until the next throw
+  secondary = noRounds();
+  secondCool = 0; // seconds until the next pull of a second trigger
   cutAt = -Infinity; // the room's `time` from which the next blow with the knife may begin
 
   constructor(room: Room, id: number, name: string, send: Send) {
@@ -85,6 +87,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.ammo = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 };
     this.guns = [...START];
     this.grenades = 0;
+    this.secondary = noRounds();
     this.restock();
   }
 
@@ -113,7 +116,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
       this.sprinting = this.aiming = this.reloading = false;
       this.rollYaw = this.rollFacing = 0;
       this.held = -1; this.dazedTo = 0;
-      this.outside = 0; this.acidT = 0; this.cool = BURST; this.tossCool = 0;
+      this.outside = 0; this.acidT = 0; this.cool = BURST; this.tossCool = this.secondCool = 0;
     }
     this.send({ t: 'place', why, seq: this.seq, p: pos.toArray() });
   }
@@ -167,6 +170,17 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     return { origin, dir: dir.normalize() };
   }
 
+  /** Checks a pull of a gun's second trigger; null when it is not allowed. */
+  takeSecond({ w, o, d }: Untrusted<SecondMessage>) {
+    if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !this.guns.includes(w) || !isTriple(o) || !isTriple(d)) return null;
+    const kind = secondaryOf(w), origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...d);
+    if (!kind || this.secondary[kind] <= 0 || this.secondCool > 0 || origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;
+    this.secondary[kind]--;
+    this.secondCool = SECONDARY[kind].rate - BURST;
+    this.idle = 0;
+    return { kind, origin, dir: dir.normalize() };
+  }
+
   damage(amount: number, from: Point | null, knock = 0, lift = 0) {
     if (!this.alive || this.room.over) return;
     if (from) amount = soak(this, amount); // a vest does not help against acid underfoot
@@ -198,6 +212,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   collect(kind: PickupKind | SupplyKind) {
     if (kind === 'med') this.heal(35);
     else if (kind === 'grenade') this.#addGrenades(GRENADE.drop);
+    else if (isSecondary(kind)) this.secondary[kind] = Math.min(SECONDARY[kind].max, this.secondary[kind] + SECONDARY[kind].drop);
     else if (kind === 'vest') this.armor = Math.min(VEST.max, this.armor + VEST.gain);
     else if (kind === 'battery') this.battery = charge(this); // until the page reports it
     else if (isGunDrop(kind)) this.#take(gunIn(kind));
@@ -216,6 +231,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.slack = Math.min(LEASH, this.slack + TOP_SPEED * TICK);
     this.cool = Math.min(BURST, this.cool + TICK);
     this.tossCool -= TICK;
+    this.secondCool -= TICK;
     this.vel.lerp(this.last.subVectors(this.pos, this.last).divideScalar(TICK).setY(0), 0.4);
     this.last.copy(this.pos);
     if (!this.alive) return;

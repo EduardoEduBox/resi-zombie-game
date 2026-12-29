@@ -646,6 +646,10 @@ h3 {
   fill: var(--plaster);
 }
 
+#feed svg[aria-label=launcher] { /* it stands upright */
+  height: 17px;
+}
+
 #feed .walker {
   color: #ff8a72;
 }
@@ -805,7 +809,7 @@ h3 {
 
 /* The plates with all that is on them, but not how far they are from the edge of the screen */
 .vitals,
-#ammo {
+.loads {
   zoom: var(--plate-size);
 }
 
@@ -869,8 +873,24 @@ h3 {
   gap: 12px;
 }
 
+.loads {
+  display: flex;
+  gap: 12px;
+}
+
 #ammo {
   min-width: 178px;
+}
+
+/* Rounds for the second trigger: one of them instead of a word */
+#second {
+  align-items: center;
+  gap: 14px;
+}
+
+#second svg {
+  height: 58px;
+  fill: currentColor;
 }
 
 #ammo p {
@@ -1210,6 +1230,10 @@ h3 {
   #ammo small {
     font-size: 19px;
   }
+
+  #second svg {
+    height: 42px;
+  }
 }
 
 @media (max-height: 640px) {
@@ -1382,6 +1406,18 @@ h3 {
 #touch #aim svg + svg path {
   fill: currentColor;
   stroke: none;
+}
+
+/* And this one launches what is under a gun with a second trigger */
+#touch #aim svg.round,
+#touch.second #aim svg {
+  display: none;
+}
+
+#touch.second #aim svg.round {
+  display: block;
+  width: 58%;
+  rotate: none;
 }
 
 /* Left thumb */
@@ -1592,6 +1628,10 @@ body:not([data-online]) #scores {
   height: calc(9 * var(--u));
 }
 
+[data-touch] #feed svg[aria-label=launcher] {
+  height: calc(12 * var(--u));
+}
+
 [data-touch] #team {
   top: calc(var(--t) + 42 * var(--u));
   left: var(--l);
@@ -1607,7 +1647,7 @@ body:not([data-online]) #scores {
   gap: calc(6 * var(--u));
 }
 
-[data-touch] :is(.vitals, #ammo) {
+[data-touch] :is(.vitals, .loads) {
   zoom: 1;
 }
 
@@ -1646,11 +1686,23 @@ body:not([data-online]) #scores {
   display: contents;
 }
 
-[data-touch] #ammo {
+[data-touch] .loads {
   position: absolute;
   right: var(--r);
   bottom: var(--b);
+  gap: calc(6 * var(--u));
+}
+
+[data-touch] #ammo {
   min-width: calc(76 * var(--u));
+}
+
+[data-touch] #second {
+  gap: calc(6 * var(--u));
+}
+
+[data-touch] #second svg {
+  height: calc(28 * var(--u));
 }
 
 [data-touch] #ammo p {
