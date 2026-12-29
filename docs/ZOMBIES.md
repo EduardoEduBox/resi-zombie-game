@@ -13,7 +13,7 @@ The names in the code differ from the ones players see.
 | `runner` | Leaper | 2 | `crouch`, then `leap`; `scratch` up close | Step aside as it jumps, not while it crouches |
 | `bloater` | Bloater | 3 | `vomit` acid that leaves a puddle; `slam` up close | Leave the acid, jump the slam |
 | `flyer` | Harpy | 4 | `poise` with a shriek, then `swoop` | Step aside just after the dive starts |
-| `brute` | Brute | 4, then 12 and every 4th | `throw` a rock; `punch` that launches people | Sidestep the rock, sprint away from the punch |
+| `brute` | Brute | 4, then every 4th | `throw` a rock; `punch` that launches people | Sidestep the rock, sprint away from the punch |
 | `bull` | Bull | 8, then every 4th | `brace`, then `charge`; `stomp` up close | Sidestep the charge, get away or jump as it rears up, stay out of the buildings |
 
 - **Attacks announce themselves.** Each has a wind-up, because that is what makes it fair. Keep one in new attacks.
@@ -89,7 +89,7 @@ Every `BOSS_EVERY` waves, `Waves.bosses(n)` says which bosses come:
 | Wave | Bosses | Besides them |
 | --- | --- | --- |
 | 4 | 1 Brute | about half the usual horde |
-| 8 | 1 Bull | about half the usual horde |
+| 8 | 1 Brute, 1 Bull | nothing |
 | 12 | 2 Brutes, 2 Bulls | nothing |
 | 16 | 4 Brutes, 4 Bulls | nothing |
 | 20 and every 4th | 8 Brutes, 8 Bulls (`MOST_BOSSES`) | nothing |
