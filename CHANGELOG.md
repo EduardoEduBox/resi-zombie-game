@@ -7,6 +7,13 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.28.1
+
+- Zombies drop rounds for the SMG's grenade launcher more than twice as often.
+- The magazine of the 7.62 rifle holds 30 rounds instead of 20, and the rifle is found with 30 spare rounds instead of 20.
+- Batteries for the flashlight are rarer: ordinary zombies leave them behind less than half as often. Bloaters and bosses drop as
+  many as before.
+
 ## 0.28.0
 
 - G now takes out a grenade: one hand pulls its pin, the other throws it. It flies where you look once it leaves the hand, about
