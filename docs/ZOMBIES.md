@@ -114,6 +114,6 @@ The type checker finds the places marked with ✓ once `ZombieType` has the new 
 7. `src/events.ts`: `BLOOD` ✓, a hint for its first wave in `HINTS`, and any new event, which also goes in
    `SimEvent` in `src/sim/host.ts`.
 8. `src/hud.ts`: minimap colour in `DOT` ✓. `src/style.css`: its colour in the kill feed (`#feed .name`).
-9. `src/audio.ts`: its voice in `groan` ✓.
+9. `src/audio.ts`: its voice in `groan` ✓, and a recording in `src/sons/zumbis/` if there is one (`VOICES`, `VOICE_VOLUME`).
 10. Loot: `arms` ✓ in `TYPES`, higher the stronger it is, and if special: `lootFrom` in `src/sim/pickups.ts`.
 11. A test in `test/room.test.ts`: it reaches the player, its attack hurts, and it can be shot.

@@ -7,6 +7,26 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.31.0
+
+- The entrance of the condo looks like the real one: the wall with its name, the porter's lodge, the open gate, the paved road
+  along a white wall with palms, and a playground under large trees. Before, it was a lump of dark, molten shapes.
+- The street outside the gate: houses on both sides, the old wall of the condo, poles with a tangle of wires, and a broken lorry.
+- Molten trees and cars between the nearest buildings are gone, with new trees in their place.
+- Street lamps light the way in at night. Zombies come through the gate, which is wide enough for a Bull.
+- The sports court no longer floats above the ground. It is a football court now, with worn paint, two goals instead of the basketball
+  hoops, a low wall with gaps in it, and what is left of a green net above.
+- There is a ball in the middle of it. Run into it to kick it, or move it with bullets, the knife and grenades. Zombies kick it as well.
+  It bounces off walls, posts and nets, and after a goal it goes back to the middle. In a room everyone plays with the same ball.
+- The game speaks Brazilian Portuguese: menus, messages, names of zombies and weapons.
+- Zombies have recorded voices: each kind has its own groan, and so do the pounce, the swoop, the acid, the bosses and dying. They stay
+  well below the guns, and only a few are heard at once.
+- All graphics levels are faster with the same look, by 15 to 20% on the graphics built into a processor. When the game still
+  gets slow, it recovers sooner and the picture stays sharper.
+- Film grain can be turned off in the options.
+- The options name the graphics card when the browser uses a slow one, and say how to change it. There, the game starts on medium graphics.
+- A road of paving stones leads from the entrance past the court to the car park, under casuarinas, with parked motorbikes beside it.
+
 ## 0.30.0
 
 - The right button switches the pistol to burst fire and back, instead of aiming. In bursts, each click fires 3 shots in quick succession.

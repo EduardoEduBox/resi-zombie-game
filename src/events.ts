@@ -11,13 +11,13 @@ import { GRENADE, describeGrenades, describeSupply } from './sim/weapons.ts';
 
 /** The same once it lies on something. */
 const DRIED = Object.fromEntries(Object.entries(BLOOD).map(([k, c]) => [k, `#${new THREE.Color(c).multiplyScalar(0.42).getHexString()}`])) as typeof BLOOD;
-const HINTS: Partial<Record<number, string>> = { 1: 'Walkers: slow, and they claw up close', 2: 'Leapers: they crouch, then pounce', 3: 'Bloaters: dodge the acid, jump the slam', 5: 'Harpies: when one shrieks above you, move' };
+const HINTS: Partial<Record<number, string>> = { 1: 'Andarilhos: lentos, mas arranham de perto', 2: 'Saltadores: agacham e depois pulam em você', 3: 'Inchados: desvie do ácido e pule o tremor', 5: 'Harpias: quando uma gritar acima de você, saia do lugar' };
 /** How to survive each boss. */
-const BOSS_HINTS: Partial<Record<ZombieType, string>> = { brute: "dodge the rocks, stay out of arm's reach", bull: 'sidestep the charge, jump the stomp, stay out of the buildings' };
-/** 'A Bull: sidestep the charge, ...' With several kinds only their number: two hints are more than anyone reads. */
+const BOSS_HINTS: Partial<Record<ZombieType, string>> = { brute: 'desvie das pedras e fique longe dos braços dele', bull: 'desvie da investida, pule o pisão e não entre nos prédios' };
+/** 'Touro: desvie da investida, ...' With several kinds only their number: two hints are more than anyone reads. */
 export function describeBosses(list: ZombieType[]) {
-  const kinds = [...new Set(list)], names = kinds.map((k) => { const n = list.filter((t) => t === k).length; return n > 1 ? `${n} ${TYPES[k].name}s` : `A ${TYPES[k].name}`; });
-  return kinds.length > 1 ? `${names.join(' and ').replace('and A', 'and a')}. No building is safe` : `${names[0]}: ${BOSS_HINTS[kinds[0]]}`;
+  const kinds = [...new Set(list)], names = kinds.map((k) => { const n = list.filter((t) => t === k).length; return n > 1 ? `${n} ${TYPES[k].plural}` : TYPES[k].name; });
+  return kinds.length > 1 ? `${names.join(' e ')}. Nenhum prédio é seguro` : `${names[0]}: ${BOSS_HINTS[kinds[0]]}`;
 }
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -48,7 +48,7 @@ export function playEvent(game: Game, ev: GameEvent) {
       }
       break;
     case 'groan': audio.groan(ev.k, at(ev.p)); break;
-    case 'shriek': audio.shriek(at(ev.p)); break;
+    case 'shriek': audio.shriek(at(ev.p), ev.k); break;
     case 'swipe': audio.swipe(at(ev.p)); break;
     case 'slam':
       fx.shockwave(at(ev.p), 4.4);
@@ -70,7 +70,7 @@ export function playEvent(game: Game, ev: GameEvent) {
     case 'bellow':
       audio.bellow(at(ev.p));
       jolt(player, ev.p, 0.35, 30);
-      if (ev.b >= 0 && ev.b === game.world.nav.buildingAt(player.pos)) hud.banner('Cowardice is death!', 'Get out of the building');
+      if (ev.b >= 0 && ev.b === game.world.nav.buildingAt(player.pos)) hud.banner('Covardia é morte!', 'Saia do prédio');
       break;
     case 'stomp':
       fx.shockwave(at(ev.p), BULL.stomp.reach);
@@ -93,6 +93,7 @@ export function playEvent(game: Game, ev: GameEvent) {
     case 'punch':
       fx.burst(at(ev.p), { n: 14, color: '#b9ab92', speed: 4, size: 0.09 });
       audio.slam(_p);
+      if (ev.k) audio.punch(_p);
       jolt(player, ev.p, 0.7, 12);
       break;
     case 'rock':
@@ -113,14 +114,23 @@ export function playEvent(game: Game, ev: GameEvent) {
       audio.boom(at(ev.p));
       jolt(player, ev.p, 0.9, 20);
       break;
+    case 'ball': audio.ball(at(ev.p), ev.s); break;
+    case 'goal': {
+      audio.goal(at(ev.p));
+      fx.burst(at(ev.p, 0.5), { n: 30, color: '#e8e6df', speed: 4, size: 0.07, life: 0.9 });
+      if (Math.hypot(player.pos.x - ev.p[0], player.pos.z - ev.p[2]) > 45) break; // those who are fighting elsewhere have other worries
+      const who = game.online?.roster.find((r) => r.id === ev.by)?.name;
+      hud.toast(who ? `Gol de ${who}!` : 'Gol!');
+      break;
+    }
     case 'fog': hud.banner('Uma névoa está se aproximando.'); break;
     case 'wave':
-      if (ev.bosses) hud.banner('Boss fight', describeBosses(Waves.bosses(ev.n)));
-      else hud.banner(`Wave ${ev.n}`, HINTS[ev.n] ?? (ev.n % 5 === 0 ? 'Heavy horde' : `${ev.count} infected`));
+      if (ev.bosses) hud.banner('Luta contra chefe', describeBosses(Waves.bosses(ev.n)));
+      else hud.banner(`Onda ${ev.n}`, HINTS[ev.n] ?? (ev.n % 5 === 0 ? 'Horda pesada' : `${ev.count} infectados`));
       audio.wave(true);
       break;
     case 'clear':
-      hud.banner(`Wave ${ev.n} cleared`, `+25 health, ${describeSupply('wave', player.guns)}, ${describeGrenades(GRENADE.wave)}`);
+      hud.banner(`Onda ${ev.n} vencida`, `+25 de vida, ${describeSupply('wave', player.guns)}, ${describeGrenades(GRENADE.wave)}`);
       audio.wave(false);
       break;
   }

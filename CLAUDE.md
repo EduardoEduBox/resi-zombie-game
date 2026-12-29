@@ -41,6 +41,7 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `throw.ts` hands and arms while a grenade is thrown,
   `daylight.ts` sky and light, which only follow `src/sim/daytime.ts` and change no rules,
   `credits.ts` the contributors, asked from GitHub when the credits are opened,
+  `entrance.ts` the gate, lodge and playground at the entrance of the condo, `court.ts` the sports court, the road beside it and the football,
   `facade.ts` and `hall.ts` the outside and inside of the buildings, `weathering.ts` the stains on the outside.
   `surfaces.ts` what everything is made of, with textures drawn by `bake.ts`; `horde.ts` draws all zombies of a look at once;
   `lamps.ts` lights, `props.ts` where they stand, `air.ts` fog, beams, dust and smoke, `stains.ts` blood, dirt and bullet
@@ -48,14 +49,14 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   Very low graphics are the look from before all of these: `look.plain` in `surfaces.ts`. Whatever is added to the picture has to stay out of it.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that rebuild and measure the map, written in Portuguese.
 
 ## How it fits together
 
 - A `Host` (`src/sim/host.ts`) is what the rules run in: `Game` in single player, `Room` on the server.
-  Both own `horde, waves, pickups, acid, rocks, grenades`. A new part of the rules has to be created, updated
+  Both own `horde, waves, pickups, acid, rocks, grenades, ball`. A new part of the rules has to be created, updated
   **and** cleared in both.
 - Rules never draw or play sounds. They call `host.emit(event)`; `src/events.ts` turns events into
   effects and `src/online.ts` handles the ones only a room has.
@@ -72,6 +73,10 @@ Node.js runs the `.ts` files as they are (22.18 or newer), so there is no build 
 - `src/sim/` is checked twice, once without the DOM. Nothing there may use `window`, `document` or audio.
 - Lists of zombies and weapons are `Record<ZombieType, ...>` and `Record<GunKind, ...>`, so
   `npm run typecheck` points at most places a new one is missing. The topic files list the rest.
+
+## Language
+
+Everything players read is in Brazilian Portuguese (`pt-BR`), with its accents. Code, comments, docs and the changelog stay in English.
 
 ## Style
 

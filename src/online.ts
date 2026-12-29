@@ -34,6 +34,8 @@ export class Online {
   zombies: ZombieState[] = [];
   pickups: { list: Drop[] };
   grenades: { list: Grenade[] } = { list: [] };
+  /** Where the football is. */
+  ball: THREE.Vector3 | null = null;
   waves: WaveStatus = { n: 0, phase: 'break', timer: 0, remaining: 0 };
   roster: Score[] = [];
   health: { now: number; kind: Trouble; ms: number }[] = []; // the last seconds of the connection, for the score table
@@ -103,7 +105,7 @@ export class Online {
     player.pos.fromArray(p);
     player.safe.copy(player.pos);
     this.watching = null;
-    if (why === 'revive') { weapons.restock(); game.hud.toast('You are back in the fight'); return; }
+    if (why === 'revive') { weapons.restock(); game.hud.toast('Você voltou à luta'); return; }
     weapons.reset();
     player.torch = false; // a new game begins by day
     if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); }
@@ -115,7 +117,7 @@ export class Online {
     player.hp = hp;
     player.armor = armor;
     player.feel(n, from && { x: from[0], y: from[1], z: from[2] }, knock, lift);
-    if (!player.alive) hud.banner('You are down', this.waves.phase === 'fight' ? 'You return when the wave is cleared' : '');
+    if (!player.alive) hud.banner('Você caiu', this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
   }
 
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
@@ -143,10 +145,10 @@ export class Online {
       }
       case 'kill': hud.feed.kill(ev, { color: textColorOf(ev.by), mine: ev.by === this.id }); break;
       case 'held': if (ev.id === this.id && game.player.alive) game.player.seize(ev.by); break;
-      case 'down': hud.feed.note(ev.id === this.id ? 'You are down' : `${ev.name} is down`, 'bad'); break;
+      case 'down': hud.feed.note(ev.id === this.id ? 'Você caiu' : `${ev.name} caiu`, 'bad'); break;
       case 'joined': hud.feed.note(`${ev.name} joined`); break;
       case 'left': hud.feed.note(`${ev.name} left`); break;
-      case 'over': hud.banner('The condo has fallen', `Your team reached wave ${ev.n}`); break;
+      case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); break;
       case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0 }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
       case 'toss': {
@@ -179,6 +181,7 @@ export class Online {
     while (this.queue.length && this.queue[0][0] <= this.viewTime + 1e-3) this.#play(this.queue.shift()![1]);
     this.zombies = this.past.at(this.viewTime, 'zombies');
     game.zombieView.sync(this.zombies, this.viewTime, dt);
+    this.ball = this.past.at(this.viewTime, 'balls')[0]?.pos ?? null;
     for (const p of this.pickups.list) p.t += dt;
     this.grenades.list = this.grenades.list.filter((g) => !flyGrenade(g, dt, game.world)); // at a wall its blast is only a moment away
 

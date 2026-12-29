@@ -30,14 +30,14 @@ export async function showCredits(store: Store) {
   const draw = (note: string) => {
     $('people').replaceChildren(...list.map((c) => {
       const li = document.createElement('li'), count = document.createElement('small');
-      count.textContent = `${c.contributions} ${c.contributions === 1 ? 'contribution' : 'contributions'}`;
+      count.textContent = `${c.contributions} ${c.contributions === 1 ? 'contribuição' : 'contribuições'}`;
       li.append(c.login, count);
       return li;
     }));
     $('creditsNote').textContent = list.length ? '' : note;
   };
-  draw('Asking GitHub');
+  draw('Consultando o GitHub');
   if (fresh) return;
   try { store.set('credits', list = await ask()); fresh = true; draw(''); }
-  catch { draw('GitHub did not answer. Try again later.'); } // it allows 60 questions an hour from one address
+  catch { draw('O GitHub não respondeu. Tente mais tarde.'); } // it allows 60 questions an hour from one address
 }

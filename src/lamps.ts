@@ -106,7 +106,11 @@ export class Lamps {
     };
     const place = (p: Point, turn: number) => new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(UP, turn), _one);
     const posts = lamps.map((p) => place(p, Math.atan2(p.dx, p.dz))), stands = floods.map((f) => place(f, Math.atan2(f.at.x - f.x, f.at.z - f.z)));
-    many(shape.lamp, solid, posts); many(shape.flood, solid, stands); many(shape.barrel, solid, barrels.map((b, i) => place(b, i * 1.7)));
+    // A thin post hardly has a shadow in the light of the next lamp, but there are many of them, to be drawn again for each.
+    const tall = many(shape.lamp, solid, posts);
+    tall.onBeforeShadow = (_r, _o, _c, eye) => { if ((eye as THREE.PerspectiveCamera).isPerspectiveCamera) tall.count = 0; };
+    tall.onAfterShadow = () => { tall.count = posts.length; };
+    many(shape.flood, solid, stands); many(shape.barrel, solid, barrels.map((b, i) => place(b, i * 1.7)));
     many(shape.bulb, this.#glow, posts, false); many(shape.pane, this.#glow, stands, false);
 
     lamps.forEach((l, nr) => {
@@ -186,7 +190,7 @@ export class Lamps {
       light.intensity = s ? s.power * this.level[s.nr] * slot.strength : 0;
       if (!s || light.intensity <= 0) return;
       if (s.spin) { _p.subVectors(s.aim, s.pos).normalize(); light.shadow.camera.up.set(0, 1, 0).applyAxisAngle(_p, time * s.spin); }
-      if ((frame + i) % 2 === 0) light.shadow.needsUpdate = true;
+      if ((frame + i) % (s.spin ? 2 : 3) === 0) light.shadow.needsUpdate = true;
     });
 
     let near = -1;
@@ -198,7 +202,8 @@ export class Lamps {
     if (near < 0) this.fire.intensity = 0;
     if (this.#burning >= 0 && this.fire.intensity > 0) {
       this.fire.position.copy(this.fires[this.#burning]).y += 0.55 + 0.04 * Math.sin(time * 9);
-      if (frame % 4 === 1) this.fire.shadow.needsUpdate = true;
+      if (frame % (on > 0.2 ? 6 : 30) === 1) // by day nobody can see it
+        this.fire.shadow.needsUpdate = true;
     }
 
     const lamps = this.#patch.count - this.fires.length;

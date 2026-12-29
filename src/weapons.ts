@@ -4,6 +4,7 @@ import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
 import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, noRounds, rightOf, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { BALL } from './sim/ball.ts';
 import { Shells } from './shells.ts';
 import { PIN, handsFull, makeThrower, poseHands } from './throw.ts';
 import { look } from './surfaces.ts';
@@ -153,7 +154,7 @@ export class Weapons {
   select(k: WeaponKind) {
     this.picked = null;
     if (k === this.current) return;
-    if (k !== 'knife' && !this.has(k)) { this.game.hud.toast(`No ${WEAPONS[k].name} yet`); return; }
+    if (k !== 'knife' && !this.has(k)) { this.game.hud.toast(`Você ainda não tem: ${WEAPONS[k].name}`); return; }
     this.current = k;
     this.swing = null;
     this.reloading = this.work = 0;
@@ -184,7 +185,7 @@ export class Weapons {
     if (!list) return;
     const k = this.#after(list, this.picked ?? this.current, 1);
     if (k) this.#pick(k);
-    else this.game.hud.toast(`No ${list.map((g) => WEAPONS[g as GunKind].name).join(' or ')} yet`); // everyone has the knife
+    else this.game.hud.toast(`Você ainda não tem: ${list.map((g) => WEAPONS[g as GunKind].name).join(' ou ')}`); // everyone has the knife
   }
   /** The click that takes what was chosen. False if there is nothing to take, so that it is a shot. */
   confirm() {
@@ -231,7 +232,7 @@ export class Weapons {
   toss() {
     const { game } = this, { player } = game;
     if (!player.alive || player.helpless || this.throwing) return;
-    if (this.grenades <= 0) { game.audio.click(0, 2600); game.hud.toast('No grenades'); return; }
+    if (this.grenades <= 0) { game.audio.click(0, 2600); game.hud.toast('Sem granadas'); return; }
     this.throwT = 0;
     this.reloading = this.due = 0;
     this.swing = null;
@@ -288,7 +289,7 @@ export class Weapons {
     if (!player.alive || player.roll || player.helpless || this.throwing || this.latch || this.cool > 0 || this.rest > 0 || !(input.fire || input.stab)) return;
     const weak = player.stamina < KNIFE.stab.energy, blow: Blow = input.stab && !(weak && input.fire) ? 'stab' : 'slash';
     if (blow === 'stab' && weak) { // holding the button stabs as soon as there is enough again
-      if (!this.tired) { this.tired = true; audio.click(0, 2600); hud.toast('Too tired to stab'); }
+      if (!this.tired) { this.tired = true; audio.click(0, 2600); hud.toast('Cansado demais para a estocada'); }
       return;
     }
     this.swing = { blow, t: 0 };
@@ -333,7 +334,7 @@ export class Weapons {
       this.#fire(gun, two);
     } else if (a.mag <= 0 && this.reloading <= 0) {
       if (a.reserve > 0) this.reload();
-      else if (click) { this.game.audio.click(0, 2600); this.game.hud.toast('Out of ammo'); }
+      else if (click) { this.game.audio.click(0, 2600); this.game.hud.toast('Sem munição'); }
     } else return;
     if (both) this.secondLatch = true; else this.latch = true;
   }
@@ -343,7 +344,7 @@ export class Weapons {
     this.secondLatch = true;
     this.burst = !this.burst;
     this.game.audio.click(0, this.burst ? 2400 : 1700, 0.16);
-    this.game.hud.toast(this.burst ? 'Burst fire' : 'Single shots');
+    this.game.hud.toast(this.burst ? 'Rajada' : 'Tiro único');
   }
 
   /** From the eye in `_o` towards what is under the crosshair in `_base`, up to `range` away. */
@@ -391,6 +392,7 @@ export class Weapons {
       game.online.cut(cut);
     } else {
       const result = landCut(cut, world, hitTest, game.horde, player, draw);
+      game.ball.struck(_o, _base, d.reach, BALL.cut, undefined, 0.25);
       if (result) this.#count(result);
     }
     player.recoil += d.kick;
@@ -422,7 +424,7 @@ export class Weapons {
       castShot(shot, world, hitTest, draw);
       game.online.shoot(shot);
     } else {
-      const result = fireShot(shot, world, hitTest, game.horde, player, draw);
+      const result = fireShot(shot, world, hitTest, game.horde, player, (p) => { draw(p); game.ball.struck(_o, p.dir, p.dist, BALL.shot); });
       if (result) { game.stats.hits++; this.#count(result); }
     }
 
@@ -445,7 +447,7 @@ export class Weapons {
   #pull(gun: GunKind, kind: SecondaryKind) {
     const { game } = this, { player, fx, audio } = game, d = SECONDARY[kind];
     this.secondLatch = true;
-    if (this.secondary[kind] <= 0) { audio.click(0, 2600); game.hud.toast(`No ${d.name}s`); return; }
+    if (this.secondary[kind] <= 0) { audio.click(0, 2600); game.hud.toast(`Sem ${d.plural}`); return; }
     this.secondary[kind]--;
     this.secondCool = d.rate;
     this.cool = Math.max(this.cool, 0.3);

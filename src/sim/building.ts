@@ -60,11 +60,24 @@ export const SITES: Site[] = BLOCKS.flatMap((b) => {
 });
 
 /** The ground of a block: rectangles in the axes of its first building. */
-export interface Lot { site: Site; rects: Rect[]; bulge: number }
+export interface Lot { site: Site; rects: Rect[]; bulge: number; /** how far around it shreds are looked for, if not SHREDS */ shreds?: number }
 export const LOTS: Lot[] = BLOCKS.map((b) => ({
   site: site(b.x, b.y, b.z, b.turn), bulge: b.bulge ?? 0,
   rects: [...Array.from({ length: b.count }, (_, k): Rect => { const [u, v] = inRow(b, k), a = b.around ?? AROUND; return { u0: a.u0 + u, u1: a.u1 + u, v0: a.v0 + v, v1: a.v1 + v }; }), ...(b.extra ?? [])],
 }));
+
+/** The ground of the entrance, whose axes begin in the middle of the gate; see src/sim/entrance.ts. Whole metres only. */
+export const GATE: Lot = { site: site(-61, 0, 66, 0.177), bulge: 0, shreds: 4, rects: [
+  { u0: -7, u1: 19, v0: -51, v1: -6 }, { u0: -12, u1: -2, v0: -84, v1: -35 }, { u0: -2, u1: 15, v0: -84, v1: -71 }, // the road, and behind its wall
+  { u0: 17, u1: 39, v0: -61, v1: -42 }, { u0: 39, u1: 54, v0: -48, v1: -32 }, { u0: 19, u1: 54, v0: -23, v1: -10 }, // between the buildings
+  { u0: -31, u1: 19, v0: -6, v1: 34 }, { u0: 19, u1: 54, v0: 10, v1: 44 }, // the street outside
+] };
+/** The sports court and the end of the road beside it: the same axes, but for the cutting it has a middle of its own, as the gate is too far away. */
+export const YARD: { rects: Rect[]; at: [u: number, v: number]; lot: Lot } = (() => {
+  const at: [number, number] = [47, -73], rects = [{ u0: 39, u1: 57, v0: -92, v1: -48 }, { u0: 33, u1: 39, v0: -92, v1: -61 }, { u0: 54, u1: 57, v0: -48, v1: -30 }], [x, , z] = GATE.site.toWorld(at[0], 0, at[1]);
+  return { rects, at, lot: { site: site(x, 0, z, GATE.site.turn), bulge: 0, shreds: 0.4, rects: rects.map((r) => ({ u0: r.u0 - at[0], u1: r.u1 - at[0], v0: r.v0 - at[1], v1: r.v1 - at[1] })) } };
+})();
+const CUT = [...LOTS, GATE, YARD.lot];
 
 /** The stairs: 16 steps lead from one floor to the next, so higher steps make for thicker floors and a taller building. */
 const STEPS = 8, RISER = 0.18, TREAD = 0.27, LANDING = 1.2;
@@ -243,24 +256,26 @@ export interface Rim { u: number; v: number; low: number; high: number }
 export interface Edge { lot: Lot; rect: Rect; rim: Rim[] }
 
 const corners = ({ u0, u1, v0, v1 }: Rect): P2[] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-const FAR = 75; // no lot reaches further from its first building
+const FAR = 100; // no lot reaches further from its first building
 /** Does the box around a triangle touch one of the rectangles? It is a little larger than the triangle. */
-const near = ({ site: s, rects, bulge }: Lot, soup: Float32Array, i: number, size: number) => {
+const near = ({ site: s, rects, bulge, shreds = 0 }: Lot, soup: Float32Array, i: number, size: number) => {
   if (Math.abs(soup[i] - s.x) > FAR || Math.abs(soup[i + 2] - s.z) > FAR) return false;
   let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
   for (let k = 0; k < 3; k++) { const [u, v] = s.toLocal(soup[i + k * size], soup[i + k * size + 2]); a = Math.min(a, u); b = Math.max(b, u); c = Math.min(c, v); d = Math.max(d, v); }
-  return rects.some((r) => b > r.u0 - 0.1 && a < r.u1 + 0.1 && d > r.v0 - 0.1 && c < r.v1 + 0.1 + bulge);
+  return rects.some((r) => b > r.u0 - 0.1 - shreds && a < r.u1 + 0.1 + shreds && d > r.v0 - 0.1 - shreds && c < r.v1 + 0.1 + shreds + bulge);
 };
 /** Bits of cut trees that would hang in the air next to the buildings: boxes in the world, from x, y, z to x, y, z. */
 const LITTER = [
   [53.7, 3.4, -52.1, 56.6, 6.8, -49.6], [45.3, 4.2, -33.2, 46.8, 5.9, -31.9], [83.3, 4.5, -24.3, 85.4, 6.7, -22.9], [-58.7, 6.2, -17.9, -57.9, 9.4, -17],
   [-20.3, 2.1, 45.9, -19.55, 4.8, 48], [-7.7, 4.1, 43.5, -6.3, 11.2, 45], [-6.7, 3, 43.9, -6.5, 8.1, 44.2], [-19.7, 3.2, 21.9, -19.5, 5.3, 24.2],
+  [-24, 2.2, 75, -0.5, 17, 93], [1, 3.4, 89, 26, 21, 98], // the tops of trees over the street outside, and what is behind its end
+  [-99, -1.2, -32, -80, 6.5, 4.5], [-90, 1.6, -26, -72, 10, -8], // a house and a tree that were cut through
 ];
 const isLitter = (shape: number[][]) => LITTER.some(([a, b, c, d, e, f]) => shape.every(([x, y, z]) => x > a && x < d && y > b && y < e && z > c && z < f));
 const corner = (soup: Float32Array, i: number, size: number) => [0, 1, 2].map((k) => Array.from(soup.subarray(i + k * size, i + (k + 1) * size)));
-const litter = (soup: Float32Array, i: number, size: number) => soup[i + 1] > 2 && isLitter(corner(soup, i, size));
+const litter = (soup: Float32Array, i: number, size: number) => soup[i + 1] > -1.2 && isLitter(corner(soup, i, size));
 /** Does the triangle at place `i` of a list have to be cut or thrown away? */
-export const onLot = (soup: Float32Array, i: number, size: number) => LOTS.some((l) => near(l, soup, i, size)) || litter(soup, i, size);
+export const onLot = (soup: Float32Array, i: number, size: number) => CUT.some((l) => near(l, soup, i, size)) || litter(soup, i, size);
 
 /** What is left of a flat shape outside a rectangle, in pieces. Every corner is a list of numbers that begins with its position. */
 function outside(shape: number[][], { site: s }: Lot, rect: Rect): number[][][] {
@@ -293,7 +308,7 @@ export function clearLots(soup: Float32Array, size = 3): Float32Array {
   const out: number[] = [], spans: [number, number][] = [];
   let kept = 0;
   for (let i = 0; i < soup.length; i += size * 3) {
-    const lots = LOTS.filter((l) => near(l, soup, i, size)), thrown = litter(soup, i, size);
+    const lots = CUT.filter((l) => near(l, soup, i, size)), thrown = litter(soup, i, size);
     if (!lots.length && !thrown) continue;
     if (i > kept) spans.push([kept, i]);
     kept = i + size * 3;
@@ -301,9 +316,9 @@ export function clearLots(soup: Float32Array, size = 3): Float32Array {
     let pieces: number[][][] = [corner(soup, i, size)];
     for (const lot of lots) {
       for (const rect of lot.rects) pieces = pieces.flatMap((p) => outside(p, lot, rect));
-      const { site: s, rects, rects: [{ v1 }], bulge } = lot;
+      const { site: s, rects, rects: [{ v1 }], bulge, shreds = SHREDS } = lot;
       // Shreds of the old walls hang in the air close to the new ones.
-      pieces = pieces.filter((p) => !(p.every(([, y]) => y > s.y + SHREDS) && p.every(([x, , z]) => { const [u, v] = s.toLocal(x, z); return rects.some((r) => u > r.u0 - SHREDS && u < r.u1 + SHREDS && v > r.v0 - SHREDS && v < r.v1 + SHREDS); })));
+      pieces = pieces.filter((p) => !(p.every(([, y]) => y > s.y + SHREDS) && p.every(([x, , z]) => { const [u, v] = s.toLocal(x, z); return rects.some((r) => u > r.u0 - shreds && u < r.u1 + shreds && v > r.v0 - shreds && v < r.v1 + shreds); })));
       if (bulge) pieces = pieces.filter((p) => !(p.every(([x, , z]) => { const v = s.toLocal(x, z)[1]; return v > v1 - 0.01 && v < v1 + bulge; }) && p.some(([, y]) => y > s.y + 1)));
     }
     for (const p of pieces) if (!isLitter(p)) for (let k = 1; k < p.length - 1; k++) out.push(...p[0], ...p[k], ...p[k + 1]);
@@ -319,24 +334,28 @@ export function clearLots(soup: Float32Array, size = 3): Float32Array {
 
 const TREES = 0.9; // whatever hangs higher than this over the edge of a lot is no ground to walk on
 
+/** Tells the lowest surface at a point on the edge of a lot, in its own axes. */
+export function floorUnder(lot: Lot, soup: Float32Array) {
+  const { site: s } = lot, tris: number[] = [];
+  for (let i = 0; i < soup.length; i += 9) if (near(lot, soup, i, 3)) for (let k = 0; k < 9; k += 3) tris.push(...s.toLocal(soup[i + k], soup[i + k + 2]), soup[i + k + 1] - s.y);
+  return (x: number, z: number) => {
+    let y = Infinity;
+    for (let k = 0; k < tris.length; k += 9) {
+      const au = tris[k], av = tris[k + 1], bu = tris[k + 3], bv = tris[k + 4], cu = tris[k + 6], cv = tris[k + 7];
+      if ((au < x && bu < x && cu < x) || (au > x && bu > x && cu > x) || (av < z && bv < z && cv < z) || (av > z && bv > z && cv > z)) continue;
+      const den = (bv - cv) * (au - cu) + (cu - bu) * (av - cv);
+      if (Math.abs(den) < 1e-9) continue;
+      const a = ((bv - cv) * (x - cu) + (cu - bu) * (z - cv)) / den, b = ((cv - av) * (x - cu) + (au - cu) * (z - cv)) / den;
+      if (a >= -1e-3 && b >= -1e-3 && a + b <= 1.001) y = Math.min(y, a * tris[k + 2] + b * tris[k + 5] + (1 - a - b) * tris[k + 8]);
+    }
+    return y;
+  };
+}
+
 /** Follows the edges of the lots on what clearLots() left. */
 export function measureEdges(soup: Float32Array): Edge[] {
   return LOTS.flatMap((lot) => {
-    const { site: s, rects } = lot, tris: number[] = [];
-    for (let i = 0; i < soup.length; i += 9) if (near(lot, soup, i, 3)) for (let k = 0; k < 9; k += 3) tris.push(...s.toLocal(soup[i + k], soup[i + k + 2]), soup[i + k + 1] - s.y);
-    /** The lowest surface at a point. */
-    const lowest = (x: number, z: number) => {
-      let y = Infinity;
-      for (let k = 0; k < tris.length; k += 9) {
-        const au = tris[k], av = tris[k + 1], bu = tris[k + 3], bv = tris[k + 4], cu = tris[k + 6], cv = tris[k + 7];
-        if ((au < x && bu < x && cu < x) || (au > x && bu > x && cu > x) || (av < z && bv < z && cv < z) || (av > z && bv > z && cv > z)) continue;
-        const den = (bv - cv) * (au - cu) + (cu - bu) * (av - cv);
-        if (Math.abs(den) < 1e-9) continue;
-        const a = ((bv - cv) * (x - cu) + (cu - bu) * (z - cv)) / den, b = ((cv - av) * (x - cu) + (au - cu) * (z - cv)) / den;
-        if (a >= -1e-3 && b >= -1e-3 && a + b <= 1.001) y = Math.min(y, a * tris[k + 2] + b * tris[k + 5] + (1 - a - b) * tris[k + 8]);
-      }
-      return y;
-    };
+    const { rects } = lot, lowest = floorUnder(lot, soup);
     return rects.map((rect): Edge => {
       const rim: Rim[] = [], c = corners(rect);
       c.forEach(([u0, v0], e) => {

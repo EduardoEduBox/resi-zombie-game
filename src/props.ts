@@ -1,5 +1,6 @@
 import type { NavGrid } from './sim/nav.ts';
-import { SHELL, SITES } from './sim/building.ts';
+import { GATE, SHELL, SITES } from './sim/building.ts';
+import { LAMPS as AT_GATE } from './sim/entrance.ts';
 import type { Point } from './sim/util.ts';
 
 // Where the things stand that give light and smoke: street lamps, burning barrels, floodlights and manholes. The scan has
@@ -39,7 +40,8 @@ export function placeProps(nav: NavGrid, start: { x: number; z: number }): Props
   }
   const far = (list: Point[], p: Point, d: number) => list.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= d);
   const near = <T extends Point>(list: [T, number][]) => list.map(([p, r]): [T, number] => [p, Math.hypot(p.x - start.x, p.z - start.z) + r * 9]).sort((a, b) => a[1] - b[1]).map(([p]) => p);
-  const lamps: Prop[] = [], barrels: Prop[] = [], manholes: Point[] = [], walls = near(edge);
+  const { turn, toWorld } = GATE.site, lamps = AT_GATE.map(({ at: [u, v], way: [a, b] }): Prop => { const [x, , z] = toWorld(u, 0, v); return { x, y: nav.heightAt(x, z), z, dx: a * Math.cos(turn) + b * Math.sin(turn), dz: b * Math.cos(turn) - a * Math.sin(turn) }; });
+  const barrels: Prop[] = [], manholes: Point[] = [], walls = near(edge);
   for (const p of walls) if (lamps.length < LAMPS.most && far(lamps, p, LAMPS.apart)) lamps.push(p);
   for (const p of walls) if (barrels.length < BARRELS.most && far(barrels, p, BARRELS.apart) && far(lamps, p, BARRELS.from)) barrels.push(p);
   for (const p of near(open)) if (manholes.length < MANHOLES.most && far(manholes, p, MANHOLES.apart) && far([...lamps, ...barrels], p, 5)) manholes.push(p);

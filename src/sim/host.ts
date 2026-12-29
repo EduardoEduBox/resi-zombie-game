@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 import type { Acid } from './acid.ts';
+import type { Ball } from './ball.ts';
 import type { Collision } from './collision.ts';
 import type { Grenades } from './grenades.ts';
 import type { Pickups } from './pickups.ts';
@@ -55,6 +56,7 @@ export interface Host {
   readonly acid: Acid;
   readonly rocks: Rocks;
   readonly grenades: Grenades;
+  readonly ball: Ball;
   /** Seconds between a blow landing on screen and it hurting. */
   readonly strikeDelay: number;
   /** Tells whoever draws the game what just happened. */
@@ -66,7 +68,9 @@ export interface Host {
 
 /** What happens in the simulation. `p` is where, `k` a kind and `h` 1 for a headshot. */
 export type SimEvent =
-  | { e: 'spawn' | 'roar' | 'shriek' | 'swipe' | 'slam' | 'punch' | 'stomp'; p: Triple }
+  | { e: 'spawn' | 'roar' | 'swipe' | 'slam' | 'stomp'; p: Triple }
+  /** `k`: whose voice goes with it, if any. */
+  | { e: 'shriek' | 'punch'; p: Triple; k?: ZombieType }
   | { e: 'bellow' | 'ram'; p: Triple; /** Number of the building that a bull is about to hit, or has hit; -1 when it goes for a player. */ b: number }
   | { e: 'groan'; k: ZombieType; p: Triple }
   | { e: 'hit'; z: number; k: ZombieType; h: 0 | 1; p: Triple; d: Triple; by?: number }
@@ -78,6 +82,8 @@ export type SimEvent =
   | { e: 'drop'; id: number; k: PickupKind; p: Triple }
   | { e: 'gone'; id: number }
   | { e: 'fog' }
+  | { e: 'ball'; p: Triple; /** How hard it was hit, in m/s. */ s: number }
+  | { e: 'goal'; p: Triple; /** Who touched the ball last; nobody if it was a zombie. */ by?: number }
   | { e: 'wave'; n: number; count: number; /** Which ones is up to Waves.bosses(n). */ bosses: number }
   | { e: 'clear'; n: number };
 

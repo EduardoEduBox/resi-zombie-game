@@ -29,7 +29,7 @@ function setup(weapon: WeaponKind) {
     scene: new THREE.Scene(), camera, world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
     hud: { warn: none, hurt: none, hitmarker: none, toast: (s: string) => { toasts.push(s); } },
     audio: { step: none, click: none, reload: none, cycle: none, shot: none, second: none, pin: () => { pins.push(thrown.length); }, toss: none, whoosh: (b: Blow) => { blows.push(b); } },
-    fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none },
+    fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none }, ball: { struck: none },
     grenades: { launch: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { launched.push(dir.clone()); }, toss: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { thrown.push(dir.clone()); } },
   };
   const player = new Player(game), weapons = new Weapons(Object.assign(game, { player }));

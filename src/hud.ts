@@ -10,10 +10,10 @@ import { colorOf } from './teammate.ts';
 import { SLOTS } from './weapons.ts';
 
 const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minimap
-const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Knife' : WEAPONS[k].name);
+const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Faca' : WEAPONS[k].name);
 /** A weapon in the list, as its picture. */
 const itemOf = (k: WeaponKind) => { const li = document.createElement('li'); li.dataset.k = k; li.append(icon(ICONS[k], nameOf(k))); return li; };
-const START = TOUCH ? 'Tap here' : 'Press Enter';
+const START = TOUCH ? 'Toque aqui' : 'Aperte Enter';
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
 const IDS = ['hud', 'hp', 'armor', 'stamina', 'grenades', 'grenadesLeft', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'picker', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
@@ -49,7 +49,7 @@ export class Hud {
     }));
     this.el.cells.replaceChildren(...Array.from({ length: BATTERY.cells }, () => document.createElement('i')));
     this.slotEls = [...this.el[TOUCH ? 'slots' : 'picker'].querySelectorAll<HTMLElement>('[data-k]')];
-    this.el.grenades.prepend(icon(ICONS.grenade, 'Grenades'));
+    this.el.grenades.prepend(icon(ICONS.grenade, 'Granadas'));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.map = this.el.map.getContext('2d')!;
     this.el.map.width = this.el.map.height = this.mapSize * dpr;
@@ -99,12 +99,12 @@ export class Hud {
 
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
-    this.#text('wave', mapOnly ? 'Map test' : bullOnly ? 'Bull test' : gunsOnly ? 'Gun test' : over ? `New game in ${Math.ceil(waves.timer)}` : fight ? `Wave ${waves.n}` : `Wave ${waves.n + 1} in ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', mapOnly ? 'No zombies' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'No other zombies' : `${START} for another one`) : gunsOnly ? `${START} for full ammo` : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : `${START} to start now`);
+    this.#text('wave', mapOnly ? 'Teste do mapa' : bullOnly ? 'Teste do Touro' : gunsOnly ? 'Teste das armas' : over ? `Novo jogo em ${Math.ceil(waves.timer)}` : fight ? `Onda ${waves.n}` : `Onda ${waves.n + 1} em ${Math.max(0, Math.ceil(waves.timer))}`);
+    this.#text('waveNote', mapOnly ? 'Sem zumbis' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar outro`) : gunsOnly ? `${START} para encher a munição` : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
     this.el.wave.parentElement!.classList.toggle('tap', this.cache.waveNote!.startsWith(START));
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
     if (online) this.#drawTeam(online, over);
-    this.#text('score', score.toLocaleString('en-US'));
+    this.#text('score', score.toLocaleString('pt-BR'));
 
     const { gun } = weapons;
     this.el.ammo.hidden = !gun;
@@ -154,7 +154,7 @@ export class Hud {
     if (kind !== this.second) {
       this.second = kind;
       second.querySelector('svg')?.remove();
-      second.prepend(icon(ICONS[kind], kind === 'burst' ? 'Burst fire' : `${SECONDARY[kind].name}s`));
+      second.prepend(icon(ICONS[kind], kind === 'burst' ? 'Rajada' : SECONDARY[kind].plural));
       rounds.hidden = kind === 'burst';
     }
     if (kind !== 'burst') this.#text('rounds', String(this.game.weapons.secondary[kind]));
@@ -166,8 +166,8 @@ export class Hud {
     if (bosses.children.length !== list.length) {
       bosses.replaceChildren(...list.map(() => { const li = document.createElement('li'); li.className = 'bar'; li.append(document.createElement('i')); return li; }));
     }
-    const kinds = TYPE_NAMES.map((k) => [TYPES[k].name, list.filter((z) => z.type === k).length] as const).filter(([, n]) => n);
-    bosses.dataset.label = kinds.map(([name, n]) => (n > 1 ? `${n} ${name}s` : name)).join(', ');
+    const kinds = TYPE_NAMES.map((k) => [k, list.filter((z) => z.type === k).length] as const).filter(([, n]) => n);
+    bosses.dataset.label = kinds.map(([k, n]) => (n > 1 ? `${n} ${TYPES[k].plural}` : TYPES[k].name)).join(', ');
     list.forEach((z, i) => { (bosses.children[i].firstElementChild as HTMLElement).style.transform = `scaleX(${z.health})`; });
   }
 
@@ -191,15 +191,15 @@ export class Hud {
       return li;
     }));
     if (!board) return;
-    el.boardTitle.textContent = over ? `The condo has fallen. Wave ${online.waves.n}` : `Room ${online.code}`;
+    el.boardTitle.textContent = over ? `O condomínio caiu. Onda ${online.waves.n}` : `Sala ${online.code}`;
     el.boardRows.replaceChildren(...[...online.roster].sort((a, b) => b.score - a.score).map((r) => {
       const tr = document.createElement('tr');
       tr.classList.toggle('mine', r.id === online.id);
-      tr.append(...[r.name, r.score.toLocaleString('en-US'), r.kills, r.heads, `${r.acc}%`, r.downs, r.ping === undefined ? '…' : `${r.ping} ms`].map((v) => cell('td', v)));
+      tr.append(...[r.name, r.score.toLocaleString('pt-BR'), r.kills, r.heads, `${r.acc}%`, r.downs, r.ping === undefined ? '…' : `${r.ping} ms`].map((v) => cell('td', v)));
       return tr;
     }));
     const [gap, late, frame] = (['gap', 'late', 'frame'] as const).map((k) => Math.round(online.worst(k)));
-    el.boardNet.textContent = `Longest pause in 30 s: updates ${gap} ms (about 50 is normal), server ${late} ms, this browser ${frame} ms`;
+    el.boardNet.textContent = `Maior pausa em 30 s: atualizações ${gap} ms (perto de 50 é normal), servidor ${late} ms, este navegador ${frame} ms`;
   }
 
   #drawMap() {

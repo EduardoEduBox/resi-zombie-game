@@ -56,7 +56,7 @@ export class Feed {
     const who = span(name, 'who');
     who.style.color = color;
     li.append(who, icon(ICONS[w], w));
-    if (h) li.append(icon(HEADSHOT, 'headshot'));
+    if (h) li.append(icon(HEADSHOT, 'tiro na cabeça'));
     li.append(span(TYPES[k].name, `prey ${k}`));
     this.#add(li);
   }

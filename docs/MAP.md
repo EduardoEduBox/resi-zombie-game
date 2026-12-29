@@ -1,8 +1,8 @@
 # Map
 
 The whole map is `condo.glb`: a scan of a real condo in which the car park and the sports court were
-rebuilt in low poly. **Nothing about the place is written into the game code**, except for the blocks of flats, which
-are built in code and can be entered: see [BUILDING.md](BUILDING.md). Collision, paths, spawn points and the minimap are computed from its
+rebuilt in low poly. **Nothing about the place is written into the game code**, except for two parts that are
+built in code: the blocks of flats, which can be entered (see [BUILDING.md](BUILDING.md)), and the entrance (see below). Collision, paths, spawn points and the minimap are computed from its
 triangles at load time, so another export works as long as it keeps position and scale. The minimap follows the
 player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector.
 
@@ -19,6 +19,28 @@ The server's reader is small on purpose and stops with an error when it meets so
 - Every material has a texture, since the browser draws the map from its textures only.
 
 `npm test` loads the real map, so it catches the first two.
+
+## The entrance
+
+South-west of the car park, around x -61, z 66. It was rebuilt from photos, as the scan had only molten trees there.
+
+- `GATE` in `src/sim/building.ts` says which ground is cut out of the scan, just like the lots of the buildings. `LITTER` lists
+  bits of the scan that would be left hanging in the air.
+- `src/sim/entrance.ts` holds every measure: the ground, which joins the scan and the lots of the buildings, walls, trunks, and
+  all that is solid. `HOMES` are the houses on the street outside, with a letter for every door and window.
+- The street is closed at both ends, as the map ends there. The gate is the only way to it.
+- `src/entrance.ts` draws it from the same numbers, with the name on the wall as a texture made in the browser.
+- `LAMPS` are its lit street lamps. `src/props.ts` puts them before all others.
+
+## The sports court
+
+Between the car park and the buildings west of it, around x -28, z -14. It belongs to the entrance: same axes, same ground.
+
+- `YARD` in `src/sim/building.ts` is what is cut out of the scan for it: the old court, which floated, its frame and the hoops.
+- `src/sim/court.ts` holds the measures: `COURT`, the pieces of `WALLS` with gaps between them, `GOALS`, and the trees, poles and
+  motorbikes along the road. `src/court.ts` draws them, with the painted floor as a texture made in the browser.
+- The nets are not solid. Only the ball bounces off them, and off the bar of a goal, in `src/sim/ball.ts`.
+- `Ball` runs in the host like grenades do. `BALL` has its numbers. It lies still, and costs next to nothing, until something touches it.
 
 ## Walking
 

@@ -8,7 +8,7 @@ import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 17;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 18;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -17,7 +17,7 @@ export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 const SNAPSHOT = 1, MOVE = 2;
-const HEAD = 16, PLAYER = 16, ZOMBIE = 15, MOVE_SIZE = 17;
+const HEAD = 22, PLAYER = 16, ZOMBIE = 15, MOVE_SIZE = 17;
 const POS = 256;                      // steps per metre: +-128 m fits in 16 bits
 const ANGLE = 65536 / (Math.PI * 2);
 const CELL = 25;                      // steps per cell of the battery, so that whole ones arrive whole
@@ -38,6 +38,8 @@ export interface Snapshot {
   remaining: number;
   players: PlayerState[];
   zombies: ZombieState[];
+  /** The one football. */
+  balls: { id: number; pos: Point; yaw: number }[];
 }
 
 export interface RoomSummary { code: string; players: number; wave: number }
@@ -102,7 +104,7 @@ const byte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const putFlags = (p: Partial<PlayerFlags> & { weapon: WeaponKind }) => (p.alive ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.aiming ? 8 : 0) | (p.reloading ? 16 : 0) | (p.vest ? 32 : 0) | (ORDER.indexOf(p.weapon) << 8);
 const getFlags = (f: number): PlayerFlags => ({ alive: !!(f & 1), onGround: !!(f & 2), sprinting: !!(f & 4), aiming: !!(f & 8), reloading: !!(f & 16), vest: !!(f & 32), weapon: ORDER[f >> 8] ?? FIRST });
 
-export function encodeSnapshot({ time, phase, wave, timer, remaining, players, zombies }: Snapshot) {
+export function encodeSnapshot({ time, phase, wave, timer, remaining, players, zombies, balls }: Snapshot) {
   const v = new DataView(new ArrayBuffer(HEAD + players.length * PLAYER + zombies.length * ZOMBIE));
   v.setUint8(0, SNAPSHOT);
   v.setUint8(1, players.length);
@@ -112,6 +114,7 @@ export function encodeSnapshot({ time, phase, wave, timer, remaining, players, z
   v.setUint16(10, wave, true);
   v.setUint16(12, Math.max(0, Math.round(timer * 100)), true);
   v.setUint16(14, remaining, true);
+  putPos(v, 16, balls[0].pos);
   let o = HEAD;
   for (const p of players) {
     v.setUint8(o, p.id);
@@ -144,7 +147,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
   if (v.byteLength < HEAD || v.getUint8(0) !== SNAPSHOT) return null;
   const snap: Snapshot = {
     time: v.getUint32(4, true) / 1000, phase: PHASES[v.getUint8(8)], wave: v.getUint16(10, true),
-    timer: v.getUint16(12, true) / 100, remaining: v.getUint16(14, true), players: [], zombies: [],
+    timer: v.getUint16(12, true) / 100, remaining: v.getUint16(14, true), players: [], zombies: [], balls: [{ id: 0, pos: getPos(v, 16), yaw: 0 }],
   };
   let o = HEAD;
   for (let i = v.getUint8(1); i > 0; i--, o += PLAYER) {

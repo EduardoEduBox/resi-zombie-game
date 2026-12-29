@@ -22,6 +22,7 @@ const TABLE = {
   bone: [0, 0.5, 0.6, 0, 0.5, 0.4],
   tile: [0, 1.7, 0.28, 0, 0.55, 0.25],
   rubber: [2, 0.5, 0.9, 0, 0.4, 0.6],
+  cobble: [8, 4, 0.85, 0, 1, 1.2], // paving stones with sand between them
 } as const;
 /** The brightest that light on a surface gets. */
 export const LIT = 2.2;
@@ -35,6 +36,8 @@ const rows = Object.values(TABLE);
 export const shared = {
   surfColor: { value: null as THREE.Texture | null },
   surfRelief: { value: null as THREE.Texture | null },
+  /** Random numbers, 64 by 64, with what lies between them: looking them up is far faster than working them out for every pixel. */
+  surfDrift: { value: null as THREE.Texture | null },
   surfA: { value: rows.map(([layer, size, rough, metal]) => new THREE.Vector4(layer, 1 / size, rough, metal)) },
   surfB: { value: rows.map(([, , , , wear, relief]) => new THREE.Vector2(wear, relief)) },
   /** How finely they are drawn, from 0 to 2. Not a #define, so that nothing has to be built again. */
@@ -80,24 +83,20 @@ const VERTEX = /* glsl */`
   #endif
 `;
 const FRAGMENT_PARS = /* glsl */`
-  uniform highp sampler2DArray surfColor, surfRelief;
+  uniform highp sampler2DArray surfColor, surfRelief; uniform sampler2D surfDrift;
   uniform vec3 envHigh, envLow, envFloor; uniform float fine;
   flat varying vec4 vSurf;
   flat varying vec3 vWear;
   varying vec3 vPlace;
   varying vec4 vEdge;
   vec2 any2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
-  float drift(vec2 p) {
-    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(any2(i).x, any2(i + vec2(1, 0)).x, f.x), mix(any2(i + vec2(0, 1)).x, any2(i + 1.0).x, f.x), f.y);
-  }
+  float drift(vec2 p) { return textureLod(surfDrift, p / 64.0, 0.0).r; }
   /** One look at the texture, moved, turned and resized for patch number n. */
-  void peek(float n, vec2 at, float layer, out vec4 over, out vec4 relief) {
+  void peek(float n, vec2 at, float layer, float lod, out vec4 over, out vec4 relief) {
     vec2 r = any2(vec2(n, layer * 7.0 + 3.0));
     float turn = r.x * 6.2832, size = 0.8 + 0.45 * r.y;
     mat2 m = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * size;
     vec3 uv = vec3(m * at + r * 17.0, layer);
-    float lod = log2(512.0 * sqrt(length(dFdx(at)) * length(dFdy(at))) + 1e-6) * 0.95;
     over = textureLod(surfColor, uv, lod); relief = textureLod(surfRelief, uv, lod);
     relief.rg = ((relief.rg * 2.0 - 1.0) * m) / size * 0.5 + 0.5;
   }
@@ -127,13 +126,19 @@ const FRAGMENT_COLOR = /* glsl */`
   vec2 spot = lay * made.y + vWear.z * vec2(17.3, 9.1);
   float broad = texture(surfRelief, vec3(spot.yx * 0.173 + 0.31, made.x)).a; // the same texture, much larger, so that no two spots are alike
   vec4 over, relief;
+  bool laid = made.x > 7.5; // stones in rows, which may not be turned
   #ifdef PLACE_WORLD // patches without order, each with the texture laid another way, so that it never seems to start over
     float zone = drift(lay * 0.31 + made.x * 5.0 + floor(vPlace.y * 0.05)) * 0.7 + (fine > 0.5 ? drift(lay.yx * 0.83 + 40.0) * 0.3 : 0.15);
-    float nr = zone * 14.0, soft = fine > 1.5 ? 0.12 : fine > 0.5 ? 0.07 : 0.03, edgeOf = smoothstep(0.5 - soft, 0.5 + soft, fract(nr)); // both are only looked up where they meet
-    if (edgeOf < 1.0) peek(floor(nr), spot, made.x, over, relief);
+    float lod = log2(512.0 * sqrt(length(dFdx(spot)) * length(dFdy(spot))) + 1e-6) * 0.95;
+    float nr = zone * 14.0, soft = smoothstep(3.5, 1.5, lod) * (fine > 1.5 ? 0.12 : fine > 0.5 ? 0.07 : 0.03) + 0.004, edgeOf = smoothstep(0.5 - soft, 0.5 + soft, fract(nr)); // both are only looked up where they meet, which is a thin line far away, where they look the same
+    if (laid) {
+      over = textureLod(surfColor, vec3(spot, made.x), lod); relief = textureLod(surfRelief, vec3(spot, made.x), lod);
+      edgeOf = -1.0;
+    }
+    if (edgeOf >= 0.0 && edgeOf < 1.0) peek(floor(nr), spot, made.x, lod, over, relief);
     if (edgeOf > 0.0) {
       vec4 o, r;
-      peek(floor(nr) + 1.0, spot, made.x, o, r);
+      peek(floor(nr) + 1.0, spot, made.x, lod, o, r);
       over = edgeOf < 1.0 ? mix(over, o, edgeOf) : o; relief = edgeOf < 1.0 ? mix(relief, r, edgeOf) : r;
     }
     broad = mix(broad, fine > 0.5 ? drift(lay * 0.117 + 9.0) * 0.6 + drift(lay * 0.47) * 0.4 : drift(lay * 0.21 + 9.0), 0.65); // a size of its own, that never repeats
@@ -144,6 +149,7 @@ const FRAGMENT_COLOR = /* glsl */`
   #ifdef PUDDLES
     wear *= 1.0 - 0.95 * smoothstep(0.6, 0.9, facing.y / max(length(facing), 1e-9)); // on the ground it would be dark blots without a reason
   #endif
+  if (laid) wear = clamp(over.a + (broad - 0.62) * 0.9 * step(0.1, over.a), 0.0, 1.0); // here it is the sand, more of it in some places
   vec3 aged = over.rgb * over.rgb;
   float rim = 1.0; // from 0 at the edge of a box to 1 where the edge ends
   vec2 bend = vec2(0.0);
