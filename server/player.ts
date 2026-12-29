@@ -66,7 +66,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   shots = 0;
   hits = 0;
   guns: GunKind[] = [];
-  ammo: Record<GunKind, number> = { pistol: 0, shotgun: 0, smg: 0, sniper: 0 };
+  ammo: Record<GunKind, number> = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 };
 
   grenades = 0;
   tossCool = 0; // seconds until the next throw
@@ -82,7 +82,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   newGame() {
     this.score = 0; this.kills = 0; this.heads = 0; this.downs = 0; this.shots = 0; this.hits = 0;
-    this.ammo = { pistol: 0, shotgun: 0, smg: 0, sniper: 0 };
+    this.ammo = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 };
     this.guns = [...START];
     this.grenades = 0;
     this.restock();

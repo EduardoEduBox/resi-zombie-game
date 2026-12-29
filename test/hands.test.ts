@@ -3,10 +3,10 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { GUNS, KNIFE, WEAPONS, type Blow, type GunKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { ROLL } from '../src/sim/roll.ts';
 
-interface Body { stamina: number; aim: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
+interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
 interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
   readonly aiming: boolean; readonly scoped: boolean;
@@ -49,7 +49,7 @@ function setup(weapon: WeaponKind) {
 }
 
 test('guns do not fire or use ammunition during a roll, but work afterwards', () => {
-  for (const kind of ['pistol', 'shotgun', 'smg', 'sniper'] as const) {
+  for (const kind of GUNS) {
     const { weapons, run } = setup(kind), before = weapons.ammo[kind].mag;
     run(ROLL.duration / 2, { move: true, roll: true, fire: true });
     assert.equal(weapons.ammo[kind].mag, before, kind);
@@ -57,6 +57,12 @@ test('guns do not fire or use ammunition during a roll, but work afterwards', ()
     run(STEP, { fire: true });
     assert.equal(weapons.ammo[kind].mag, before - 1, kind);
   }
+});
+
+test('the rifle hits harder than the SMG, and is harder to hold down', () => {
+  const { rifle, smg } = WEAPONS, climb = (kind: GunKind, seconds: number) => { const { player, run } = setup(kind), from = player.pitch; run(seconds, { fire: true }); return player.pitch - from; };
+  assert.ok(rifle.damage > smg.damage && rifle.auto);
+  for (const seconds of [STEP, 1]) assert.ok(climb('rifle', seconds) > climb('smg', seconds) * 1.3, `after ${seconds} s`);
 });
 
 test('without the energy there is no stab, but still a slash', () => {
@@ -104,7 +110,7 @@ test('nobody aims with the sniper while reloading or working the bolt', () => {
 });
 
 test('the other guns still aim while they are reloaded', () => {
-  for (const kind of ['pistol', 'shotgun', 'smg'] as const) {
+  for (const kind of GUNS.filter((k) => !WEAPONS[k].scope)) {
     const { weapons, run } = setup(kind);
     weapons.ammo[kind].mag = 1;
     weapons.reload();

@@ -398,7 +398,7 @@ export class Game implements Host, LiveView {
   press(code: string) {
     this.input.keys.add(code);
     if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(code)) return;
-    const digit = /^(?:Digit|Numpad)([1-5])$/.exec(code);
+    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
     if (digit) this.weapons.select(ORDER[Number(digit[1]) - 1]);
     else if (code === 'KeyG') this.weapons.toss();
     else if (code === 'KeyR') this.weapons.reload();

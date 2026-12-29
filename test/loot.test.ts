@@ -85,7 +85,7 @@ test('guns are rare, and likelier the stronger the zombie', () => {
 
 test('only guns that someone lacks are dropped, and never one too many', () => {
   const { room, player, loot } = setup();
-  player.guns = ['pistol', 'shotgun', 'sniper'];
+  player.guns = GUNS.filter((k) => k !== 'smg');
   assert.deepEqual([...new Set(loot('brute', 200).filter(isGunDrop))], ['gun-smg']);
   room.pickups.drop('gun-smg', player.pos.x + 9, player.pos.z);
   assert.equal(room.pickups.anyGun(), undefined, 'the last one is on the ground already');

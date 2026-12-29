@@ -5,7 +5,7 @@ spread and so on, with units in `WeaponDef`), `KNIFE`, `ORDER` and `SUPPLIES`. `
 input, reloading, and the weapon on screen. `src/reload.ts` moves the parts of a gun and the hands, `src/knife.ts`
 has the looks and the motion of the knife.
 
-The weapons are `knife`, `pistol`, `shotgun`, `smg` and `sniper`, on keys 1 to 5 (`ORDER`). A `GunKind` is one that
+The weapons are `knife`, `pistol`, `shotgun`, `smg`, `sniper` and `rifle`, on keys 1 to 6 (`ORDER`). A `GunKind` is one that
 takes ammo (`GUNS`), a `WeaponKind` also the knife. A game starts with the knife and the guns in `START`, which is the
 pistol, and that is in hand (`FIRST`). The others have to be found, see below. `mag` is what a magazine holds; `loaded` and
 `reserve` are what a gun comes with, at the start or when it is found. A `mag` of 0 could never be reloaded.
@@ -127,9 +127,10 @@ The type checker finds the places marked with ✓ once `GunKind` has the new nam
    the type checker does **not** notice. `GUNS` decides, through `ORDER`, the key and the HUD. Also `FOUND` if zombies drop it,
    or `START` (and out of `FoundKind`) if everyone has it.
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.
-3. `src/main.ts`: the keys, `[1-5]` in the key handler. `index.html`: the list of controls.
+3. `src/main.ts`: the keys, `[1-6]` in the key handler. `index.html`: the list of controls.
 4. `src/guns.ts`: its shape in `PARTS` ✓. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.
-   `src/reload.ts`: `RELOAD` ✓, `TRAVEL` ✓, `GRIPS` ✓, and `CYCLE` if it has a pump or bolt.
+   `src/reload.ts`: `RELOAD` ✓, `TRAVEL` ✓, `GRIPS` ✓, and `CYCLE` if it has a pump or bolt. Without one it
+   throws its cartridges out at once.
 5. `src/pickups.ts`: the model ✓ and `RING` ✓ of its ammo, and of the gun itself if it has to be found.
 6. `src/feed.ts`: its icon in `ICONS` ✓.
 7. `src/audio.ts`: `SHOTS` ✓, `SHOT_VOLUME` ✓ and the sound in `shot` ✓ for when a recording is missing.
