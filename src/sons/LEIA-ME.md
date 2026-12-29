@@ -4,7 +4,8 @@ Tiros do Freesound, todos em domínio público (CC0), cortados para um som por d
 
 - `pistola*`: https://freesound.org/s/855652/
 - `sub*`: https://freesound.org/s/417689/
-- `shotgun1`: https://freesound.org/s/773873/
+- `shotgun1`: https://freesound.org/s/660299/, com `cannon_01` de rubberduck, https://opengameart.org/content/25-cc0-bang-firework-sfx,
+  e Thimras, https://opengameart.org/content/cannon-fire
 - `sniper1`: https://freesound.org/s/514228/
 - `fuzil*`: feitos de `sniper1`, mais curtos e mais agudos
 - `granada1`: https://freesound.org/s/609587/
@@ -39,5 +40,11 @@ Outros efeitos, em `efeitos/`: do OpenGameArt, também em domínio público (CC0
 - `ferrolho-*`: zer0_sol, https://opengameart.org/content/handgun-reload-sound-effect
 - `cartucho*`: zer0_sol, https://opengameart.org/content/shotgun-reload-sound-effects
 - `bomba-*`: SpringySpringo, https://opengameart.org/content/gun-reload-sounds
+- `municao*` e `vida*`: Vehicle, https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx, com artisticdude, https://opengameart.org/content/rpg-sound-pack
+- `equipar*`: LFA, https://opengameart.org/content/equipment-clicks-iii, com artisticdude, https://opengameart.org/content/rpg-sound-pack
+- `passo*`: HaelDB, https://opengameart.org/content/footsteps-leather-cloth-armor
+- `acerto*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts e https://opengameart.org/content/punch
+- `cabeca*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts, com AntumDeluge, https://opengameart.org/content/thwack-sounds
+- `faca*`: qubodup, https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
 
 `trilha.mp3`: "Stalking Rhythm", feita no Suno por edubox.

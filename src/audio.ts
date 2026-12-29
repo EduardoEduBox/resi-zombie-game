@@ -11,6 +11,7 @@ const VOICES = {
   walker: 'andarilho', runner: 'saltador', bloater: 'inchado', flyer: 'harpia', brute: 'brutamontes', bull: 'touro',
   leap: 'pulo', swoop: 'mergulho', spit: 'acido', boss: 'chefe', punch: 'soco', charge: 'investida', death: 'morte', bossDeath: 'morte-chefe',
   splash: 'respingo', swipe: 'golpe', slam: 'pancada', pain: 'gemido', blow: 'dano', crash: 'pedra',
+  ammo: 'municao', med: 'vida', gear: 'equipar', step: 'passo', hit: 'acerto', head: 'cabeca', knife: 'faca',
   magOut: 'pente-tira', magIn: 'pente-poe', pull: 'ferrolho-puxa', release: 'ferrolho-solta', shell: 'cartucho', back: 'bomba-tras', forward: 'bomba-frente',
 } as const;
 type Voice = keyof typeof VOICES;
@@ -19,6 +20,7 @@ const VOICE_VOLUME: Record<Voice, number> = {
   walker: 0.16, runner: 0.15, bloater: 0.2, flyer: 0.12, brute: 0.28, bull: 0.32,
   leap: 0.2, swoop: 0.2, spit: 0.24, boss: 0.42, punch: 0.34, charge: 0.36, death: 0.17, bossDeath: 0.38,
   splash: 0.4, swipe: 0.32, slam: 0.8, pain: 0.26, blow: 0.13, crash: 0.6,
+  ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.36, knife: 0.3,
   magOut: 0.24, magIn: 0.28, pull: 0.24, release: 0.28, shell: 0.26, back: 0.3, forward: 0.3,
 };
 const HEAVY: Partial<Record<GunKind, number>> = { rifle: 0.86, sniper: 0.82 }; // how much deeper the parts of a big gun sound
@@ -224,7 +226,9 @@ export class Audio {
   /** A blow with the knife through the air. The player's own stab is heard once the hand goes forward. */
   whoosh(blow: Blow, pos: Spot | null = null) {
     if (!this.#ready(pos ? 'their knife' : 'knife', 0.05)) return;
-    const o = this.#out(pos, blow === 'stab' ? 0.34 : 0.24, 18), t = pos ? 0 : KNIFE[blow].lands * 0.6;
+    const t = pos ? 0 : KNIFE[blow].lands * 0.6;
+    if (this.#play('knife', pos, blow === 'stab' ? 0.84 : 1.05, 18, t)) return;
+    const o = this.#out(pos, blow === 'stab' ? 0.34 : 0.24, 18);
     if (blow === 'stab') this.#hiss(o, { t, dur: 0.24, type: 'bandpass', from: 600, to: 2200, q: 1.1 });
     else this.#hiss(o, { t, dur: 0.13, type: 'bandpass', from: 1500, to: 4200, q: 1.4 });
   }
@@ -267,13 +271,13 @@ export class Audio {
     if (this.#ready('reload')) this.#clicks(kind, RELOAD[kind].clicks, WEAPONS[kind].reload);
   }
   hit(head: boolean) {
-    if (!this.#ready('hit', 0.03)) return;
+    if (!this.#ready('hit', 0.03) || this.#play(head ? 'head' : 'hit')) return;
     const o = this.#out(null, head ? 0.25 : 0.14);
     this.#hiss(o, { dur: 0.07, from: 1800, to: 300 });
     if (head) this.#tone(o, { dur: 0.09, type: 'triangle', from: 1500, to: 900, vol: 0.6 });
   }
   step(run: boolean) {
-    if (!this.#ready('step', 0.12)) return;
+    if (!this.#ready('step', 0.12) || this.#play('step', null, 0.94 + Math.random() * 0.12, 30, 0, run ? 1.5 : 1)) return;
     this.#hiss(this.#out(null, run ? 0.075 : 0.045), { dur: 0.09, from: 900 + Math.random() * 400, to: 180 });
   }
   hurt() {
@@ -285,7 +289,7 @@ export class Audio {
     this.#hiss(o, { dur: 0.16, from: 1200, to: 200, vol: 0.7 });
   }
   /** Starts a recording after `t` seconds, never the same take twice in a row. Nothing if there is none. */
-  #play(voice: Voice, pos: Spot | null = null, rate = 1, reach = 30, t = 0) {
+  #play(voice: Voice, pos: Spot | null = null, rate = 1, reach = 30, t = 0, vol = 1) {
     const takes = this.voices[voice];
     if (!takes) return;
     const s = this.ctx!.createBufferSource();
@@ -293,7 +297,7 @@ export class Audio {
     this.#last[voice] = take;
     s.buffer = takes[take];
     s.playbackRate.value = rate * (pos ? 0.92 + Math.random() * 0.16 : 0.97 + Math.random() * 0.06);
-    s.connect(this.#out(pos, VOICE_VOLUME[voice], reach));
+    s.connect(this.#out(pos, VOICE_VOLUME[voice] * vol, reach));
     s.start(this.ctx!.currentTime + t);
     return s;
   }
@@ -383,7 +387,7 @@ export class Audio {
     this.#hiss(o, { dur: 0.3, type: 'bandpass', from: 2600, to: 900, q: 1, vol: 0.8 });
     for (const [t, dur] of [[0.25, 0.14], [0.46, 0.5]]) for (const hz of [2350, 2410]) this.#tone(o, { t, dur, type: 'triangle', from: hz, to: hz * 0.985, vol: 0.22, attack: 0.02 });
   }
-  pickup() { if (this.#ready('pickup')) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
+  pickup(what: 'ammo' | 'med' | 'gear') { if (this.#ready('pickup') && !this.#play(what)) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
   wave(start: boolean) {
     if (!this.#ready('wave')) return;
     const o = this.#out(null, 0.3);

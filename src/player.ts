@@ -168,7 +168,7 @@ export class Player implements HostPlayer, SurvivorPose {
     if (kind === 'wave') return; // the banner tells
     this.game.hud.toast(kind === 'med' ? '+35 de vida' : kind === 'grenade' ? describeGrenades(GRENADE.drop) : kind === 'vest' ? 'Colete balístico' : kind === 'battery' ? `+${BATTERY.drop} de bateria` : isSecondary(kind) ? describeSecondary(kind)
       : isGunDrop(kind) ? `Encontrou: ${WEAPONS[gunIn(kind)].name}${TOUCH ? '' : ` (tecla ${ORDER.indexOf(gunIn(kind)) + 1})`}` : describeSupply(kind, this.guns));
-    this.game.audio.pickup();
+    this.game.audio.pickup(kind === 'med' ? 'med' : kind === 'grenade' || kind === 'vest' || kind === 'battery' || isSecondary(kind) || isGunDrop(kind) ? 'gear' : 'ammo');
   }
 
   toggleTorch() {
