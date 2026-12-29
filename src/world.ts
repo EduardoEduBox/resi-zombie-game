@@ -3,7 +3,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import condoUrl from '../condo.glb?url';
 import { facadeShape, groundShape, shutShape } from './facade.ts';
 import { Halls } from './hall.ts';
-import { bakeSurfaces } from './bake.ts';
 import { SURFACES, surfaceId, surfaceMaterial, type Surface, type SurfaceMaterial } from './surfaces.ts';
 import { SITES, clearLots, onLot } from './sim/building.ts';
 import { Collision, MAP_OFFSET, MAP_SCALE } from './sim/collision.ts';
@@ -71,7 +70,6 @@ export class World extends Collision {
     root.updateMatrixWorld(true);
 
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    bakeSurfaces(renderer, Math.min(4, aniso));
     this.meshes = [];
     root.traverse((node) => {
       if (!(node as THREE.Mesh).isMesh) return;
@@ -247,7 +245,7 @@ export class World extends Collision {
     const flat: THREE.Material[] = [];
     for (const m of [...this.meshes, ...this.built]) {
       const { map } = m.material as SurfaceMaterial;
-      const c = new THREE.Mesh(m.geometry as THREE.BufferGeometry, new THREE.MeshBasicMaterial({ map, vertexColors: 'color' in m.geometry.attributes, side: THREE.DoubleSide }));
+      const c = new THREE.Mesh(m.geometry as THREE.BufferGeometry, new THREE.MeshBasicMaterial({ map, vertexColors: 'color' in m.geometry.attributes, side: THREE.DoubleSide, toneMapped: false }));
       c.matrixAutoUpdate = false;
       c.matrix.copy(m.matrixWorld);
       tmp.add(c);

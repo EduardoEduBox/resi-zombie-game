@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VARIANTS, template, type Rig } from './characters.ts';
 import { merge, painted } from './lowpoly.ts';
-import { surfaceMaterial, weave } from './surfaces.ts';
+import { look, surfaceMaterial, weave } from './surfaces.ts';
 import type { ZombieType } from './sim/types.ts';
 
 // Draws all zombies of one look with a single call. Their rigs are only a skeleton: where each limb is goes into a
@@ -78,6 +78,11 @@ const SHINE = /* glsl */`
   if (vGlow > 0.5) { totalEmissiveRadiance = vColor.rgb * state.y; diffuseColor.rgb *= 0.2; }
   totalEmissiveRadiance += vec3(0.7, 0.22, 0.16) * state.x;
 `;
+/** All that the plain look needs of the above: eyes that shine, and the flash of being hit. */
+const PLAIN = /* glsl */`
+  if (vGlow > 0.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }
+  totalEmissiveRadiance += vec3(0.7, 0.22, 0.16) * texelFetch(hordeData, ivec2(${STATE}, vRow), 0).x;
+`;
 
 function hordeMaterial() {
   const m = surfaceMaterial({ detail: 1.6 });
@@ -88,9 +93,10 @@ function hordeMaterial() {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}\n${shared}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(dot(boneLine(0).xyz, normal), dot(boneLine(1).xyz, normal), dot(boneLine(2).xyz, normal));')
       .replace('#include <begin_vertex>', PLACE)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvGlow = step(31.5, bone); vBone = mod(bone, 32.0); vRow = int(who + 0.5); vLocal = position;\nvWear.z = texelFetch(hordeData, ivec2(${SKIN}, vRow), 0).w;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\nuniform highp sampler2D hordeData;\n${shared}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${TINT}`).replace('#include <alphamap_fragment>', WEAR).replace('#include <emissivemap_fragment>', SHINE);
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvGlow = step(31.5, bone); vBone = mod(bone, 32.0); vRow = int(who + 0.5); vLocal = position;${look.plain ? '' : `\nvWear.z = texelFetch(hordeData, ivec2(${SKIN}, vRow), 0).w;`}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\nuniform highp sampler2D hordeData;\n${shared}`);
+    if (look.plain) { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', PLAIN); return; }
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${TINT}`).replace('#include <alphamap_fragment>', WEAR).replace('#include <emissivemap_fragment>', SHINE);
   };
   return m;
 }
@@ -212,7 +218,7 @@ export class HordeView {
     table.needsUpdate = true;
   }
 
-  #write(row: number, { rig, look, heat, scars, dead }: Drawn) {
+  #write(row: number, { rig, look: own, heat, scars, dead }: Drawn) {
     const o = row * WIDE * 4;
     rig.root.updateMatrixWorld(true);
     BONES.forEach((name, i) => {
@@ -222,11 +228,11 @@ export class HordeView {
       for (let r = 0; r < 3; r++) { data[k + r * 4] = e[r]; data[k + r * 4 + 1] = e[4 + r]; data[k + r * 4 + 2] = e[8 + r]; data[k + r * 4 + 3] = e[12 + r]; }
     });
     const put = (texel: number, x: number, y: number, z: number, w: number) => { const k = o + texel * 4; data[k] = x; data[k + 1] = y; data[k + 2] = z; data[k + 3] = w; };
-    const { skin, cloth, blood } = look;
-    put(SKIN, skin.r, skin.g, skin.b, look.offset);
-    put(CLOTH, cloth.r, cloth.g, cloth.b, look.dirt);
-    put(STATE, heat, dead ? Math.max(0, 1 - dead * 0.8) * 1.6 : 1.6, look.bulk, scars.length);
+    const { skin, cloth, blood } = own;
+    put(SKIN, skin.r, skin.g, skin.b, own.offset);
+    put(CLOTH, cloth.r, cloth.g, cloth.b, own.dirt);
+    put(STATE, heat, dead ? Math.max(0, 1 - dead * 0.8) * 1.6 : 1.6, look.plain ? 1 : own.bulk, scars.length);
     scars.forEach((s, i) => put(WOUNDS + i, s.at.x, s.at.y, s.at.z, s.bone));
-    put(BLOOD, blood.r, blood.g, blood.b, Math.min(1, look.dirt * 0.8));
+    put(BLOOD, blood.r, blood.g, blood.b, Math.min(1, own.dirt * 0.8));
   }
 }

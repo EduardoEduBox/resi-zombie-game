@@ -6,12 +6,15 @@ import type { Point } from './sim/util.ts';
 
 // What hangs in the air: fog that is thicker near the ground, beams of light, dust and ash, smoke, steam and sparks.
 
-const chunk = THREE.ShaderChunk as Record<string, string>;
+const chunk = THREE.ShaderChunk as Record<string, string>, evenFog = chunk.fog_fragment;
 chunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth, vFogHeight;\n#endif';
 chunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogHeight = dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y;\n#endif';
 chunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogDensity; varying float vFogDepth, vFogHeight;\n#endif';
+// Only very low graphics draw straight to the screen, where three.js maps the tones: they keep the even fog.
 chunk.fog_fragment = /* glsl */`
-  #ifdef USE_FOG
+  #ifdef TONE_MAPPING
+    ${evenFog}
+  #elif defined(USE_FOG)
     // It lies on the ground, up to about a man's height. This is how thick it is on average from the eye to there.
     float from = max(0.0, cameraPosition.y + 0.5) * 0.42, to = max(0.0, vFogHeight + 0.5) * 0.42, rise = from - to;
     float low = abs(rise) < 0.01 ? exp(-to) : (exp(-to) - exp(-from)) / rise;
@@ -25,6 +28,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 interface Puff { p: THREE.Vector3; v: THREE.Vector3; t: number; life: number; size: number; grow: number; dark: number; thick: number; seed: number }
 
 export class Air {
+  /** All of it. Out of the scene it costs nothing. */
+  group = new THREE.Group();
   /** Headlights that are still on: where, and which way they shine. */
   #beams: THREE.InstancedMesh;
   #strength: THREE.InstancedBufferAttribute;
@@ -114,7 +119,7 @@ export class Air {
     }), PUFFS);
     this.#puffs.frustumCulled = false;
     this.#puffs.renderOrder = 7;
-    scene.add(this.#beams, this.#motes, this.#puffs);
+    scene.add(this.group.add(this.#beams, this.#motes, this.#puffs));
   }
 
   /** From 0, fast, to 2. */
@@ -122,6 +127,7 @@ export class Air {
 
   /** @param dark from 0, steam, to 1, soot @param thick how much it hides */
   puff(at: Point, { up = 0.7, size = 0.35, grow = 0.9, life = 3, dark = 0.5, thick = 0.35, spread = 0.15 } = {}) {
+    if (!this.group.parent) return;
     const f = this.#pool[this.#next];
     this.#next = (this.#next + 1) % PUFFS;
     f.p.set(at.x + (Math.random() - 0.5) * spread, at.y, at.z + (Math.random() - 0.5) * spread);

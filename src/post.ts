@@ -4,7 +4,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { LIT } from './surfaces.ts';
+import { LIT, look } from './surfaces.ts';
 
 // From the scene, as light, to the picture on the screen: shade in corners, bloom around what shines, exposure that
 // follows the light like an eye, colours, lens and grain. All of it works on fewer pixels than the screen has when the
@@ -213,9 +213,11 @@ export class Picture {
     for (const p of [new RenderPass(scene, camera), this.gather, this.finish, this.smooth, this.rough]) this.composer.addPass(p);
   }
 
-  /** From 0, fast, to 2. */
+  /** From 0, fast, to 2. The plain look goes straight to the screen, with nothing but the tone mapping of three.js. */
   set quality(level: number) {
-    const on = level > 0;
+    const on = level > 0, { renderer } = this;
+    renderer.toneMapping = look.plain ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = look.plain ? 1.2 : 1;
     this.gather.shaded = on;
     this.smooth.enabled = level > 1;
     this.rough.enabled = level < 2;
@@ -229,7 +231,7 @@ export class Picture {
 
   /** Builds all shaders of the scene, for the kind of picture that render() draws into: for another kind they would be built again. */
   async prepare() {
-    this.renderer.setRenderTarget(this.composer.readBuffer);
+    this.renderer.setRenderTarget(look.plain ? null : this.composer.readBuffer);
     const built = this.renderer.compileAsync(this.scene, this.camera);
     this.renderer.setRenderTarget(null);
     await built;
@@ -238,6 +240,7 @@ export class Picture {
   /** In pixels of the screen. */
   setSize(w: number, h: number) {
     this.#size.set(w, h);
+    if (look.plain) w = h = 0; // the memory is better used elsewhere
     this.composer.setSize(Math.max(2, Math.round(w * this.scale)), Math.max(2, Math.round(h * this.scale)));
     this.finish.uniforms.shadeSize.value.set(1 / this.gather.shade.width, 1 / this.gather.shade.height);
   }
@@ -245,7 +248,7 @@ export class Picture {
 
   /** Draws fewer pixels when frames take too long, and more again once there is time to spare. */
   pace(ms: number) {
-    if (ms <= 0 || ms > 200) return; // the page was in the background
+    if (look.plain || ms <= 0 || ms > 200) return; // the page was in the background
     this.#count++;
     if (ms > GOAL * 1.18) this.#slow++;
     if (this.#count < 40) return;
@@ -260,6 +263,7 @@ export class Picture {
   }
 
   render(dt: number, time: number) {
+    if (look.plain) { this.hurt = 0; this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); return; }
     const { camera, finish: { uniforms: u }, gather } = this, up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     gather.lens.set(up * camera.aspect, up, camera.near, camera.far);
     camera.updateMatrixWorld();

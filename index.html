@@ -94,7 +94,8 @@
     <form class="settings" onsubmit="return false">
       <fieldset class="levels">
         <legend>Graphics</legend>
-        <label><input type="radio" name="quality" value="low"><strong>Low</strong><span>Fastest, without shadows</span></label>
+        <label><input type="radio" name="quality" value="verylow"><strong>Very low</strong><span>Fastest, the original look without shadows and filters</span></label>
+        <label><input type="radio" name="quality" value="low"><strong>Low</strong><span>Without shadows</span></label>
         <label><input type="radio" name="quality" value="medium"><strong>Medium</strong><span>Shadows of the sun, simpler lamps</span></label>
         <label><input type="radio" name="quality" value="high"><strong>High</strong><span>Every light and shadow</span></label>
       </fieldset>
@@ -109,7 +110,7 @@
     <form class="settings" onsubmit="return false">
       <label>Effects volume<input type="range" name="volume" min="0" max="1" step="0.05"></label>
       <label>Music volume<input type="range" name="music" min="0" max="1" step="0.05"></label>
-      <label>Graphics<select name="quality"><option value="low">Low, fastest</option><option value="medium">Medium</option><option value="high">High, best looking</option></select></label>
+      <label>Graphics<select name="quality"><option value="verylow">Very low, fastest</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High, best looking</option></select></label>
       <label class="check"><input type="checkbox" name="blur">Motion blur</label>
       <label class="check"><input type="checkbox" name="fullscreen">Play in fullscreen</label>
     </form>
@@ -153,7 +154,7 @@
     <p>Up to 16 players against one horde. The waves run on the server, so nobody can pause or skip them.</p>
     <label class="field">Nickname<input id="nick" type="text" autocomplete="nickname" spellcheck="false" placeholder="Required to play" required></label>
     <form class="settings" onsubmit="return false">
-      <label>Graphics<select name="quality"><option value="low">Low, fastest</option><option value="medium">Medium</option><option value="high">High, best looking</option></select></label>
+      <label>Graphics<select name="quality"><option value="verylow">Very low, fastest</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High, best looking</option></select></label>
     </form>
     <div class="cols">
       <div class="panel">
@@ -181,7 +182,7 @@
       <label><span>Field of view <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>
       <label>Effects volume<input type="range" name="volume" min="0" max="1" step="0.05"></label>
       <label>Music volume<input type="range" name="music" min="0" max="1" step="0.05"></label>
-      <label>Graphics<select name="quality"><option value="low">Low, fastest</option><option value="medium">Medium</option><option value="high">High, best looking</option></select></label>
+      <label>Graphics<select name="quality"><option value="verylow">Very low, fastest</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High, best looking</option></select></label>
       <label class="check"><input type="checkbox" name="blur">Motion blur</label>
       <label class="check"><input type="checkbox" name="fullscreen">Play in fullscreen</label>
     </form>

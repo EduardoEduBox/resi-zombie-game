@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rig } from './characters.ts';
 import { sharedMaterial } from './lowpoly.ts';
 import type { Collision } from './sim/collision.ts';
+import { look } from './surfaces.ts';
 import type { NavGrid } from './sim/nav.ts';
 import type { Point } from './sim/util.ts';
 
@@ -67,7 +68,7 @@ export class Effects {
     const tracerGeo = new THREE.BoxGeometry(0.009, 0.009, 1);
     tracerGeo.translate(0, 0, 0.5);
     this.tracers = Array.from({ length: MAX_TRACERS }, () => {
-      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd98a').multiplyScalar(5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0 });
+      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0 });
       m.visible = false;
       scene.add(m);
       return m;
@@ -88,7 +89,7 @@ export class Effects {
   }
 
   burst(pos: Point, { n = 8, color = '#8c1713', speed = 3, size = 0.06, life = 0.6, gravity = 12, dir = null, up = 1, shine = 1 }: Burst = {}) {
-    _c.set(color).multiplyScalar(shine);
+    _c.set(color).multiplyScalar(look.plain ? 1 : shine);
     for (let i = 0; i < n; i++) {
       const k = this.next;
       this.next = (k + 1) % MAX_PARTICLES;
@@ -112,7 +113,9 @@ export class Effects {
     if (len < 1) return;
     t.position.copy(from);
     t.quaternion.setFromUnitVectors(_up, _v.multiplyScalar(1 / len));
-    t.scale.set(1, 1, len);
+    const wide = look.plain ? 2 : 1;
+    t.material.color.set('#ffd98a').multiplyScalar(look.plain ? 1 : 5);
+    t.scale.set(wide, wide, len);
     t.life = 0.07;
     t.visible = true;
   }
@@ -138,7 +141,7 @@ export class Effects {
   /** Fireball, smoke, flying dirt and a flash. */
   explosion(pos: Point) {
     const p = new THREE.Vector3().copy(pos);
-    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a3c').multiplyScalar(8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: look.plain ? new THREE.Color('#ffb347') : new THREE.Color('#ff9a3c').multiplyScalar(8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.copy(p).y += 0.4;
     this.scene.add(m);
     this.rings.push({ m, t: 0, radius: 3.2 });

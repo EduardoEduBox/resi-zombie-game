@@ -77,6 +77,8 @@ const FLAME = {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 export class Lamps {
+  /** All of it. Out of the scene it costs nothing. */
+  group = new THREE.Group();
   sources: Source[] = [];
   fires: THREE.Vector3[] = [];
   slots: Slot[];
@@ -99,7 +101,7 @@ export class Lamps {
       at.forEach((x, i) => mesh.setMatrixAt(i, x));
       mesh.castShadow = mesh.receiveShadow = shadow;
       mesh.computeBoundingSphere();
-      scene.add(mesh);
+      this.group.add(mesh);
       return mesh;
     };
     const place = (p: Point, turn: number) => new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(UP, turn), _one);
@@ -134,7 +136,7 @@ export class Lamps {
       light.shadow.camera.near = 0.35;
       light.shadow.bias = -0.0025; light.shadow.normalBias = 0.03; light.shadow.radius = 2.5;
       light.shadow.autoUpdate = false;
-      scene.add(light, light.target);
+      this.group.add(light, light.target);
       return { light, at: null, strength: 0 };
     });
     this.fire.castShadow = true;
@@ -142,7 +144,8 @@ export class Lamps {
     this.fire.shadow.camera.near = 0.35;
     this.fire.shadow.bias = -0.01; this.fire.shadow.normalBias = 0.05; this.fire.shadow.radius = 3;
     this.fire.shadow.autoUpdate = false;
-    scene.add(this.fire);
+    this.group.add(this.fire);
+    scene.add(this.group);
   }
 
   /** 0: only the glow on the ground, 1: light, 2: with shadows. */

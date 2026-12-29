@@ -113,7 +113,10 @@ const PARTS = madeOf('metal', { wood: [WOOD], paint: ['#56613f', '#4a5437', '#a8
   },
 }));
 const geo: Partial<Record<GunKind, Record<Shape, THREE.BufferGeometry>>> = {};
-const starGeo = new THREE.OctahedronGeometry(0.07, 0), starMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc878').multiplyScalar(9) });
+const starGeo = new THREE.OctahedronGeometry(0.07, 0), starMat = new THREE.MeshBasicMaterial();
+/** The fire at the muzzle: brighter than white where the picture has bloom. */
+export const setStar = (plain: boolean) => { if (plain) starMat.color.set('#ffdf9a'); else starMat.color.set('#ffc878').multiplyScalar(9); };
+setStar(false);
 
 const material = surfaceMaterial({ detail: 2.6, wear: 0.8, held: true });
 export function makeGun(kind: GunKind) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { DayMoment, DayPart } from './sim/daytime.ts';
-import { shared } from './surfaces.ts';
+import { look, shared } from './surfaces.ts';
 import { clamp, lerp, type Point } from './sim/util.ts';
 
 /** How a time of day looks. A light is a colour and a strength; the hemisphere has one colour from above and one from below. */
@@ -45,6 +45,9 @@ const prepare = (l: Look) => ({
   above: lit(l.hemi[0], l.hemi[2]), below: lit(l.hemi[1], l.hemi[2]), light: lit(...l.light), fog: l.fog, stars: l.stars, torch: l.torch, map: l.map,
 });
 const ready = new Map([DAY, SUNSET, DUSK, NIGHT, DAWN].map((l) => [l, prepare(l)]));
+/** The night of the plain look, whose picture is not made brighter afterwards. */
+const PLAIN_NIGHT = prepare({ ...NIGHT, hemi: ['#7387b0', '#6e6254', 0.35] });
+const readyFor = (l: Look) => (look.plain && l === NIGHT ? PLAIN_NIGHT : ready.get(l)!);
 
 /** Which way the sun is: low at both ends of its way, high at noon. */
 function sunAt(part: DayPart, share: number, out: THREE.Vector3) {
@@ -80,6 +83,7 @@ export class Daylight {
     sky: { value: SKY.map(() => new THREE.Color()) }, at: { value: SKY },
     body: { value: new THREE.Vector3() }, glow: { value: new THREE.Color() }, // the sun or the moon
     stars: { value: 0 }, starMap: { value: starMap() },
+    plain: { value: false }, // whether it goes straight to the screen, in screen colours
   };
 
   constructor(scene: THREE.Scene) {
@@ -101,6 +105,7 @@ export class Daylight {
         uniform vec3 sky[5], body, glow;
         uniform float at[5], stars;
         uniform sampler2D starMap;
+        uniform bool plain;
         varying vec3 vDir;
         void main() {
           vec3 d = normalize(vDir);
@@ -110,7 +115,7 @@ export class Daylight {
           c = mix(c, vec3(0.86, 0.9, 1.0), texture2D(starMap, vec2(atan(d.z, d.x) / PI2 + 0.5, up)).r * stars);
           float s = max(dot(d, body), 0.0);
           c += glow * (pow(s, 10.0) * 0.05 + pow(s, 250.0) * 0.12 + smoothstep(0.9992, 0.9996, s)) * smoothstep(-0.02, 0.03, d.y);
-          gl_FragColor = vec4(pow(max(c, 0.0), vec3(2.2)), 1.0);
+          gl_FragColor = vec4(plain ? c + (rand(gl_FragCoord.xy) - 0.5) / 255.0 : pow(max(c, 0.0), vec3(2.2)), 1.0); // the noise hides steps in the colours
         }`,
     }));
     sky.frustumCulled = false;
@@ -137,7 +142,7 @@ export class Daylight {
     const stops = LOOKS[part], { uniforms: u, light, hemi, fog } = this;
     const i = stops.findIndex(([at], n) => n > 0 && share <= at);
     const [from, lookA] = stops[i - 1], [to, lookB] = stops[i];
-    const a = ready.get(lookA)!, b = ready.get(lookB)!, k = THREE.MathUtils.smoothstep(share, from, to);
+    const a = readyFor(lookA), b = readyFor(lookB), k = THREE.MathUtils.smoothstep(share, from, to);
     u.sky.value.forEach((c, n) => c.lerpColors(a.sky[n], b.sky[n], k));
     u.sky.value.forEach((c) => c.lerp(u.sky.value[3], mist * 0.9));
     u.stars.value = lerp(a.stars, b.stars, k) * (1 - mist);

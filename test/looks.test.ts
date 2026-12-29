@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { VARIANTS, template } from '../src/characters.ts';
 import { placeProps } from '../src/props.ts';
+import { look, shared, surfaceMaterial } from '../src/surfaces.ts';
 import type { ZombieType } from '../src/sim/types.ts';
 
 test('street lamps, barrels and manholes stand in the open, apart, and always in the same places', async () => {
@@ -23,4 +25,21 @@ test('every part of every zombie says what it is made of', () => {
   for (const kind of Object.keys(VARIANTS) as ZombieType[]) for (let v = 0; v < VARIANTS[kind]; v++) for (const g of Object.values(template(kind, v).geo)) {
     for (const name of ['position', 'normal', 'color', 'surf', 'edge']) assert.equal(g.attributes[name]?.count, g.attributes.position.count, `${kind} ${name}`);
   }
+});
+
+test('very low graphics use the simple shader, and going back finds the textures again', () => {
+  const { standard, lambert } = THREE.ShaderLib, material = surfaceMaterial();
+  const build = (plain: boolean) => {
+    look.plain = plain;
+    const s = { uniforms: {}, vertexShader: standard.vertexShader, fragmentShader: standard.fragmentShader } as THREE.WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
+    return { ...s, key: material.customProgramCacheKey() };
+  };
+  try {
+    const rich = build(false), plain = build(true);
+    assert.notEqual(rich.key, plain.key, 'or three.js would take one for the other');
+    assert.ok(rich.fragmentShader.includes('surfColor') && !plain.fragmentShader.includes('surfColor'));
+    assert.ok(plain.fragmentShader.endsWith(lambert.fragmentShader) && plain.fragmentShader.startsWith('#undef STANDARD'));
+    for (const s of [rich, plain]) assert.equal(s.uniforms.surfColor, shared.surfColor);
+  } finally { look.plain = false; }
 });
