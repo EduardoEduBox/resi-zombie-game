@@ -3,8 +3,8 @@ import type { Host } from './host.ts';
 import { TYPES, type ZombieType } from './types.ts';
 
 const BREAK = 12; // seconds between waves
-const BOSS_EVERY = 4, MOST_BOSSES = 16;
-const WITH_HORDE = 2; // this many boss waves bring half a horde as well; on later ones the bosses come alone
+const BOSS_EVERY = 4;
+const WITH_HORDE = 1; // this many boss waves bring half a horde as well; on later ones the bosses come alone
 const _a = new THREE.Vector3();
 
 export interface WaveStatus {
@@ -36,13 +36,11 @@ export class Waves implements WaveStatus {
 
   get remaining() { return this.phase === 'fight' ? this.queue.length + this.host.horde.aliveCount : 0; }
 
-  /** A Brute on the first boss wave and a Bull on the second. Then as many of one as of the other, and twice as many each time. */
+  /** A Brute on the first boss wave, and one Brute and one Bull on every later one. */
   static bosses(n: number): ZombieType[] {
     const nth = n / BOSS_EVERY;
     if (nth < 1 || !Number.isInteger(nth)) return [];
-    if (nth < 3) return [nth === 1 ? 'brute' : 'bull'];
-    const each = Math.min(2 ** (nth - 1), MOST_BOSSES) / 2;
-    return [...Array<ZombieType>(each).fill('brute'), ...Array<ZombieType>(each).fill('bull')];
+    return nth === 1 ? ['brute'] : ['brute', 'bull'];
   }
 
   /** @param crowd how much bigger the wave gets for the number of players */
@@ -52,9 +50,9 @@ export class Waves implements WaveStatus {
     if (n > BOSS_EVERY * WITH_HORDE && bosses.length) return bosses;
     const share = bosses.length ? crowd / 2 : crowd;
     const total = Math.round((6 + n * 3.2 + n ** 1.35 * 0.4) * share);
-    const bloaters = n < 3 ? 0 : Math.round((Math.floor((n - 1) / 2) + (n % 5 === 0 ? 2 : 0)) * share);
-    const runners = n < 2 ? 0 : Math.round(total * Math.min(0.45, 0.14 + n * 0.035));
-    const flyers = n < 4 ? 0 : Math.round(Math.min(2 + Math.floor((n - 4) / 2), 8) * crowd);
+    const bloaters = n < 3 ? 0 : Math.round((Math.floor((n - 1) / 2) + (n % 5 === 0 ? 2 : 0)) * share * 2 / 3);
+    const runners = n < 2 ? 0 : Math.round(total * Math.min(0.225, 0.07 + n * 0.0175));
+    const flyers = n < 4 ? 0 : Math.round(Math.min(1 + Math.floor((n - 4) / 2) / 2, 4) * crowd);
     const list = [...many('bloater', bloaters), ...many('runner', runners), ...many('flyer', flyers)];
     while (list.length < total) list.push('walker');
     for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[list[i], list[j]] = [list[j], list[i]]; }
@@ -67,7 +65,7 @@ export class Waves implements WaveStatus {
     this.phase = 'fight';
     this.queue = Waves.roster(this.n, 1 + (party - 1) * 0.5);
     this.hpScale = 1 + (this.n - 1) * 0.07;
-    this.bossScale = 1 + (party - 1) * 0.6; // their number already grows with the waves
+    this.bossScale = 1 + (party - 1) * 0.6; // the same on every wave
     this.maxAlive = Math.min(8 + this.n * 2 + (party - 1) * 3, party > 1 ? 48 : 28);
     this.pace = party ** 0.7;
     this.spawnT = 0;

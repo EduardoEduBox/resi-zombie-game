@@ -7,6 +7,12 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.23.1
+
+- Half as many Leapers and Harpies in every wave, and a third fewer Bloaters. Walkers take their places, so the waves are as
+  large as before.
+- Wave 8 and every fourth wave after it is a fight against one Brute and one Bull, without a horde. Their number no longer grows.
+
 ## 0.23.0
 
 - Graphics come in three levels: low, medium and high. They can be chosen right before a game starts, along with motion blur,

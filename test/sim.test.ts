@@ -89,23 +89,21 @@ test('the same seed gives the same pellets', () => {
 test('waves grow with the number of players', () => {
   assert.equal(Waves.roster(1).length, 10);
   assert.equal(Waves.roster(1, 1 + 15 * 0.5).length, 82);
-  assert.ok(Waves.roster(5, 2).filter((t) => t === 'bloater').length >= 8);
+  assert.ok(Waves.roster(5, 2).filter((t) => t === 'bloater').length >= 5);
 });
 
 test('harpies arrive with the fourth wave', () => {
   const flyers = (n: number, crowd?: number) => Waves.roster(n, crowd).filter((t) => t === 'flyer').length;
-  assert.deepEqual([1, 2, 3, 4, 6].map((n) => flyers(n)), [0, 0, 0, 2, 3]);
-  assert.equal(flyers(4, 2), 4);
+  assert.deepEqual([1, 2, 3, 4, 6].map((n) => flyers(n)), [0, 0, 0, 1, 2]);
+  assert.equal(flyers(4, 2), 2);
 });
 
-test('bosses come every fourth wave: a Brute, a Bull, then both, and twice as many each time', () => {
+test('bosses come every fourth wave: a Brute, then always one of each', () => {
   const bosses = (n: number, crowd?: number) => (['brute', 'bull'] as const).map((k) => Waves.roster(n, crowd).filter((t) => t === k).length);
-  assert.deepEqual([1, 3, 4, 5, 8, 10, 12, 16, 20, 24].map((n) => bosses(n)), [[0, 0], [0, 0], [1, 0], [0, 0], [0, 1], [0, 0], [2, 2], [4, 4], [8, 8], [8, 8]]);
+  assert.deepEqual([1, 3, 4, 5, 8, 10, 12, 16, 20, 24].map((n) => bosses(n)), [[0, 0], [0, 0], [1, 0], [0, 0], [1, 1], [0, 0], [1, 1], [1, 1], [1, 1], [1, 1]]);
   for (const n of [4, 8, 12]) assert.deepEqual(bosses(n, 8.5), bosses(n), 'their number does not depend on the players');
-  for (const [n, boss] of [[4, 'brute'], [8, 'bull']] as const) {
-    assert.equal(Waves.roster(n).at(-1), boss, 'it comes out first');
-    const horde = Waves.roster(n).length - 1, usual = (Waves.roster(n - 1).length + Waves.roster(n + 1).length) / 2;
-    assert.ok(Math.abs(horde / usual - 0.5) < 0.1, `wave ${n} brings half a horde: ${horde} of ${usual}`);
-  }
-  for (const n of [12, 16, 20]) assert.ok(Waves.roster(n, 3).every((t) => TYPES[t].boss), `wave ${n} is bosses only`);
+  assert.equal(Waves.roster(4).at(-1), 'brute', 'it comes out first');
+  const horde = Waves.roster(4).length - 1, usual = (Waves.roster(3).length + Waves.roster(5).length) / 2;
+  assert.ok(Math.abs(horde / usual - 0.5) < 0.1, `wave 4 brings half a horde: ${horde} of ${usual}`);
+  for (const n of [8, 12, 16, 20]) assert.ok(Waves.roster(n, 3).every((t) => TYPES[t].boss), `wave ${n} is bosses only`);
 });
