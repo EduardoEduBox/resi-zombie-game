@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.24.1
+
+- The graphics levels, each with its description, are under Options and in the pause menu only. Play Singleplayer starts the
+  game right away.
+
 ## 0.24.0
 
 - A fourth graphics level, very low: the look the game had before 0.22.0. No shadows, filters, textures, street lamps, ground
