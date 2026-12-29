@@ -221,6 +221,6 @@ The type checker finds the places marked with ✓ once `GunKind` has the new nam
 6. `src/feed.ts`: its icon in `ICONS` ✓.
 7. `src/audio.ts`: `SHOTS` ✓, `SHOT_VOLUME` ✓ and the sound in `shot` ✓ for when a recording is missing.
    Recordings are `.wav` files in `src/sons/`, found by the start of their name; note where they came from
-   in `src/sons/LEIA-ME.md`.
+   in `src/sons/LEIA-ME.md`. The noises of a reload are in `src/sons/efeitos/`, one per `Part` in `src/reload.ts`; `HEAVY` makes them deeper.
 8. `server/player.ts`: `ammo` ✓, in two places.
 9. Ammo from bosses is shared among all weapons, so check that boss waves still give enough.

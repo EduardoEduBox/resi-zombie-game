@@ -26,4 +26,18 @@ Zumbis, em `zumbis/`: do OpenGameArt, também em domínio público (CC0), cortad
 - `morte*`: rubberduck, https://opengameart.org/content/80-cc0-creture-sfx-2
 - `morte-chefe*`: iletzy, https://opengameart.org/content/ghostmonster-sounds
 
+Outros efeitos, em `efeitos/`: do OpenGameArt, também em domínio público (CC0), cortados e nivelados:
+
+- `respingo*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts
+- `golpe*`: artisticdude, https://opengameart.org/content/swishes-sound-pack
+- `gemido*`: thebardofblasphemy, https://opengameart.org/content/grunts-male-death-and-pain
+- `dano*`: qubodup, https://opengameart.org/content/punch e https://opengameart.org/content/40-wet-towel-clubpoundhitattack-sounds
+- `pedra*`: themightyglider, https://opengameart.org/content/moving-boulder e https://opengameart.org/content/breaking-rock,
+  com rubberduck, https://opengameart.org/content/100-cc0-sfx-2 e https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+- `pancada*`: themightyglider, https://opengameart.org/content/moving-boulder
+- `pente-*`: BMacZero, https://opengameart.org/content/gun-reload-sound-effects
+- `ferrolho-*`: zer0_sol, https://opengameart.org/content/handgun-reload-sound-effect
+- `cartucho*`: zer0_sol, https://opengameart.org/content/shotgun-reload-sound-effects
+- `bomba-*`: SpringySpringo, https://opengameart.org/content/gun-reload-sounds
+
 `trilha.mp3`: "Stalking Rhythm", feita no Suno por edubox.

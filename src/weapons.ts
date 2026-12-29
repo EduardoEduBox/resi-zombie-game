@@ -118,6 +118,7 @@ export class Weapons {
     this.picked = null;
     this.swing = null; this.rest = 0; this.tired = false;
     this.waits = noWaits(); this.burst = false; this.due = 0;
+    this.game.audio.hush();
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.raise = 0; this.kick = 0; this.flashT = 0; this.work = 0; this.rack = 1; this.swayX = this.swayY = 0;
     this.latch = this.secondLatch = false;
   }
@@ -157,6 +158,7 @@ export class Weapons {
     if (k !== 'knife' && !this.has(k)) { this.game.hud.toast(`Você ainda não tem: ${WEAPONS[k].name}`); return; }
     this.current = k;
     this.swing = null;
+    this.game.audio.hush();
     this.reloading = this.work = 0;
     this.rack = 1;
     this.raise = 0;
@@ -235,6 +237,7 @@ export class Weapons {
     if (this.grenades <= 0) { game.audio.click(0, 2600); game.hud.toast('Sem granadas'); return; }
     this.throwT = 0;
     this.reloading = this.due = 0;
+    game.audio.hush();
     this.swing = null;
   }
 
@@ -328,6 +331,7 @@ export class Weapons {
     if (a.mag > 0 && (this.reloading <= 0 || d.shells)) {
       const two = both && a.mag >= DOUBLE.shells, shots = this.bursts ? Math.min(SALVO.shots, a.mag) : 1; // with less in the gun, whatever there is
       this.reloading = 0;
+      this.game.audio.hush();
       this.due = shots - 1; this.nextT = SALVO.gap;
       this.pace = costOf(gun, two).rate;
       this.waits[gun] = this.pace * shots;

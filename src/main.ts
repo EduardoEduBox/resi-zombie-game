@@ -605,6 +605,7 @@ export class Game implements Host, LiveView {
     }
     this.world.arrange(this.camera.position);
     this.zombieView.draw(this.camera, this.world);
+    this.picture.own = this.player.tp > 0.3 ? this.player.rig.root.position : undefined;
     this.picture.render(dt, this.time);
   }
 }

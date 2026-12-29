@@ -10,8 +10,10 @@ import type { GunKind } from './sim/weapons.ts';
 export type Hold = 'rest' | 'mag' | 'slide';
 /** Values at moments from 0, the start, to 1, the end. In between they change smoothly. */
 export type Track<T> = [at: number, value: T][];
-/** A noise: when, how high in Hz, how loud. */
-export type Click = [at: number, hz: number, vol: number];
+/** What makes a noise, for those there is a recording of. */
+export type Part = 'magOut' | 'magIn' | 'pull' | 'release' | 'shell' | 'back' | 'forward';
+/** A noise: when, how high in Hz, how loud. Pitch and loudness are for when nothing was recorded. */
+export type Click = [at: number, hz: number, vol: number, part?: Part];
 
 export interface Motion {
   /** 0 to 1, how much the gun is held up to work on it. A reload does without: `Weapons.work` tells. */
@@ -39,21 +41,21 @@ export const RELOAD: Record<GunKind, Motion> = {
     mag: [[0.15, HOME], [0.25, [0, -0.12, 0.0165]], [0.37, [-0.13, -0.36, 0.05]], [0.4, [-0.13, -0.36, 0.05]], [0.52, [0, -0.12, 0.0165]], [0.6, HOME]],
     swap: 0.38,
     slide: [[0.74, 0], [0.86, 1], [0.9, 0]],
-    clicks: [[0.17, 1200, 0.2], [0.59, 1700, 0.2], [0.84, 1500, 0.18], [0.9, 2500, 0.22]],
+    clicks: [[0.17, 1200, 0.2, 'magOut'], [0.59, 1700, 0.2, 'magIn'], [0.84, 1500, 0.18, 'pull'], [0.9, 2500, 0.22, 'release']],
   },
   // The hand brings a shell from below, pushes it in and goes for the next one. The pump follows after the last.
   shotgun: {
     left: [[0, 'mag']],
     mag: [[0, [-0.14, -0.34, 0.1]], [0.45, [0, -0.07, 0.03]], [0.68, HOME], [1, [-0.14, -0.34, 0.1]]],
     swap: 0.68,
-    clicks: [[0.62, 1500, 0.2]],
+    clicks: [[0.62, 1500, 0.2, 'shell']],
   },
   smg: {
     left: [[0, 'rest'], [0.11, 'mag'], [0.56, 'mag'], [0.69, 'slide'], [0.82, 'slide'], [0.96, 'rest']],
     mag: [[0.12, HOME], [0.21, [0, -0.11, -0.005]], [0.33, [-0.15, -0.42, 0.02]], [0.37, [-0.15, -0.42, 0.02]], [0.47, [0, -0.1, -0.005]], [0.54, HOME]],
     swap: 0.34,
     slide: [[0.69, 0], [0.81, 1], [0.85, 0]],
-    clicks: [[0.13, 1200, 0.2], [0.53, 1700, 0.2], [0.79, 1500, 0.18], [0.85, 2500, 0.22]],
+    clicks: [[0.13, 1200, 0.2, 'magOut'], [0.53, 1700, 0.2, 'magIn'], [0.79, 1500, 0.18, 'pull'], [0.85, 2500, 0.22, 'release']],
   },
   // Like the SMG, but the handle is at the side and goes further back.
   rifle: {
@@ -61,7 +63,7 @@ export const RELOAD: Record<GunKind, Motion> = {
     mag: [[0.12, HOME], [0.2, [0, -0.07, 0.012]], [0.33, [-0.15, -0.42, 0.03]], [0.37, [-0.15, -0.42, 0.03]], [0.48, [0, -0.07, 0.012]], [0.55, HOME]],
     swap: 0.35,
     slide: [[0.7, 0], [0.82, 1], [0.86, 0]],
-    clicks: [[0.13, 1000, 0.22], [0.54, 1400, 0.24], [0.8, 1200, 0.2], [0.86, 2000, 0.26]],
+    clicks: [[0.13, 1000, 0.22, 'magOut'], [0.54, 1400, 0.24, 'magIn'], [0.8, 1200, 0.2, 'pull'], [0.86, 2000, 0.26, 'release']],
   },
   // The bolt stays open while the magazine is changed.
   sniper: {
@@ -71,7 +73,7 @@ export const RELOAD: Record<GunKind, Motion> = {
     left: [[0, 'rest'], [0.24, 'rest'], [0.33, 'mag'], [0.68, 'mag'], [0.78, 'rest']],
     mag: [[0.34, HOME], [0.4, [0, -0.09, 0]], [0.48, [-0.15, -0.4, 0.02]], [0.51, [-0.15, -0.4, 0.02]], [0.61, [0, -0.09, 0]], [0.67, HOME]],
     swap: 0.49,
-    clicks: [[0.1, 1500, 0.2], [0.23, 1200, 0.2], [0.35, 1200, 0.2], [0.66, 1700, 0.2], [0.87, 1600, 0.2], [0.93, 2300, 0.22]],
+    clicks: [[0.1, 1500, 0.2], [0.23, 1200, 0.2, 'back'], [0.35, 1200, 0.2, 'magOut'], [0.66, 1700, 0.2, 'magIn'], [0.87, 1600, 0.2, 'forward'], [0.93, 2300, 0.22]],
   },
 };
 
@@ -80,14 +82,14 @@ export const CYCLE: Partial<Record<GunKind, Motion>> = {
   shotgun: {
     tilt: [[0.3, 0], [0.5, 1], [0.7, 1], [0.95, 0]],
     slide: [[0.38, 0], [0.56, 1], [0.62, 1], [0.8, 0]],
-    clicks: [[0.52, 1400, 0.16], [0.76, 1900, 0.16]],
+    clicks: [[0.52, 1400, 0.16, 'back'], [0.76, 1900, 0.16, 'forward']],
   },
   sniper: {
     tilt: [[0.12, 0], [0.32, 1], [0.76, 1], [0.95, 0]],
     right: [[0.12, 'rest'], [0.3, 'slide'], [0.78, 'slide'], [0.94, 'rest']],
     lift: [[0.3, 0], [0.4, 1], [0.68, 1], [0.78, 0]],
     slide: [[0.4, 0], [0.52, 1], [0.57, 1], [0.68, 0]],
-    clicks: [[0.35, 1500, 0.2], [0.5, 1200, 0.2], [0.67, 1900, 0.2], [0.77, 2100, 0.16]],
+    clicks: [[0.35, 1500, 0.2], [0.5, 1200, 0.2, 'back'], [0.67, 1900, 0.2, 'forward'], [0.77, 2100, 0.16]],
   },
 };
 /** Where the cycle begins when it only chambers a fresh shell, without a shot before it. */
