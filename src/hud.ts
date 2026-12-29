@@ -78,7 +78,7 @@ export class Hud {
   reset() { this.vig = 0; this.feed.clear(); this.el.team.replaceChildren(); this.el.board.hidden = this.el.lag.hidden = true; this.warn(''); for (const k of ['banner', 'toast', 'marker', 'hurtDir'] as const) this.el[k].classList.remove('on'); }
 
   update(dt: number) {
-    const { player, weapons, live: { waves, zombies }, score, online, mapOnly, bullOnly } = this.game;
+    const { player, weapons, live: { waves, zombies }, score, online, mapOnly, bullOnly, gunsOnly } = this.game;
     const hp = Math.ceil(player.hp);
     this.#text('hp', String(hp));
     this.el.hud.classList.toggle('low', hp <= 30);
@@ -90,8 +90,8 @@ export class Hud {
 
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
-    this.#text('wave', mapOnly ? 'Map test' : bullOnly ? 'Bull test' : over ? `New game in ${Math.ceil(waves.timer)}` : fight ? `Wave ${waves.n}` : `Wave ${waves.n + 1} in ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', mapOnly ? 'No zombies' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'No other zombies' : `${START} for another one`) : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : `${START} to start now`);
+    this.#text('wave', mapOnly ? 'Map test' : bullOnly ? 'Bull test' : gunsOnly ? 'Gun test' : over ? `New game in ${Math.ceil(waves.timer)}` : fight ? `Wave ${waves.n}` : `Wave ${waves.n + 1} in ${Math.max(0, Math.ceil(waves.timer))}`);
+    this.#text('waveNote', mapOnly ? 'No zombies' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'No other zombies' : `${START} for another one`) : gunsOnly ? `${START} for full ammo` : fight ? `${waves.remaining} infected left` : online ? (over ? '' : 'Get ready') : `${START} to start now`);
     this.el.wave.parentElement!.classList.toggle('tap', this.cache.waveNote!.startsWith(START));
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
     if (online) this.#drawTeam(online, over);

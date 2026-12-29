@@ -162,6 +162,13 @@ export class Weapons {
   }
   addAmmo(k: GunKind, n: number) { const a = this.ammo[k]; a.reserve = Math.min(WEAPONS[k].max, a.reserve + n); }
 
+  /** Every gun and as much of everything as can be carried, for `npm run guns`. */
+  fill() {
+    for (const k of GUNS) { this.take(k); this.ammo[k] = { mag: WEAPONS[k].mag, reserve: WEAPONS[k].max }; }
+    this.grenades = GRENADE.max;
+    this.reloading = 0; // or one more shell would go into a full shotgun
+  }
+
   /** Throws a grenade where the player looks. */
   toss() {
     const { game } = this, { player, camera } = game;

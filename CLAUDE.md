@@ -23,6 +23,7 @@ Balance numbers change often. The code is right and these files point to it; do 
     npm start             # the game, with Vite
     npm run map           # the same without zombies, to look around the map
     npm run bull          # nothing but the Bull, to try that boss
+    npm run guns          # no zombies, but every weapon with full ammo, to try them
     npm run server        # multiplayer server on :8080, in a second terminal; Vite forwards /ws to it
     npm run typecheck
     npm test              # node --test, about 30 tests of the rules and the server

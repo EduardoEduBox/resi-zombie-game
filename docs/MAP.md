@@ -37,6 +37,7 @@ The server's reader is small on purpose and stops with an error when it meets so
 ## Tools
 
 `npm run bull` is like `npm run map` with a Bull in front of you (`bullOnly` in `src/main.ts`).
+`npm run guns` is for trying weapons, see [WEAPONS.md](WEAPONS.md).
 
 `npm run map` starts the game without zombies: single player has no waves, and rooftops and the woods cost no
 health. A fog event starts after 10 seconds for testing. Rooms on the server are not affected. It only exists

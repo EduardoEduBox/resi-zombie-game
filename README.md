@@ -8,6 +8,7 @@ Low-poly, wave-based zombie shooter in three.js, set in the condo from `condo.gl
     npm start        # opens the game in the browser
     npm run map      # the same without zombies, to look around the map
     npm run bull     # nothing but a Bull, to try that boss
+    npm run guns     # no zombies, but every weapon with full ammo, to try them
     npm run build    # static build in dist/
     npm test         # game rules and multiplayer server
     npm run typecheck

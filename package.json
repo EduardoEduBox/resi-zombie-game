@@ -9,6 +9,7 @@
     "dev": "vite --open",
     "map": "vite --open --mode map",
     "bull": "vite --open --mode bull",
+    "guns": "vite --open --mode guns",
     "build": "vite build",
     "preview": "vite preview --open",
     "server": "node --watch server/index.ts",
