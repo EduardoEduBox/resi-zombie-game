@@ -78,7 +78,7 @@ Zombies and players that die turn into ragdolls (`src/ragdoll.ts`), moved by the
 
 - More players mean more zombies, more of them at once, and faster spawning.
 - Normal zombies get more health with each wave. Bosses get more health with each extra player
-  instead, since their number already grows with the waves.
+  instead, and stay the same on every wave.
 - The queue is taken from its **end**, so whatever comes last in the list spawns first.
 - They spawn 20 to 60 m away on foot, out of sight if possible.
 
@@ -89,10 +89,7 @@ Every `BOSS_EVERY` waves, `Waves.bosses(n)` says which bosses come:
 | Wave | Bosses | Besides them |
 | --- | --- | --- |
 | 4 | 1 Brute | about half the usual horde |
-| 8 | 1 Brute, 1 Bull | nothing |
-| 12 | 2 Brutes, 2 Bulls | nothing |
-| 16 | 4 Brutes, 4 Bulls | nothing |
-| 20 and every 4th | 8 Brutes, 8 Bulls (`MOST_BOSSES`) | nothing |
+| 8 and every 4th | 1 Brute, 1 Bull | nothing |
 
 - `WITH_HORDE` is how many boss waves bring half a horde.
 - Nothing else drops ammo then, so a boss scatters some with every quarter of health it loses, more when

@@ -17,7 +17,7 @@ const BOSS_HINTS: Partial<Record<ZombieType, string>> = { brute: "dodge the rock
 /** 'A Bull: sidestep the charge, ...' With several kinds only their number: two hints are more than anyone reads. */
 export function describeBosses(list: ZombieType[]) {
   const kinds = [...new Set(list)], names = kinds.map((k) => { const n = list.filter((t) => t === k).length; return n > 1 ? `${n} ${TYPES[k].name}s` : `A ${TYPES[k].name}`; });
-  return kinds.length > 1 ? `${names.join(' and ')}. No building is safe` : `${names[0]}: ${BOSS_HINTS[kinds[0]]}`;
+  return kinds.length > 1 ? `${names.join(' and ').replace('and A', 'and a')}. No building is safe` : `${names[0]}: ${BOSS_HINTS[kinds[0]]}`;
 }
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3();

@@ -49,7 +49,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | How often zombies drop anything else | `lootFrom` in `src/sim/pickups.ts` |
 | Zombie health, speed, score | `TYPES` in `src/sim/types.ts` |
 | Zombie attacks | the `switch` in `Zombie.update`, `src/sim/zombies.ts` |
-| Boss waves: how often, which bosses, how many at most, which bring a horde | `BOSS_EVERY`, `Waves.bosses`, `MOST_BOSSES` and `WITH_HORDE` in `src/sim/waves.ts` |
+| Boss waves: how often, which bosses, which bring a horde | `BOSS_EVERY`, `Waves.bosses` and `WITH_HORDE` in `src/sim/waves.ts` |
 | Boss punch and rock | `'punch'` and `'throw'` in `src/sim/zombies.ts`, damage of the rock in `src/sim/rocks.ts` |
 | The Bull's charge, stomp, and how it brings a building down on people | `BULL` in `src/sim/bull.ts` |
 | Height and circling distance of the flying harpies | `HOVER` and `RING` in `src/sim/zombies.ts` |

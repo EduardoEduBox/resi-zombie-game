@@ -3,7 +3,7 @@ import type { Host } from './host.ts';
 import { TYPES, type ZombieType } from './types.ts';
 
 const BREAK = 12; // seconds between waves
-const BOSS_EVERY = 4, MOST_BOSSES = 16;
+const BOSS_EVERY = 4;
 const WITH_HORDE = 1; // this many boss waves bring half a horde as well; on later ones the bosses come alone
 const _a = new THREE.Vector3();
 
@@ -36,13 +36,11 @@ export class Waves implements WaveStatus {
 
   get remaining() { return this.phase === 'fight' ? this.queue.length + this.host.horde.aliveCount : 0; }
 
-  /** A Brute on the first boss wave, one Brute and one Bull on the second. Then twice as many of both each time. */
+  /** A Brute on the first boss wave, and one Brute and one Bull on every later one. */
   static bosses(n: number): ZombieType[] {
     const nth = n / BOSS_EVERY;
     if (nth < 1 || !Number.isInteger(nth)) return [];
-    if (nth === 1) return ['brute'];
-    const each = Math.min(2 ** (nth - 1), MOST_BOSSES) / 2;
-    return [...Array<ZombieType>(each).fill('brute'), ...Array<ZombieType>(each).fill('bull')];
+    return nth === 1 ? ['brute'] : ['brute', 'bull'];
   }
 
   /** @param crowd how much bigger the wave gets for the number of players */
@@ -67,7 +65,7 @@ export class Waves implements WaveStatus {
     this.phase = 'fight';
     this.queue = Waves.roster(this.n, 1 + (party - 1) * 0.5);
     this.hpScale = 1 + (this.n - 1) * 0.07;
-    this.bossScale = 1 + (party - 1) * 0.6; // their number already grows with the waves
+    this.bossScale = 1 + (party - 1) * 0.6; // the same on every wave
     this.maxAlive = Math.min(8 + this.n * 2 + (party - 1) * 3, party > 1 ? 48 : 28);
     this.pace = party ** 0.7;
     this.spawnT = 0;

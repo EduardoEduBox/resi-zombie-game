@@ -98,9 +98,9 @@ test('harpies arrive with the fourth wave', () => {
   assert.equal(flyers(4, 2), 2);
 });
 
-test('bosses come every fourth wave: a Brute, then one of each, and twice as many each time', () => {
+test('bosses come every fourth wave: a Brute, then always one of each', () => {
   const bosses = (n: number, crowd?: number) => (['brute', 'bull'] as const).map((k) => Waves.roster(n, crowd).filter((t) => t === k).length);
-  assert.deepEqual([1, 3, 4, 5, 8, 10, 12, 16, 20, 24].map((n) => bosses(n)), [[0, 0], [0, 0], [1, 0], [0, 0], [1, 1], [0, 0], [2, 2], [4, 4], [8, 8], [8, 8]]);
+  assert.deepEqual([1, 3, 4, 5, 8, 10, 12, 16, 20, 24].map((n) => bosses(n)), [[0, 0], [0, 0], [1, 0], [0, 0], [1, 1], [0, 0], [1, 1], [1, 1], [1, 1], [1, 1]]);
   for (const n of [4, 8, 12]) assert.deepEqual(bosses(n, 8.5), bosses(n), 'their number does not depend on the players');
   assert.equal(Waves.roster(4).at(-1), 'brute', 'it comes out first');
   const horde = Waves.roster(4).length - 1, usual = (Waves.roster(3).length + Waves.roster(5).length) / 2;
