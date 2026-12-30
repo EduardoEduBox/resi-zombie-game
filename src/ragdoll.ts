@@ -13,6 +13,7 @@ const MOST = 24;          // bodies in motion at once; beyond that the oldest on
 const CALM = 1;           // seconds until a body starts to come to rest
 const STILL = 2.5;        // seconds until one that hardly moves is left as it lies, and
 const ENOUGH = 8;         // until any is
+const EASE = 0.2;         // seconds in which a back that was bent straightens, as a body is one piece
 const EVERY = 3;          // frames between checks for limbs caught behind a wall
 const SNUG = 0.85;        // colliders are a bit smaller than the limbs, so that spikes and claws do not prop them up
 const ROUND = 0.7;        // how round their edges are, so that the thick ones roll over instead of sitting
@@ -124,6 +125,9 @@ export class Ragdoll {
   #turnRoot: THREE.Quaternion;
   /** Far end of each limb, seen from its joint. */
   #tips = {} as Record<Limb, THREE.Vector3>;
+  /** How everything was turned when it fell, and the joints between the limbs, which physics do not know. */
+  #before = new Map<THREE.Object3D, THREE.Quaternion>();
+  #between: THREE.Object3D[];
 
   constructor(owner: Ragdolls, rig: Rig, { vel, blow, at }: Push, loose?: THREE.Object3D) {
     this.owner = owner;
@@ -132,6 +136,8 @@ export class Ragdoll {
     this.names = Object.keys(this.joints) as Limb[];
     const { world } = owner, scale = rig.root.scale.x;
     rig.torso.scale.setScalar(1); // a bloater may be breathing in
+    this.#between = [rig.mid, rig.chest, rig.belly, rig.nape, rig.jaw, rig.claviL, rig.claviR, rig.handL, rig.handR, rig.footL, rig.footR, rig.neck2, rig.neck3, rig.tail2, rig.tail3].filter((o) => !!o);
+    if (this.#between.length) this.#straighten();
     rig.root.updateWorldMatrix(true, true);
     this.#toRoot = rig.root.matrixWorld.clone().invert();
     this.#turnRoot = rig.root.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -157,7 +163,7 @@ export class Ragdoll {
       const along = part === rig.neck ? 'z' : 'y'; // the only one that does not hang down or stand up
       tip[along] = far(along) * scale * SNUG;
       if (!to) continue;
-      const anchor = vec(_p.copy(part.position).multiplyScalar(scale));
+      const anchor = vec(rig[to]!.worldToLocal(part.getWorldPosition(_p)).multiplyScalar(scale));
       if (bend) {
         const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, vec(NONE), { x: 1, y: 0, z: 0 }), this.bodies[to], body, true) as RAPIER.RevoluteImpulseJoint;
         // Keep whatever twist the pose has, and let only the bend around x change.
@@ -176,6 +182,18 @@ export class Ragdoll {
     }
     if (blow) this.#strike(blow, at);
     this.pos.copy(this.bodies.hips.translation());
+  }
+
+  /** Makes one piece of each limb that bends in several places, turned the way its middle was. The others stay as they are. */
+  #straighten() {
+    const { rig, names, joints } = this, middle = { torso: rig.mid, neck: rig.neck2, tail: rig.tail2 } as Partial<Record<Limb, THREE.Object3D>>;
+    rig.root.updateWorldMatrix(true, true);
+    const turned = {} as Record<Limb, THREE.Quaternion>;
+    for (const name of names) { this.#before.set(rig[name]!, rig[name]!.quaternion.clone()); turned[name] = (middle[name] ?? rig[name]!).getWorldQuaternion(new THREE.Quaternion()); }
+    for (const o of this.#between) { this.#before.set(o, o.quaternion.clone()); o.quaternion.identity(); }
+    for (const name of names) { const { to } = joints[name]; rig[name]!.quaternion.copy(to ? _q.copy(turned[to]).invert() : rig.root.getWorldQuaternion(_q).invert()).multiply(turned[name]); }
+    rig.torso.position.set(0, 0.06, 0);
+    if (rig.belly) { rig.belly.position.fromArray(rig.belly.userData.home); rig.belly.scale.setScalar(1); }
   }
 
   /** Half of a blow moves the whole body, the other half the limb it hit. */
@@ -226,6 +244,12 @@ export class Ragdoll {
       _q.copy(to ? _r.copy(bodies[to].rotation()).invert() : this.#turnRoot);
       rig[name]!.quaternion.copy(_q.multiply(_r.copy(bodies[name].rotation())));
     }
+    if (this.#before.size) { // from the pose it had into one of a body that is stiff between its limbs
+      const k = Math.min(1, this.age / EASE);
+      for (const o of this.#between) o.quaternion.identity();
+      for (const [o, was] of this.#before) o.quaternion.slerp(was, 1 - k);
+      if (k === 1) this.#before.clear();
+    }
     if (loose) {
       const back = _q.copy(bodies.torso.rotation()).invert();
       loose.part.position.copy(loose.body.translation()).sub(bodies.torso.translation()).applyQuaternion(back);
@@ -247,6 +271,7 @@ export class Ragdoll {
     this.freeze();
     const { rig, loose } = this;
     for (const name of this.names) rig[name]!.quaternion.identity();
+    for (const o of this.#between) o.quaternion.identity();
     rig.hips.position.set(0, rig.dims.hip, 0);
     if (loose) loose.home.decompose(loose.part.position, loose.part.quaternion, loose.part.scale);
   }

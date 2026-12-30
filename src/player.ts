@@ -27,6 +27,12 @@ const _rollAxis = new THREE.Vector3(), _rollTurn = new THREE.Quaternion();
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
+/** Is a triangle to one side of an upright capsule, so that they cannot touch? */
+function apart({ a, b, c }: THREE.Triangle, { start: { x, y, z }, end }: THREE.Line3) {
+  return Math.min(a.x, b.x, c.x) > x + RADIUS || Math.max(a.x, b.x, c.x) < x - RADIUS || Math.min(a.z, b.z, c.z) > z + RADIUS || Math.max(a.z, b.z, c.z) < z - RADIUS
+    || Math.min(a.y, b.y, c.y) > end.y + RADIUS || Math.max(a.y, b.y, c.y) < y - RADIUS;
+}
+
 export class Player implements HostPlayer, SurvivorPose {
   game: Game;
   rig: Rig;
@@ -309,6 +315,7 @@ export class Player implements HostPlayer, SurvivorPose {
     this.game.world.bvh.shapecast({
       intersectsBounds: (b) => b.intersectsBox(_box),
       intersectsTriangle: (tri) => {
+        if (apart(tri, _seg)) return; // most are, and the exact distance takes long
         const dist = tri.closestPointToSegment(_seg, _tri, _cap);
         if (dist >= RADIUS) return;
         const depth = RADIUS - dist;

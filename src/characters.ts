@@ -333,6 +333,9 @@ export function template(kind: RigKind, v: number) {
   return t;
 }
 
+/** Where the hands begin, below the elbow. */
+export const WRIST = { walker: 0.28, runner: 0.34, bloater: 0.32, brute: 0.42 };
+
 export type LimbMesh = THREE.Mesh<THREE.BufferGeometry, SurfaceMaterial>;
 
 export class Rig {
@@ -358,9 +361,27 @@ export class Rig {
   claw?: LimbMesh;
   tail?: LimbMesh;
   glow?: THREE.Mesh;
+  // Where the body of a zombie bends besides: see `#joints`. Those with wings, and people, do without.
+  mid?: THREE.Object3D;
+  chest?: THREE.Object3D;
+  belly?: THREE.Object3D;
+  nape?: THREE.Object3D;
+  jaw?: THREE.Object3D;
+  claviL?: THREE.Object3D;
+  claviR?: THREE.Object3D;
+  handL?: THREE.Object3D;
+  handR?: THREE.Object3D;
+  footL?: THREE.Object3D;
+  footR?: THREE.Object3D;
+  neck2?: THREE.Object3D;
+  neck3?: THREE.Object3D;
+  tail2?: THREE.Object3D;
+  tail3?: THREE.Object3D;
+  /** How far above its lower end the torso starts to bend. */
+  waist = 0;
 
-  /** @param look any whole number; picks one of the kind's variants */
-  constructor(kind: RigKind, { ownMaterial = true, scale = 1, look = 0 } = {}) {
+  /** @param look any whole number; picks one of the kind's variants  @param bare only its limbs, for `src/horde.ts`, which draws eyes and glow itself */
+  constructor(kind: RigKind, { ownMaterial = true, scale = 1, look = 0, bare = false } = {}) {
     const { geo, dims, eyes } = template(kind, look % VARIANTS[kind]);
     this.dims = dims;
     this.material = ownMaterial ? makeMaterial() : sharedMaterial;
@@ -387,17 +408,52 @@ export class Rig {
     if (geo.limb) this.limb = joint(geo.limb, this.torso, 'limb', 1, [0, 0, 0]);
     if (geo.claw && this.limb) this.claw = joint(geo.claw, this.limb, 'claw', 1, [0, 0, 0]);
     if (geo.tail) this.tail = joint(geo.tail, this.hips, 'tail', 1, [0, 0, 0]);
-    if (eyes) for (const s of [-1, 1]) {
+    if (eyes && !bare) for (const s of [-1, 1]) {
       const e = new THREE.Mesh(eyeGeo, glowMat(eyes.color));
       e.scale.set(eyes.s, eyes.s, 0.03);
       e.position.set(s * eyes.x, eyes.y, eyes.z);
       this.head.add(e);
     }
     if (geo.rock) { this.rock = mesh(geo.rock, this.torso); this.rock.visible = false; }
-    if (geo.glow) {
+    if (geo.glow && !bare) {
       this.glow = new THREE.Mesh(geo.glow, glowMat('#b7f23c'));
       this.torso.add(this.glow);
     }
+    if (kind !== 'survivor' && kind !== 'flyer') this.#joints(kind);
+  }
+
+  /** Joints between those above, which only `src/horde.ts` draws. While they are straight, everything is where it would be without them. */
+  #joints(kind: Exclude<RigKind, 'survivor' | 'flyer'>) {
+    const { torso, head, neck, dims: d } = this;
+    const add = (parent: THREE.Object3D, x: number, y: number, z: number) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); o.userData.home = [x, y, z]; return o; };
+    /** Hangs a part from another joint. Both are straight, so that only the way there counts. */
+    const hang = (part: THREE.Object3D, from: THREE.Object3D) => {
+      const at = part.position.clone();
+      for (let o = part.parent; o && o !== torso; o = o.parent) at.add(o.position);
+      for (let o: THREE.Object3D | null = from; o && o !== torso; o = o.parent) at.sub(o.position);
+      from.add(part);
+      part.position.copy(at);
+    };
+    if (kind === 'bull') {
+      this.mid = add(torso, 0, 0.08, 0.42); this.chest = add(this.mid, 0, 0, 0.36); this.belly = add(this.mid, 0, -0.05, 0.08);
+      this.neck2 = add(neck!, 0, 0, 0.28); this.neck3 = add(this.neck2, 0, 0, 0.27);
+      this.tail2 = add(this.tail!, 0, -0.25, -0.1); this.tail3 = add(this.tail2, 0, -0.25, -0.05);
+      const chin = head.position.clone();
+      this.neck3.add(head); head.position.set(chin.x, chin.y, chin.z - 0.55);
+      for (const part of [neck!, this.limb!, this.armL, this.armR]) hang(part, this.chest);
+      return;
+    }
+    const t = d.torso, wrist = WRIST[kind];
+    this.waist = t * 0.08;
+    this.mid = add(torso, 0, t * 0.32, 0); this.chest = add(this.mid, 0, t * 0.24, 0); this.belly = add(torso, 0, 0.36, 0.08);
+    this.nape = add(this.chest, 0, t * 0.44 - 0.03, 0);
+    hang(head, this.nape);
+    this.jaw = add(head, 0, 0.02, kind === 'brute' ? -0.04 : -0.03);
+    const shoulder = (s: number, arm: THREE.Object3D) => { const c = add(this.chest!, s * d.shoulder * 0.3, t * 0.44 - 0.08, 0); hang(arm, c); return c; };
+    this.claviL = shoulder(1, this.armL); this.claviR = shoulder(-1, this.armR);
+    this.handL = add(this.foreL, 0, -wrist, 0); this.handR = add(this.foreR, 0, -wrist, 0);
+    const ankle = d.thigh + 0.1 - d.hip;
+    this.footL = add(this.shinL, 0, ankle, 0); this.footR = add(this.shinR, 0, ankle, 0);
   }
   /** Geometry of the boulder brutes throw, for the one in flight. */
   static rock() { return template('brute', 0).geo.rock!; }

@@ -222,6 +222,7 @@ export class Game implements Host, LiveView {
     this.player.thirdPerson = store.get('third', false);
     this.weapons = new Weapons(this);
     this.zombieView = new ZombieView(this.scene, this.ragdolls, nav);
+    this.zombieView.heard = (what, z) => this.audio.move(what, z.pos);
     this.pickupView = new PickupView(this.scene);
     this.grenadeView = new GrenadeView(this.scene, (at) => this.air.puff(at, { dark: 0.3, thick: 0.6, size: 0.22, grow: 0.8, life: 1, up: 0.2, spread: 0.06 }));
     this.players = [this.player];
@@ -321,6 +322,7 @@ export class Game implements Host, LiveView {
       if (!room || !nav.playable(nav.index(x, z)) || !world.hasLineOfSight(eye, at.set(x, nav.heightAt(x, z) + 2, z))) continue;
       this.horde.spawn('bull', x, z, 1);
       this.hud.banner('Luta contra chefe', describeBosses(['bull']));
+      this.audio.title('bossTitle');
       return;
     }
     const spot = this.waves.findSpawn();
@@ -414,6 +416,7 @@ export class Game implements Host, LiveView {
     setTimeout(() => {
       if (this.state !== 'dying') return;
       this.setState('over');
+      this.audio.title('fallen');
       this.unlock();
       $('again').focus();
     }, 2600);

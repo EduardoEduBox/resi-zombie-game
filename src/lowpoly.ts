@@ -121,6 +121,44 @@ export function sheet(points: Triple[], color: string, o: PartOptions = {}) {
 }
 export const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts);
 
+/** The same shape with only some of its corners, or new ones: a list of numbers for each attribute. */
+function rebuilt(names: string[], sizes: number[], corners: number[][][]) {
+  const g = new THREE.BufferGeometry();
+  names.forEach((name, j) => g.setAttribute(name, new THREE.Float32BufferAttribute(corners.flatMap((c) => c[j]), sizes[j])));
+  return g;
+}
+const cornersOf = (g: THREE.BufferGeometry) => {
+  const names = Object.keys(g.attributes), sizes = names.map((k) => g.attributes[k].itemSize);
+  return { names, sizes, corner: (i: number) => names.map((k, j) => Array.from({ length: sizes[j] }, (_, c) => g.attributes[k].getComponent(i, c))) };
+};
+/** Takes a merged shape apart again, into the boxes and balls it was made of: whatever touches is one piece. */
+export function pieces(whole: THREE.BufferGeometry) {
+  const g = whole.index ? whole.toNonIndexed() : whole, p = g.attributes.position, up = Array.from({ length: p.count }, (_, i) => i), seen = new Map<string, number>();
+  const find = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < p.count; i++) {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(4)).join(), same = seen.get(key);
+    if (same === undefined) seen.set(key, i); else up[find(i)] = find(same);
+    if (i % 3) up[find(i)] = find(i - (i % 3));
+  }
+  const groups = new Map<number, number[]>(), { names, sizes, corner } = cornersOf(g);
+  for (let i = 0; i < p.count; i++) { const r = find(i), l = groups.get(r); if (l) l.push(i); else groups.set(r, [i]); }
+  return [...groups.values()].map((l) => rebuilt(names, sizes, l.map(corner)));
+}
+/** Cuts long edges in half until none is longer than `most`, so that a shape can bend. It looks the same. */
+export function finer(whole: THREE.BufferGeometry, most: number) {
+  const g = whole.index ? whole.toNonIndexed() : whole, { names, sizes, corner } = cornersOf(g), at = names.indexOf('position'), out: number[][][] = [];
+  const mid = (a: number[][], b: number[][]) => a.map((l, j) => l.map((v, c) => (v + b[j][c]) / 2)), far = (a: number[][], b: number[][]) => Math.hypot(...a[at].map((v, c) => v - b[at][c]));
+  const cut = (a: number[][], b: number[][], c: number[][]) => {
+    const l = [far(a, b), far(b, c), far(c, a)], m = Math.max(...l);
+    if (m <= most) out.push(a, b, c);
+    else if (l[0] === m) { const q = mid(a, b); cut(a, q, c); cut(q, b, c); }
+    else if (l[1] === m) { const q = mid(b, c); cut(a, b, q); cut(a, q, c); }
+    else { const q = mid(c, a); cut(a, b, q); cut(q, b, c); }
+  };
+  for (let i = 0; i < g.attributes.position.count; i += 3) cut(corner(i), corner(i + 1), corner(i + 2));
+  return rebuilt(names, sizes, out);
+}
+
 /** A plane to build on: a to the right, y up, d towards whoever looks at it. */
 export type Space = (a: number, y: number, d: number) => Triple;
 /** One colour, or one each for the front, back, sides and top of a box. */

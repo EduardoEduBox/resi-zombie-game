@@ -19,17 +19,35 @@ Zumbis, em `zumbis/`: do OpenGameArt, também em domínio público (CC0), cortad
 - `acido*`: rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
 - `harpia*`: Darsycho, https://opengameart.org/content/tiny-vicious-creature
 - `mergulho*`: rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
-- `chefe*`: trazzz123, https://opengameart.org/content/cc0-deep-monster-roar
 - `brutamontes*`: Ogrebane, https://opengameart.org/content/monster-sound-effects-pack
 - `soco*`: Darsycho, https://opengameart.org/content/big-scary-troll-sounds
 - `touro*`: Darsycho, https://opengameart.org/content/big-scary-troll-sounds
-- `investida*`: CaveboyTup, https://opengameart.org/content/wolf-monster-sound
 - `morte*`: rubberduck, https://opengameart.org/content/80-cc0-creture-sfx-2
 - `morte-chefe*`: iletzy, https://opengameart.org/content/ghostmonster-sounds
 
-Outros efeitos, em `efeitos/`: do OpenGameArt, também em domínio público (CC0), cortados e nivelados:
+Outros efeitos, em `efeitos/`: do OpenGameArt e do Freesound, também em domínio público (CC0), cortados e nivelados:
 
 - `respingo*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts
+- `punhos*`: themightyglider, https://opengameart.org/content/moving-boulder e https://opengameart.org/content/breaking-rock,
+  com Spring Spring, https://opengameart.org/content/various-sound-effects-0
+- `garras*`: rubberduck, https://opengameart.org/content/100-cc0-sfx-2
+- `asas*`: artisticdude, https://opengameart.org/content/swishes-sound-pack
+- `peito[0-9]`: shutup_outcast, https://freesound.org/s/367821/
+- `peito-voz*`, `rosnado*` e `rugido-gorila*`: AntumDeluge, https://opengameart.org/content/gorilla-sounds
+- `rugido-touro*`: Filmscore, https://freesound.org/s/869003/
+- `galope*`: StephenSaldanha, https://freesound.org/s/165532/
+- `bufo*`: black_trillium, https://freesound.org/s/397236/
+- `estalo*` e `juntas*`: Zane Little Music, https://opengameart.org/content/deep-bone-crackbreak-sfx
+- `arranca*`: StarNinjas, https://opengameart.org/content/cave-in, com AntumDeluge, https://opengameart.org/content/gorilla-sounds
+- `pisada*`: NenadSimic, https://opengameart.org/content/muffled-distant-explosion
+- `ansia*` e `barriga*`: rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
+- `levantar*`: mieki256, https://opengameart.org/content/earthquake-and-open-sesame
+- `titulo-onda*`: InMotionAudio, https://freesound.org/s/697057/
+- `titulo-vencida*`: rubberduck, https://opengameart.org/content/100-cc0-sfx
+- `titulo-chefe*`: vykroft, https://freesound.org/s/431316/, com AntumDeluge, https://opengameart.org/content/gorilla-sounds
+- `titulo-caiu*`: OverlookHotelRecords, https://freesound.org/s/840810/
+- `titulo-nevoa*`: ChristopherJngs, https://freesound.org/s/640854/
+- `titulo-covardia*`: nomiqbomi, https://freesound.org/s/578382/, com AntumDeluge, https://opengameart.org/content/gorilla-sounds
 - `golpe*`: artisticdude, https://opengameart.org/content/swishes-sound-pack
 - `gemido*`: thebardofblasphemy, https://opengameart.org/content/grunts-male-death-and-pain
 - `dano*`: qubodup, https://opengameart.org/content/punch e https://opengameart.org/content/40-wet-towel-clubpoundhitattack-sounds
@@ -44,7 +62,7 @@ Outros efeitos, em `efeitos/`: do OpenGameArt, também em domínio público (CC0
 - `equipar*`: LFA, https://opengameart.org/content/equipment-clicks-iii, com artisticdude, https://opengameart.org/content/rpg-sound-pack
 - `passo*`: HaelDB, https://opengameart.org/content/footsteps-leather-cloth-armor
 - `acerto*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts e https://opengameart.org/content/punch
-- `cabeca*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts, com AntumDeluge, https://opengameart.org/content/thwack-sounds
+- `cabeca*`: Zane Little Music, https://opengameart.org/content/deep-bone-crackbreak-sfx
 - `faca*`: qubodup, https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
 
 `trilha.mp3`: "Stalking Rhythm", feita no Suno por edubox.

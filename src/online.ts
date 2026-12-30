@@ -117,7 +117,9 @@ export class Online {
     player.hp = hp;
     player.armor = armor;
     player.feel(n, from && { x: from[0], y: from[1], z: from[2] }, knock, lift);
-    if (!player.alive) hud.banner('Você caiu', this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
+    if (player.alive) return;
+    hud.banner('Você caiu', this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
+    this.game.audio.title('fallen');
   }
 
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
@@ -148,7 +150,7 @@ export class Online {
       case 'down': hud.feed.note(ev.id === this.id ? 'Você caiu' : `${ev.name} caiu`, 'bad'); break;
       case 'joined': hud.feed.note(`${ev.name} joined`); break;
       case 'left': hud.feed.note(`${ev.name} left`); break;
-      case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); break;
+      case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); audio.title('fallen'); break;
       case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0 }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
       case 'toss': {
