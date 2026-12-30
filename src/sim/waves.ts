@@ -52,7 +52,7 @@ export class Waves implements WaveStatus {
     const total = Math.round((6 + n * 3.2 + n ** 1.35 * 0.4) * share);
     const bloaters = n < 3 ? 0 : Math.round((Math.floor((n - 1) / 2) + (n % 5 === 0 ? 2 : 0)) * share * 2 / 3);
     const runners = n < 2 ? 0 : Math.round(total * Math.min(0.225, 0.07 + n * 0.0175));
-    const flyers = n < 4 ? 0 : Math.round(Math.min(1 + Math.floor((n - 4) / 2) / 2, 4) * crowd);
+    const flyers = n < 5 ? 0 : Math.round(Math.min(1 + Math.floor((n - 4) / 2) / 2, 4) * crowd);
     const list = [...many('bloater', bloaters), ...many('runner', runners), ...many('flyer', flyers)];
     while (list.length < total) list.push('walker');
     for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[list[i], list[j]] = [list[j], list[i]]; }

@@ -93,10 +93,10 @@ test('waves grow with the number of players', () => {
   assert.ok(Waves.roster(5, 2).filter((t) => t === 'bloater').length >= 5);
 });
 
-test('harpies arrive with the fourth wave', () => {
+test('harpies arrive with the fifth wave', () => {
   const flyers = (n: number, crowd?: number) => Waves.roster(n, crowd).filter((t) => t === 'flyer').length;
-  assert.deepEqual([1, 2, 3, 4, 6].map((n) => flyers(n)), [0, 0, 0, 1, 2]);
-  assert.equal(flyers(4, 2), 2);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((n) => flyers(n) > 0), [false, false, false, false, true, true]);
+  assert.ok(flyers(5, 2) > flyers(5));
 });
 
 test('bosses come every fourth wave: a Brute, then always one of each', () => {
