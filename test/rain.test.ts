@@ -64,6 +64,18 @@ test('lightning lights the sky, and its thunder comes after the flash, only whil
   assert.ok(view.flash < 0.001, 'the sky is not seen from inside');
 });
 
+test('very low graphics show blocks instead of streaks and splashes, and only while it rains', () => {
+  const view = new RainView({ rain: () => {}, thunder: () => {}, hushThunder: () => {} });
+  const seen = (plain: boolean, amount: number) => {
+    view.plain = plain;
+    view.update(0.1, 0, new THREE.Vector3(), amount, new THREE.Color(), 100, false);
+    return view.group.children.filter((o) => o.visible).map((o) => o.type);
+  };
+  assert.deepEqual(seen(true, 1), ['Points']);
+  assert.deepEqual(seen(false, 1), ['LineSegments', 'Mesh']);
+  for (const plain of [true, false]) assert.deepEqual(seen(plain, 0), []);
+});
+
 test('a pause holds the storm, and a new game calls off what is left of it', () => {
   let strikes = 0, heard = 0, hushed = 0;
   const view = new RainView({ rain: () => { heard++; }, thunder: () => { strikes++; }, hushThunder: () => { hushed++; } });
