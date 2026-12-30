@@ -465,7 +465,7 @@ export class Game implements Host, LiveView {
       this.player.look(e.movementX, e.movementY, 0.0021 * this.settings.sens);
       this.weapons.sway(e.movementX, e.movementY);
     });
-    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless) this.weapons[TOUCH ? 'cycle' : 'browse'](Math.sign(e.deltaY)); }, { passive: true });
+    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless) this.weapons.cycle(Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!this.locked && this.state === 'playing') this.setState('paused'); });
 
     addEventListener('pointerdown', () => this.audio.unlock(), { once: true }); // menu music starts with the first click

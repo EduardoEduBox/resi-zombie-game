@@ -21,11 +21,12 @@
       <span id="waveNote"></span>
       <ul id="bosses" aria-label="Vida dos chefes"></ul>
     </div>
-    <div class="scorebox"><span>Pontos</span><strong id="score">0</strong><ol id="picker" aria-label="Armas" hidden></ol></div>
+    <div class="scorebox"><span>Pontos</span><strong id="score">0</strong></div>
     <ul id="team" aria-label="Equipe"></ul>
     <canvas id="map" aria-hidden="true"></canvas>
     <ul id="feed" aria-label="Abates"></ul>
 
+    <ol id="slots" aria-label="Armas"></ol>
     <div class="vitals">
       <div class="plate" id="torch" hidden>
         <div><span>Lanterna</span><p id="cells" aria-hidden="true"></p></div>
@@ -40,7 +41,6 @@
       </div>
     </div>
     <div class="arms">
-      <ol id="slots"></ol>
       <div class="loads">
         <div class="plate" id="ammo">
           <div><span>Munição</span><p><strong id="mag">12</strong><small id="reserve">∞</small></p></div>
@@ -127,7 +127,7 @@
       <div><dt><kbd>Botão esquerdo</kbd></dt><dd>Atirar ou golpear com a faca</dd></div>
       <div><dt><kbd>Botão direito</kbd></dt><dd>Mirar com o fuzil e a sniper. Pistola: liga ou desliga a rajada. Escopeta: dois cartuchos de uma vez. Submetralhadora: lança uma granada. Faca: estocada (gasta energia)</dd></div>
       <div><dt><kbd>Roda do mouse</kbd></dt><dd>Escolher a arma; o botão esquerdo pega</dd></div>
-      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Escolher faca, pistola, submetralhadora / escopeta, fuzil / sniper</dd></div>
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd><kbd>6</kbd></dt><dd>Escolher faca, pistola, escopeta, submetralhadora, sniper, fuzil</dd></div>
       <div><dt><kbd>G</kbd></dt><dd>Jogar granada</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Recarregar</dd></div>
       <div><dt><kbd>F</kbd></dt><dd>Lanterna (gasta a bateria)</dd></div>

@@ -12,14 +12,15 @@ pistol, and that is in hand (`FIRST`). The others have to be found, see below. `
 
 ## Changing weapon
 
-With a mouse the weapons are in columns beside the score (`#picker`), one for each of the keys 1 to 4: knife, pistol, SMG and
-shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT` in `src/weapons.ts` says which one is where.
+The weapons are at the bottom of the screen (`#slots`), always there: one slot for each weapon in `ORDER`, and its number key,
+1 to 6: knife, pistol, shotgun, SMG, sniper and rifle. Every slot shows the rounds left for its gun, and a padlock over the ones
+not found yet. The one in hand is lit. A touch screen has the same bar, with buttons instead of keys.
 
-- The column with the chosen weapon shows what the player has of it, the others a square for each weapon. Red is out of ammo.
-- The wheel goes through all weapons (`browse`), a number key through those of its column (`reach`). Both only mark one (`picked`).
-- The next left click takes it (`confirm`), is not a shot, and hides the columns. Without a click they go away after `BROWSE`
-  seconds. Until then the weapon in hand works as before, apart from that click.
-- A touch screen has a row of buttons instead (`#slots`), one for each weapon in `ORDER`.
+- A slot whose gun is not found yet is faded. Its number key only says that the player has no such gun.
+- The wheel takes the next gun that is found at once (`cycle`), as on a touch screen.
+- A number key only marks its weapon (`reach`, `picked`). The next left click takes it (`confirm`), is not a shot, and removes
+  the frame. Without a click the frame goes away after `BROWSE` seconds. Until then the weapon in hand works as before, apart from that click.
+- A touch button takes its weapon at once (`select`).
 - Grenades are not among them: they have their own key, and a picture with their number right of health and armor (`#grenades`).
   A touch screen shows both on the button instead.
 
@@ -207,11 +208,10 @@ there by itself. Rooms on the server are not affected, and it only exists during
 The type checker finds the places marked with ✓ once `GunKind` has the new name.
 
 1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓ (with its `secondary`), `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
-   the type checker does **not** notice. `GUNS` decides, through `ORDER`, the buttons on a touch screen. Also `FOUND` if zombies drop it,
+   the type checker does **not** notice. `GUNS` decides, through `ORDER`, the slots of the bar. Also `FOUND` if zombies drop it,
    or `START` (and out of `FoundKind`) if everyone has it.
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.
-3. `src/weapons.ts`: `SLOT` ✓, its number key and column. `src/main.ts`: `[1-6]` in the key handler, one for each button on a
-   touch screen. `index.html`: the list of controls.
+3. `src/sim/weapons.ts`: its place in `ORDER` is its number key and slot. `src/main.ts`: `[1-6]` in the key handler. `index.html`: the list of controls.
 4. `src/guns.ts`: its shape in `PARTS` ✓, about as detailed as the others: 1000 to 1500 triangles. `slab` cuts a flat piece along its
    outline from the side, `hull` draws a cross-section out along the gun. The eye gets inside while aiming, so whatever is that far back
    is in pieces, each with an end to look at. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.

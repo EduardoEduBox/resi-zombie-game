@@ -23,7 +23,7 @@ Play Multiplayer in the menu, pick a nickname and create a room.
 
 Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the rifle and sniper,
 turn burst fire on or off with the pistol, fire two shells at once with the shotgun, or launch a grenade with the SMG
-(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 4 to choose a weapon (the same key again for its next one) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
+(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 

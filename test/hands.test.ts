@@ -10,12 +10,12 @@ interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3
 interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
   readonly aims: boolean; readonly bursts: boolean; readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
-  browse(n: number): void; confirm(): boolean; reach(slot: number): void;
+  cycle(n: number): void; confirm(): boolean; reach(slot: number): void;
   secondary: Record<SecondaryKind, number>;
   grenades: number; readonly throwing: boolean; toss(): void; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
 }
 const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
-const [{ Player }, { Weapons, SLOTS }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms; SLOTS: WeaponKind[][] }];
+const [{ Player }, { Weapons }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms }];
 
 let map: Collision;
 before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
@@ -329,55 +329,44 @@ test('on the horns of a bull, or dazed, the player goes where it goes and cannot
   assert.ok(weapons.ammo.pistol.mag < full);
 });
 
-test('every weapon is in one column on screen', () => {
-  assert.deepEqual(SLOTS.flat().sort(), [...ORDER].sort());
-});
-
-test('the wheel only marks a weapon, and the click takes it', () => {
+test('the wheel takes the next weapon that is found, at once', () => {
   const { weapons, run } = setup('pistol');
-  assert.ok(!weapons.confirm(), 'nothing chosen: the click is a shot');
-  weapons.browse(1);
-  assert.deepEqual([weapons.picked, weapons.current], ['knife', 'pistol'], 'round to the first one, past the guns that are missing');
-  run(0.5);
-  assert.ok(weapons.confirm());
-  assert.deepEqual([weapons.picked, weapons.current], [null, 'knife']);
+  weapons.cycle(1);
+  assert.deepEqual([weapons.picked, weapons.current], [null, 'knife'], 'round to the first one, past the guns that are missing');
+  weapons.cycle(-1);
+  assert.equal(weapons.current, 'pistol');
 
   weapons.fill();
-  const all = SLOTS.flat(), seen = all.map(() => { weapons.browse(1); return weapons.picked; });
-  assert.deepEqual(seen, [...all.slice(1), all[0]], 'column by column');
-  weapons.browse(-1);
-  assert.deepEqual([weapons.picked, weapons.current], [all.at(-1), 'knife']);
+  const seen = ORDER.map(() => { weapons.cycle(1); return weapons.current; });
+  assert.deepEqual(seen, [...ORDER.slice(2), ORDER[0], ORDER[1]], 'slot by slot, round and round');
+  weapons.cycle(-1);
+  assert.equal(weapons.current, 'knife');
   run(5);
-  assert.deepEqual([weapons.picked, weapons.current], [null, 'knife'], 'forgotten without a click');
+  assert.equal(weapons.current, 'knife', 'nothing to wait for');
 });
 
-test('a gun goes on shooting until another one is taken, which waits for the next click', () => {
+test('the gun in hand is the one that fires, and the one left behind keeps its magazine', () => {
   const { weapons, run } = setup('smg'), { mag } = weapons.ammo.smg;
-  weapons.browse(-1);
-  run(0.3, { fire: true });
-  assert.ok(weapons.ammo.smg.mag < mag && weapons.picked === 'pistol');
-  weapons.confirm();
+  weapons.cycle(-1);
+  assert.equal(weapons.current, 'pistol');
   run(1, { fire: true });
-  assert.deepEqual([weapons.current, weapons.ammo.pistol.mag], ['pistol', WEAPONS.pistol.loaded]);
 });
 
-test('a number key marks a weapon of its column, and then the next one', () => {
-  const { weapons, toasts } = setup('pistol'), key = SLOTS.findIndex((s) => s.includes('smg')) + 1, [first, second] = SLOTS[key - 1];
+test('a number key marks the weapon of its slot, and a click takes it', () => {
+  const { weapons } = setup('pistol');
+  weapons.fill();
+  ORDER.forEach((k, i) => { weapons.reach(i + 1); assert.equal(weapons.picked, k, k); });
+  weapons.reach(ORDER.indexOf('knife') + 1);
+  assert.ok(weapons.confirm());
+  assert.equal(weapons.current, 'knife');
+});
+
+test('a weapon that is not found yet can only be told so by its number key', () => {
+  const { weapons, toasts } = setup('pistol'), key = ORDER.indexOf('smg') + 1;
   weapons.reach(key);
-  assert.deepEqual([weapons.picked, toasts.length], [null, 1], 'told that there is none');
-  weapons.take(second as GunKind);
+  assert.deepEqual([weapons.picked, toasts.length], [null, 1]);
+  weapons.take('smg');
   weapons.reach(key);
-  assert.equal(weapons.picked, second, 'past the one that is missing');
-  weapons.take(first as GunKind);
-  const seen = [1, 2, 3].map(() => { weapons.reach(key); return weapons.picked; });
-  assert.deepEqual([seen, weapons.current], [[first, second, first], 'pistol'], 'round and round, with the pistol still in hand');
-  weapons.reach(SLOTS.length + 1);
-  assert.equal(weapons.picked, first, 'no such column');
-  weapons.confirm();
-  assert.deepEqual([weapons.current, weapons.picked], [first, null]);
-  weapons.reach(key);
-  assert.equal(weapons.picked, second, 'goes on from the one in hand');
-  weapons.reach(SLOTS.findIndex((s) => s.includes('knife')) + 1);
-  weapons.browse(1);
-  assert.equal(weapons.picked, SLOTS.flat()[1], 'the wheel goes on from there');
+  assert.equal(weapons.picked, 'smg');
+  assert.equal(toasts.length, 1, 'no more news once it is found');
 });

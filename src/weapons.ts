@@ -26,9 +26,6 @@ const WORK: Record<GunKind, { p: Triple; r: Triple }> = {
   rifle: { p: [-0.08, 0.1, -0.1], r: [0.26, 0.35, -0.45] },
 };
 
-/** The number key of each weapon without a touch screen, which is also its column on screen. Those of one key are in this order. */
-const SLOT: Record<WeaponKind, 1 | 2 | 3 | 4> = { knife: 1, pistol: 2, smg: 3, shotgun: 3, rifle: 4, sniper: 4 };
-export const SLOTS = [1, 2, 3, 4].map((n) => (Object.keys(SLOT) as WeaponKind[]).filter((k) => SLOT[k] === n));
 const BROWSE = 2.5; // seconds that a chosen weapon waits for the click
 
 const _o = new THREE.Vector3(), _dir = new THREE.Vector3(), _base = new THREE.Vector3(), _aim = new THREE.Vector3(),
@@ -172,22 +169,19 @@ export class Weapons {
     const own = list.filter((k) => this.has(k));
     return own[(own.indexOf(from) + n + own.length) % own.length];
   }
+  /** The wheel: the next weapon that is found, in hand at once. */
   cycle(n: number) { this.select(this.#after(ORDER, this.current, n)!); }
-  /** Shows the columns with this one chosen, without changing what is in hand. */
+  /** Marks this one on the bar, without changing what is in hand. */
   #pick(k: WeaponKind) {
     this.picked = k;
     this.pickT = BROWSE;
     this.game.audio.click(0, 2600, 0.08);
   }
-  /** The wheel goes through all columns. */
-  browse(n: number) { this.#pick(this.#after(SLOTS.flat(), this.picked ?? this.current, n)!); }
-  /** A number key chooses the first weapon of its column, and the next one when pressed again. */
+  /** A number key marks the weapon of its slot. One that is not found yet can only be told so. */
   reach(slot: number) {
-    const list = SLOTS[slot - 1];
-    if (!list) return;
-    const k = this.#after(list, this.picked ?? this.current, 1);
-    if (k) this.#pick(k);
-    else this.game.hud.toast(`Você ainda não tem: ${list.map((g) => WEAPONS[g as GunKind].name).join(' ou ')}`); // everyone has the knife
+    const k = ORDER[slot - 1];
+    if (this.has(k)) this.#pick(k);
+    else this.game.hud.toast(`Você ainda não tem: ${WEAPONS[k as GunKind].name}`); // the knife is always there
   }
   /** The click that takes what was chosen. False if there is nothing to take, so that it is a shot. */
   confirm() {
