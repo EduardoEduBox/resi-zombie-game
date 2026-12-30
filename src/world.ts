@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import condoUrl from '../condo.glb?url';
-import { facadeShape, groundShape, shutShape } from './facade.ts';
+import { facadeShape, groundShape, shutShape, steelShape } from './facade.ts';
 import { entranceGround, entranceThings, signTexture, signs } from './entrance.ts';
 import { courtFloor, courtTexture, courtThings, nets } from './court.ts';
 import { Halls } from './hall.ts';
 import { SURFACES, surfaceId, surfaceMaterial, type Surface, type SurfaceMaterial } from './surfaces.ts';
 import { GATE, SITES, clearLots, onLot } from './sim/building.ts';
 import { Collision, MAP_OFFSET, MAP_SCALE } from './sim/collision.ts';
+import { Windows } from './windows.ts';
 import type { Prop } from './props.ts';
 import { agedMaterial } from './weathering.ts';
 
@@ -85,6 +86,7 @@ export class World extends Collision {
   // Set by load().
   root!: THREE.Group;
   minimap!: Minimap;
+  windows!: Windows;
   halls!: Halls;
   /** The buildings and their lots, which are drawn in place of a part of the scan. */
   built: THREE.Mesh[] = [];
@@ -250,7 +252,7 @@ export class World extends Collision {
   }
 
   #addBuildings(aniso: number) {
-    const material = surfaceMaterial({ fixed: true, puddles: true }), inside = surfaceMaterial({ fixed: true, reflect: 0.15 }), outside = agedMaterial(aniso), shape = facadeShape(), solid = (g: THREE.BufferGeometry, material: THREE.Material) => {
+    const material = surfaceMaterial({ fixed: true, puddles: true }), inside = surfaceMaterial({ fixed: true, reflect: 0.15 }), outside = agedMaterial(aniso), shape = facadeShape(), steel = steelShape(), solid = (g: THREE.BufferGeometry, material: THREE.Material) => {
       const m = new THREE.Mesh(g, material);
       m.castShadow = m.receiveShadow = true;
       this.built.push(m);
@@ -261,7 +263,7 @@ export class World extends Collision {
       const place = new THREE.Group();
       place.position.set(s.x, s.y, s.z);
       place.rotation.y = s.turn;
-      place.add(solid(shape, outside));
+      place.add(solid(shape, outside), solid(steel, material));
       return place;
     });
     this.halls = new Halls(inside, places, shutShape());
@@ -273,6 +275,7 @@ export class World extends Collision {
     gate.add(...inBlocks(entranceGround(this.forecourt)).map((g) => solid(g, material)), ...this.things, solid(signs(this.forecourt), sign), solid(courtFloor(), surfaceMaterial({ fixed: true, of: 'concrete', puddles: true, map: courtTexture(aniso), vertexColors: false })), nets());
     places.push(gate);
     this.scene.add(...places, solid(groundShape(this.edges), material), this.halls.light);
+    this.windows = new Windows(this.scene, this.halls.views.map((v) => v.shut));
     for (const p of places) p.updateMatrixWorld(true);
   }
 

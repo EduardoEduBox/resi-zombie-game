@@ -58,6 +58,12 @@ which comes `host.strikeDelay` later.
 The pose is a pure function of the state (`src/sim/pose.ts`). The server poses zombies too, to judge shots,
 so what can be hit always matches what is drawn. Keep randomness and frame-by-frame memory out of it.
 
+### Climbing walls
+
+All but the Bull, which is too big, and the Harpy, which flies, climb the walls of the blocks when someone is on a roof or
+on the steel stairs (`Zombie.scale`, speeds in `SCALE`). They are slow, slower still when hit, and wait below one another. On a wall they do
+not strike. Shot there, they fall. To follow someone down they jump off the roof unharmed.
+
 ### Movements
 
 Most of what zombies do is recorded: `src/sim/moves-data.ts` holds the frames, `src/sim/moves.ts` reads and mixes them, and `pose.ts`

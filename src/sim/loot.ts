@@ -11,7 +11,7 @@ export const SPREAD = { every: 8, each: 12, max: 48, near: 12, reach: 60, forget
 
 const known = new WeakMap<Float32Array, number[]>(); // by the ground, which every fork of a map shares
 
-/** Cells that can be walked to from the car park without climbing or jumping down: no roofs, walls or other things one gets on top of. */
+/** Cells that can be walked to from the car park without climbing or jumping down: no roofs, walls or other things one gets on top of. Nor the flats, as their doors are shut most of the time. */
 export function groundSpots({ nav, home }: Collision) {
   let cells = known.get(nav.ground);
   if (!cells) known.set(nav.ground, (cells = walk(nav, home)));
@@ -19,15 +19,15 @@ export function groundSpots({ nav, home }: Collision) {
 }
 
 function walk(nav: NavGrid, home: number) {
-  const { ground, cost, offsets, inner, outdoors, joints } = nav, seen = new Uint8Array(ground.length), cells = [home];
+  const { ground, cost, offsets, inner, owner, outdoors, joints, doors } = nav, seen = new Uint8Array(ground.length), cells = [home];
   seen[home] = 1;
   const visit = (from: number, to: number) => {
-    if (seen[to] || Math.abs(ground[to] - ground[from]) > STEP) return;
+    if (seen[to] || doors.has(to) || nav.onTop(to) || Math.abs(ground[to] - ground[from]) > STEP) return;
     seen[to] = 1;
     cells.push(to);
   };
   for (let i = 0; i < cells.length; i++) {
-    const c = cells[i], steps = c < outdoors ? offsets : inner;
+    const c = cells[i], steps = c < outdoors ? offsets : inner[owner[c - outdoors]];
     for (let d = 0; d < 8; d++) if (cost[c * 8 + d]) visit(c, c + steps[d]);
     for (const [n] of joints.get(c) ?? []) visit(c, n);
   }

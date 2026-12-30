@@ -8,6 +8,8 @@ import { BALL, Ball } from '../src/sim/ball.ts';
 import { Grenades } from '../src/sim/grenades.ts';
 import { Fog } from '../src/sim/fog.ts';
 import { Rain } from '../src/sim/rain.ts';
+import { Storm } from '../src/sim/storm.ts';
+import { Story, onMission } from '../src/sim/story.ts';
 import { Snapshots } from '../src/sim/snapshots.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent, Host, HostPlayer } from '../src/sim/host.ts';
@@ -15,13 +17,14 @@ import { hitTestStates } from '../src/sim/pose.ts';
 import type { ZombiePose } from '../src/sim/types.ts';
 import { KNIFE, SECONDARY, fireShot, landCut, type BlastKind, type HitTest, type KillerKind, type Wound } from '../src/sim/weapons.ts';
 import { clamp, xyz, type Triple } from '../src/sim/util.ts';
-import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type RoomSummary, type Score, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
+import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type RoomSummary, type Score, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage, type UseMessage } from '../src/sim/protocol.ts';
 import { ServerPlayer, type Send, type Untrusted } from './player.ts';
 
 const FIRST_BREAK = 20;    // seconds for friends to join before the first wave
 const OVER = 12;           // seconds the final scores stay up before a new game
 const FIELD_EVERY = 0.5;   // seconds between path updates, the costliest thing a room does
 const FIELD_REACH = 90;    // metres; zombies further out are moved closer anyway
+const STORY_EVERY = 0.2;   // seconds between messages about Diógenes while he walks or works
 const REWIND = 0.6;        // furthest a shot may look into the past, in seconds
 const IDLE_LIMIT = 180;    // seconds without touching the mouse
 
@@ -48,6 +51,9 @@ export class Room implements Host {
   rocks: Rocks;
   grenades: Grenades;
   ball: Ball;
+  story: Story;
+  storm: Storm;
+  storyT = 0;              // seconds until everyone hears about the mission again
   fog = new Fog();
   rain = new Rain();
 
@@ -61,8 +67,11 @@ export class Room implements Host {
     this.rocks = new Rocks(this);
     this.grenades = new Grenades(this);
     this.ball = new Ball(this);
+    this.story = new Story(this, this);
+    this.storm = new Storm(this, this.rain);
   }
 
+  get clock() { return this.time - this.began; }
   get full() { return this.players.length >= MAX_PLAYERS; }
   get summary(): RoomSummary { return { code: this.code, players: this.players.length, wave: Math.max(1, this.waves.n) }; }
   get #roster(): Score[] { return this.players.map((p) => ({ id: p.id, name: p.name, score: p.score, kills: p.kills, heads: p.heads, downs: p.downs, acc: p.shots ? Math.round((p.hits / p.shots) * 100) : 0, ping: p.connection?.latency })); }
@@ -81,6 +90,7 @@ export class Room implements Host {
     const at = this.#startFor(player);
     this.players.push(player);
     send({ t: 'joined', code: this.code, you: id, pickups: this.pickups.list.map(({ kind, ...p }) => ({ ...p, k: kind })) });
+    send({ t: 'story', s: this.story.state });
     player.place(at, 'join');
     this.emit({ e: 'joined', name });
     this.rosterT = 0;
@@ -154,6 +164,18 @@ export class Room implements Host {
     if (pulled) SECONDARY[pulled.kind].pull(this, player, pulled.origin, pulled.dir);
   }
 
+  /** Whatever E is for where they stand. */
+  use(player: ServerPlayer, { n }: Untrusted<UseMessage>) {
+    if (this.over || player.helpless) return;
+    player.idle = 0;
+    this.story.use(player, 1.35, typeof n === 'number' ? n : -1); // they see everything a little late
+  }
+
+  reward(to: HostPlayer, points: number) {
+    const player = this.players.find((p) => p === to);
+    if (player) player.score += points;
+  }
+
   onBlast(by: HostPlayer, kills: Wound[], w: BlastKind) {
     const player = this.players.find((p) => p === by);
     if (!player) return; // left while it was in the air
@@ -199,6 +221,8 @@ export class Room implements Host {
     this.fog.reset();
     this.rain.reset();
     this.horde.clear(); this.acid.clear(); this.rocks.clear(); this.grenades.clear(); this.ball.clear(); this.pickups.clear(); this.past.clear();
+    this.story.clear();
+    this.storm.clear();
     this.waves.reset();
     this.events = [];
     for (const p of this.players) { p.newGame(); p.hp = 0; }
@@ -217,14 +241,19 @@ export class Room implements Host {
     if (this.fieldT <= 0) {
       this.fieldT = FIELD_EVERY;
       const alive = this.players.filter((p) => p.alive);
-      if (alive.length) this.world.nav.updateField(alive.map((p) => p.pos), FIELD_REACH);
+      const { bait } = this.story;
+      if (alive.length) this.world.nav.updateField([...alive, ...(bait ? [bait] : [])].map((p) => p.pos), FIELD_REACH);
     }
     if (this.over) { this.overT -= TICK; if (this.overT <= 0) this.#restart(); }
     else {
       this.waves.update(TICK);
       this.pickups.spread(TICK);
-      if (this.fog.update(this.time - this.began)) { this.emit({ e: 'fog' }); this.rosterT = 0; }
-      if (this.rain.update(this.time - this.began)) this.rosterT = 0; // no message: the roster tells them
+      if (this.story.update(TICK)) this.rosterT = 0;
+      this.storm.update(TICK);
+      if (!onMission(this.story.state)) {
+        if (this.fog.update(this.clock)) { this.emit({ e: 'fog' }); this.rosterT = 0; }
+        if (this.rain.update(this.clock)) this.rosterT = 0; // no message: the roster tells them
+      }
     }
     this.horde.update(TICK);
     this.pickups.update(TICK);
@@ -238,6 +267,8 @@ export class Room implements Host {
       id: z.id, type: z.type, state: z.state, t: z.t, pos: z.pos.clone(), yaw: z.yaw, gait: z.gait, phase: z.phase, climb: z.climb, fall: z.fall, size: z.size, speed: z.speed,
     })) });
     if (this.events.length) { this.#say({ t: 'ev', at: time, ev: this.events }); this.events = []; }
+    this.storyT -= TICK;
+    if (this.story.dirty || (this.storyT <= 0 && this.story.lively)) { this.story.dirty = false; this.storyT = STORY_EVERY; this.#say({ t: 'story', s: this.story.state }); }
     this.rosterT -= TICK;
     if (this.rosterT <= 0) { this.rosterT = 1; this.#say({ t: 'roster', list: this.#roster, late: Math.round(this.late), began: this.began, fog: this.fog.event, rain: this.rain.event }); this.late = 0; }
     this.#all(encodeSnapshot({

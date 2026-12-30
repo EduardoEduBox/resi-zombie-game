@@ -1,4 +1,4 @@
-import { ORDER, SECONDARY, WEAPONS, isGunDrop, secondaryOf, type FireMode, type SecondaryKind, type WeaponKind } from './sim/weapons.ts';
+import { ORDER, SECONDARY, WEAPONS, isGunDrop, magOf, secondaryOf, type FireMode, type SecondaryKind, type WeaponKind } from './sim/weapons.ts';
 import { BATTERY, cellsLeft } from './sim/pickups.ts';
 import { $, TOUCH } from './dom.ts';
 import { Feed, ICONS, icon } from './feed.ts';
@@ -7,6 +7,7 @@ import type { Online } from './online.ts';
 import * as THREE from 'three';
 import { TYPES, TYPE_NAMES, type ZombieState, type ZombieType } from './sim/types.ts';
 import type { Point } from './sim/util.ts';
+import { onMission } from './sim/story.ts';
 import { colorOf } from './teammate.ts';
 
 const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minimap
@@ -42,6 +43,8 @@ export class Hud {
   /** What each text says now, so that only changes touch the page. */
   cache: Partial<Record<Id, string>> = {};
   timers: Record<string, ReturnType<typeof setTimeout>> = {};
+  /** Where the mission wants everyone, for the minimap. */
+  goal: Point | null = null;
   vig = 0;
   mapT = 0;
   teamT = 0;
@@ -102,9 +105,11 @@ export class Hud {
 
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
-    this.#text('wave', mapOnly ? 'Teste do mapa' : bullOnly ? 'Teste do Touro' : gunsOnly ? 'Teste das armas' : over ? `Novo jogo em ${Math.ceil(waves.timer)}` : fight ? `Onda ${waves.n}` : `Onda ${waves.n + 1} em ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', mapOnly ? 'Sem zumbis' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar outro`) : gunsOnly ? `${START} para encher a munição` : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
+    const { task, goal } = this.game.storyView;
+    this.#text('wave', task && !over ? (onMission(this.game.live.story.state) ? 'Missão: Apagão' : 'Apagão') : mapOnly ? 'Teste do mapa' : bullOnly ? 'Teste do Touro' : gunsOnly ? 'Teste das armas' : over ? `Novo jogo em ${Math.ceil(waves.timer)}` : fight ? `Onda ${waves.n}` : `Onda ${waves.n + 1} em ${Math.max(0, Math.ceil(waves.timer))}`);
+    this.#text('waveNote', task && !over ? task : mapOnly ? 'Sem zumbis' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar outro`) : gunsOnly ? `${START} para encher a munição` : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
     this.el.wave.parentElement!.classList.toggle('tap', this.cache.waveNote!.startsWith(START));
+    this.goal = goal;
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
     if (online) this.#drawTeam(online, over);
     this.#text('score', score.toLocaleString('pt-BR'));
@@ -115,7 +120,7 @@ export class Hud {
       const a = weapons.ammo[gun];
       this.#text('mag', String(a.mag));
       this.#text('reserve', a.reserve === Infinity ? '∞' : String(a.reserve));
-      this.el.mag.classList.toggle('empty', a.mag <= WEAPONS[gun].mag * 0.25);
+      this.el.mag.classList.toggle('empty', a.mag <= magOf(gun, weapons.extended) * 0.25);
     }
     this.#drawSecond(secondaryOf(gun) ?? (weapons.bursts ? 'burst' : null));
     this.slotEls.forEach((s) => {
@@ -141,7 +146,7 @@ export class Hud {
 
     const scoped = weapons.scoped && player.aim > 0.8;
     this.el.scope.hidden = !scoped;
-    this.el.cross.hidden = scoped;
+    this.el.cross.hidden = scoped || (weapons.aiming && player.tp < 0.5 && player.aim > 0.4); // the gun has sights of its own; seen from behind there are none
 
     document.body.classList.toggle('dazed', player.dazed > 0);
     this.vig = Math.max(0, this.vig - dt * 1.4);
@@ -244,6 +249,7 @@ export class Hud {
     for (const p of pickups.list) { if (p.stays && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > MAP_RADIUS) continue; if (!seen(p.x, p.y + 0.4, p.z)) continue; g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a'); }
     g.globalAlpha = 1;
     if (online) for (const m of online.team.values()) if (m.alive) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
+    if (this.goal) { const beat = 2.4 + Math.sin(this.game.time * 4) * 0.5; dot(this.goal.x, this.goal.z, beat + 0.9, '#1c1915'); dot(this.goal.x, this.goal.z, beat, '#ffd45a'); }
     for (const z of zombies) {
       const { x, y, z: at } = z.pos, { scale } = TYPES[z.type];
       // Chest or head: one of them showing over a car is enough.

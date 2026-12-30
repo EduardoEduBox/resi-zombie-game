@@ -11,6 +11,9 @@ import type { Point } from './sim/util.ts';
 const WARM = '#ffb468', COLD = '#cfe0ff', FIRE = '#ff7a2a';
 const POLE = 4.7, ARM = 0.95; // height of a lamp, and how far it hangs from its pole
 
+/** How far the lamps are switched on: with the last light of the evening, not only once it is night. */
+export const switchedOn = (dark: number) => THREE.MathUtils.smoothstep(dark, 0.04, 0.3);
+
 /** Something that shines: a street lamp or a floodlight. */
 interface Source { pos: THREE.Vector3; aim: THREE.Vector3; color: THREE.Color; angle: number; power: number; cookie: THREE.Texture; spin: number; fault: Fault; sparks: boolean; nr: number }
 
@@ -92,6 +95,7 @@ export class Lamps {
   #bulbs: THREE.InstancedMesh;
   #frame = 0;
   #lit = true;
+  #struck = false;
   /** How bright each source is right now, from 0 to 1. */
   level: number[] = [];
   lampCount: number;
@@ -162,14 +166,22 @@ export class Lamps {
     for (const s of this.slots) { s.light.visible = level > 0; s.light.castShadow = level > 1; s.at = null; s.strength = 0; }
   }
 
-  /** A new game: other lamps are broken, see `breakLamps`. */
+  /** A new game: all lamps work, until the power fails for the first time. */
   roll() {
-    breakLamps(this.lampCount).forEach((f, i) => Object.assign(this.sources[i], f));
+    this.#struck = false;
+    for (const s of this.sources) { s.fault = 'ok'; s.sparks = false; }
   }
 
-  /** @param dark how dark it is outside, from 0 to 1 */
-  update(dt: number, time: number, focus: Point, dark: number) {
-    const on = THREE.MathUtils.smoothstep(dark, 0.25, 0.75), frame = this.#frame++;
+  /**
+   * @param dark how dark it is outside, from 0 to 1
+   * @param power 0 while there is none
+   */
+  update(dt: number, time: number, focus: Point, dark: number, power: number) {
+    if (!power && !this.#struck) { // the lightning has broken some of them, others in each game
+      this.#struck = true;
+      breakLamps(this.lampCount).forEach((f, i) => Object.assign(this.sources[i], f));
+    }
+    const on = switchedOn(dark) * power, frame = this.#frame++;
     this.#flame.uniforms.time.value = time;
     this.#glow.color.set(WARM).multiplyScalar(0.25 + 7 * on);
     this.level = this.sources.map((s) => {

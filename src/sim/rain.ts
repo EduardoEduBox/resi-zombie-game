@@ -3,7 +3,7 @@ import { clamp } from './util.ts';
 export const RAIN = { first: 180, cooldown: 240, min: 60, max: 150, meanWait: 300, rise: 10, fade: 15 };
 
 /** Times are seconds since the current game began. */
-export interface RainEvent { start: number; duration: number }
+export interface RainEvent { start: number; duration: number; /** How long it takes to come on, if not RAIN.rise. */ rise?: number }
 
 /** Rain starts without a message. The host alone decides when, and clients receive the resulting event. */
 export class Rain {
@@ -31,6 +31,6 @@ export function rainAt(event: RainEvent | null, now: number) {
   if (!event) return 0;
   const age = now - event.start, left = event.duration - age;
   if (age <= 0 || left <= 0) return 0;
-  const k = clamp(Math.min(age / RAIN.rise, left / RAIN.fade), 0, 1);
+  const k = clamp(Math.min(age / (event.rise ?? RAIN.rise), left / RAIN.fade), 0, 1);
   return k * k * (3 - 2 * k) * (0.85 + 0.15 * Math.sin(age * 0.05));
 }

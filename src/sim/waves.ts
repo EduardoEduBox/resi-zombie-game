@@ -28,11 +28,13 @@ export class Waves implements WaveStatus {
   bossScale = 1;
   maxAlive = 0;
   pace = 1;
+  /** No wave begins for now. */
+  held = false;
 
   /** @param firstBreak seconds before the first wave */
   constructor(host: Host, { firstBreak = 4 } = {}) { this.host = host; this.firstBreak = firstBreak; this.reset(); }
 
-  reset() { this.n = 0; this.phase = 'break'; this.timer = this.firstBreak; this.queue = []; this.spawnT = 0; }
+  reset() { this.n = 0; this.phase = 'break'; this.timer = this.firstBreak; this.queue = []; this.spawnT = 0; this.held = false; }
 
   get remaining() { return this.phase === 'fight' ? this.queue.length + this.host.horde.aliveCount : 0; }
 
@@ -73,11 +75,12 @@ export class Waves implements WaveStatus {
   }
 
   /** Single player only: the server has no message that leads here. */
-  skip() { if (this.phase === 'break') this.timer = Math.min(this.timer, 0.01); }
+  skip() { if (this.phase === 'break' && !this.held) this.timer = Math.min(this.timer, 0.01); }
 
   update(dt: number) {
     const { horde } = this.host;
     if (this.phase === 'break') {
+      if (this.held) return;
       this.timer -= dt;
       if (this.timer <= 0) this.start();
       return;

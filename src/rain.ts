@@ -210,6 +210,9 @@ export class RainView {
     this.#blocks.visible = rain > 0.001 && this.plain;
   }
 
+  /** Lightning so close that the thunder comes with it. */
+  crack() { this.#bolt = 0; this.#peak = 1; this.#strikeIn = 12; this.#audio.thunder(0.04, 0); }
+
   #strike() {
     this.#bolt = 0;
     this.#peak = 0.7 + 0.3 * Math.random();

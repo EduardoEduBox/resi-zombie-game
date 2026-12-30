@@ -1,5 +1,5 @@
 import { GATE, LOTS, YARD, floorUnder, type Rect } from './building.ts';
-import { BIKES, CASUARINAS, COURT, COURT_BARS, GOAL, GOALS, MIDDLE, NET_POSTS, ROAD_POLES } from './court.ts';
+import { BIKES, CASUARINAS, COURT, GENERATOR, COURT_BARS, GOAL, GOALS, MIDDLE, NET_POSTS, ROAD_POLES } from './court.ts';
 import { seeded, type Triple } from './util.ts';
 
 // The entrance of the condo, rebuilt from photos: gate, porter's lodge, the wall with palms along the paved road, and the
@@ -124,6 +124,9 @@ export const BARS: Bar[] = [
   ...COURT_BARS,
 ];
 
+/** The low walls that stand high enough to be in the way, in the world. */
+export const FENCES = BARS.filter((b) => b.kind === 'low' && b.h > 0.6).map(({ a, b, h }) => { const [x, , z] = GATE.site.toWorld(a[0], 0, a[1]), [p, , q] = GATE.site.toWorld(b[0], 0, b[1]); return [x, z, p, q, h] as const; });
+
 export interface Block { u0: number; u1: number; v0: number; v1: number; h: number }
 /** The porter's lodge with its roof, and the house at the end of the playground. */
 export const LODGE: Block = { u0: 3.4, u1: 7, v0: -3, v1: 0.3, h: 2.6 }, LODGE_ROOF = { over: 0.22, front: 0.5, h: 0.45 };
@@ -215,6 +218,7 @@ export function entranceTriangles(g: Heights): Float32Array {
   for (const p of [...TREES, ...POLES, ...STREET_POLES, ...ROAD_POLES, PHONE]) post(p);
   for (const { at, r } of CASUARINAS) post({ at, r, h: 2.2 }); // further up they lean out of the way
   prism(rect(COURT), COURT.ground - 0.4, Array(4).fill(COURT.y));
+  prism(rect(GENERATOR), COURT.y - 0.2, Array(4).fill(COURT.y + GENERATOR.h));
   for (const at of NET_POSTS) post({ at, r: 0.05, h: 2.6 }, 4);
   for (const { v } of GOALS) for (const s of [-1, 1]) post({ at: [MIDDLE[0] + s * GOAL.half, v], r: GOAL.r, h: GOAL.h }, 4);
   for (const { at: [u, v], turn } of BIKES) {

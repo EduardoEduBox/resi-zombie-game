@@ -1,4 +1,6 @@
 import musicUrl from './sons/trilha.mp3?url';
+import dayUrl from './sons/ambiente/dia.mp3?url';
+import nightUrl from './sons/ambiente/noite.mp3?url';
 import type { ZombieType } from './sim/types.ts';
 import type { Moving } from './zombies.ts';
 import { CYCLE, RELOAD, type Click } from './reload.ts';
@@ -46,7 +48,9 @@ const urls = (name: string) => Object.keys(files).filter((f) => f.startsWith(`./
 type Loud = GunKind | 'grenade';
 const SHOTS: Record<Loud, string[]> = { pistol: urls('pistola'), shotgun: urls('shotgun'), smg: urls('sub'), sniper: urls('sniper'), rifle: urls('fuzil'), grenade: urls('granada') };
 const SHOT_VOLUME = { pistol: 0.6, shotgun: 0.95, smg: 0.42, sniper: 0.95, rifle: 0.62, grenade: 1.1 };
-const MUSIC = { menu: 0.4, game: 0.17 }; // quieter while playing, so that zombies can be heard
+const MUSIC = { menu: 0.4, game: 0.17, speech: 0.18 }; // quieter while playing, so that zombies can be heard; speech: what is left of it while Diógenes speaks
+/** How loud the condo itself is, always behind the horde; what is left of that indoors and while Diógenes speaks; and the length of the recordings. */
+const AMBIENCE = { day: 0.05, night: 0.1, indoors: 0.45, speech: 0.4, lasts: 36 };
 
 /** A place on the ground; sounds without one are the player's own. */
 interface Spot { x: number; z: number }
@@ -75,8 +79,11 @@ export class Audio {
   shots: Partial<Record<Loud, AudioBuffer[]>> = {};
   voices: Partial<Record<Voice, AudioBuffer[]>> = {};
   #last: Partial<Record<Voice, number>> = {};
+  #speech = false;
   #talking = 0;
   #rainGain!: GainNode;
+  /** By day and by night. */
+  #places: GainNode[] = [];
   /** Thunder that has not died away yet. */
   #thunders: AudioBufferSourceNode[] = [];
   /** Noises of the gun in hand that may not have begun yet, and when they do. */
@@ -99,7 +106,7 @@ export class Audio {
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.#ambience();
+    this.#ambienceLoops();
     this.#rainLoop();
     this.#music();
     for (const [voice, name] of Object.entries(VOICES) as [Voice, string][]) {
@@ -125,34 +132,42 @@ export class Audio {
   }
   #playMusic(fade = 0.6) {
     if (!this.ctx || !this.track) return;
-    this.trackGain.gain.setTargetAtTime((this.inGame ? MUSIC.game : MUSIC.menu) * this.musicVolume, this.ctx.currentTime, fade);
+    this.trackGain.gain.setTargetAtTime((this.inGame ? MUSIC.game * (this.#speech ? MUSIC.speech : 1) : MUSIC.menu) * this.musicVolume, this.ctx.currentTime, fade);
     if (this.stopped || document.hidden) this.track.pause();
     else this.track.play().catch(() => {}); // refused until the first click
   }
+  /** Someone speaks, in writing: the music makes room, and comes back slowly. */
+  talk(on: boolean) { if (on !== this.#speech) { this.#speech = on; this.#playMusic(on ? 0.5 : 1.6); } }
   setMusicVolume(v: number) { this.musicVolume = v; this.#playMusic(0.03); }
   /** Music level for the menus or for a game. */
-  scene(inGame: boolean) { this.inGame = inGame; this.#playMusic(); }
+  scene(inGame: boolean) { this.inGame = inGame; this.#speech = false; this.#playMusic(); }
 
   setVolume(v: number) { this.volume = v; if (this.ctx) this.master.gain.value = v; }
   setListener(pos: Spot, yaw: number) { this.lx = pos.x; this.lz = pos.z; this.yaw = yaw; }
   pause(p: boolean) { this.stopped = p; if (p) this.ctx?.suspend(); else this.ctx?.resume(); this.#playMusic(); }
 
-  #ambience() {
+  /** What the condo sounds like by day and by night: both run all the time, and `ambience` says how much of each is heard. */
+  #ambienceLoops() {
     const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise; src.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260;
-    const g = ctx.createGain(); g.gain.value = 0.05;
-    const lfo = ctx.createOscillator(), lg = ctx.createGain();
-    lfo.frequency.value = 0.09; lg.gain.value = 130;
-    lfo.connect(lg).connect(f.frequency);
-    src.connect(f).connect(g).connect(this.master);
-    src.start(); lfo.start();
-    for (const [hz, v] of [[41, 0.05], [61.7, 0.022]]) {
-      const o = ctx.createOscillator(), og = ctx.createGain();
-      o.type = 'triangle'; o.frequency.value = hz; og.gain.value = v;
-      o.connect(og).connect(this.master); o.start();
-    }
+    this.#places = [dayUrl, nightUrl].map((url) => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(this.master);
+      fetch(url).then(async (r) => ctx.decodeAudioData(await r.arrayBuffer())).then((buffer) => {
+        const s = ctx.createBufferSource();
+        s.buffer = buffer; s.loop = true;
+        s.loopStart = 0.1; s.loopEnd = 0.1 + AMBIENCE.lasts; // the file goes on a little longer, as some browsers leave silence at its ends
+        s.connect(g); s.start(0, 0.1);
+      }).catch((e) => console.warn('No ambience', e));
+      return g;
+    });
+  }
+  /** Cicadas fall silent in the rain, the night is only drowned by it. @param dark from 0 by day to 1 at night @param rain from 0 to 1 */
+  ambience(dark: number, rain: number, indoors: boolean) {
+    if (!this.#ready('ambience')) return;
+    const all = (indoors ? AMBIENCE.indoors : 1) * (this.#speech ? AMBIENCE.speech : 1), now = this.ctx!.currentTime;
+    // Cosine and sine, so that it does not get quieter halfway.
+    [AMBIENCE.day * Math.cos(dark * Math.PI / 2) * (1 - 0.9 * rain), AMBIENCE.night * Math.sin(dark * Math.PI / 2) * (1 - 0.35 * rain)].forEach((v, i) => this.#places[i].gain.setTargetAtTime(v * all, now, 0.7));
   }
 
   /** Rain on the roofs and the ground: a hiss that swells with it, and drops that tick now and then. */
@@ -450,6 +465,54 @@ export class Audio {
     for (const [t, dur] of [[0.25, 0.14], [0.46, 0.5]]) for (const hz of [2350, 2410]) this.#tone(o, { t, dur, type: 'triangle', from: hz, to: hz * 0.985, vol: 0.22, attack: 0.02 });
   }
   pickup(what: 'ammo' | 'med' | 'gear') { if (this.#ready('pickup') && !this.#play(what)) [520, 780].forEach((hz, i) => this.#tone(this.#out(null, 0.12), { t: i * 0.08, dur: 0.16, type: 'triangle', from: hz, to: hz })); }
+  /** A squelch, as a radio opens. */
+  radio() {
+    if (!this.#ready('radio', 1)) return;
+    const o = this.#out(null, 0.1), hz = 1500 + Math.random() * 500;
+    this.#hiss(o, { dur: 0.22 + Math.random() * 0.12, type: 'bandpass', from: hz, to: hz * 1.2, q: 1.5 });
+    this.#tone(o, { t: 0.2, dur: 0.07, type: 'square', from: 980, to: 940, vol: 0.25 });
+  }
+  /** All lamps go out, or come back. */
+  power(on: boolean) {
+    if (!this.#ready('power', 0.5)) return;
+    const o = this.#out(null, 0.22);
+    if (!on) { this.#tone(o, { dur: 1.6, type: 'sawtooth', from: 118, to: 24, vol: 0.5 }); this.#hiss(o, { dur: 0.12, from: 5000, to: 700, vol: 0.7 }); return; }
+    for (const [t, vol] of [[0, 0.5], [0.24 + Math.random() * 0.1, 0.4], [0.7 + Math.random() * 0.2, 0.7]]) this.#hiss(o, { t, dur: 0.07, type: 'bandpass', from: 3200, to: 1400, q: 2, vol });
+    this.#tone(o, { t: 0.7, dur: 1.6, type: 'triangle', from: 42, to: 119, vol: 0.7, attack: 0.3 });
+  }
+  /** A fuse taken up or pushed into its place. */
+  fuse() {
+    if (!this.#ready('fuse', 0.1)) return;
+    const o = this.#out(null, 0.2);
+    [0, 0.09].forEach((t) => this.#hiss(o, { t, dur: 0.05, type: 'bandpass', from: 2600 + Math.random() * 900, to: 1500, q: 4 }));
+    this.#tone(o, { t: 0.05, dur: 0.5, type: 'triangle', from: 660, to: 655, vol: 0.4 });
+    this.#tone(o, { t: 0.17, dur: 0.6, type: 'triangle', from: 990, to: 985, vol: 0.35 });
+  }
+  /** Something in a flat is opened: a drawer slides, a door creaks, a fridge comes off its seal. */
+  drawer(kind: string, pos: Spot) {
+    if (!this.#ready('drawer')) return;
+    const o = this.#out(pos, 0.34, 14), k = 0.85 + Math.random() * 0.3;
+    if (kind === 'fridge') { this.#hiss(o, { dur: 0.12, from: 900 * k, to: 200 }); [0.1, 0.17, 0.27].forEach((t) => this.#tone(o, { t: t + Math.random() * 0.03, dur: 0.09, type: 'triangle', from: 2300 * k + Math.random() * 700, to: 2200, vol: 0.1 })); return; }
+    if (['rack', 'drawers', 'nightstand', 'dresser'].includes(kind)) { this.#hiss(o, { dur: 0.3, type: 'bandpass', from: 500 * k, to: 1100 * k, q: 1.2, vol: 0.8 }); this.#tone(o, { t: 0.27, dur: 0.1, from: 170 * k, to: 80, vol: 0.7 }); return; }
+    this.#hiss(o, { dur: 0.05, type: 'bandpass', from: 1900, to: 900, q: 3 });
+    this.#tone(o, { t: 0.05, dur: 0.42, type: 'sawtooth', from: 330 * k, to: 520 * k, vol: 0.07, attack: 0.1 });
+    this.#hiss(o, { t: 0.05, dur: 0.4, type: 'bandpass', from: 700 * k, to: 1300 * k, q: 5, vol: 0.5 });
+  }
+  /** Landing hard, harder the more it hurts. */
+  fell(hurt: number) {
+    if (!this.#ready('fell', 0.2)) return;
+    const k = Math.min(1, hurt / 80), o = this.#out(null, 0.25 + 0.2 * k);
+    this.#tone(o, { dur: 0.28, from: 120 - 30 * k, to: 34 });
+    this.#hiss(o, { dur: 0.16 + 0.1 * k, from: 1300 + Math.random() * 500, to: 180, vol: 0.8 });
+    if (k > 0.35) this.#hiss(o, { t: 0.03, dur: 0.05, type: 'bandpass', from: 1700, to: 800, q: 4 });
+  }
+  /** Diógenes at work. */
+  wrench(pos: Spot) {
+    if (!this.#ready('wrench', 0.3)) return;
+    const o = this.#out(pos, 0.2, 24), k = 0.8 + Math.random() * 0.5, n = 1 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) { this.#hiss(o, { t: i * 0.085, dur: 0.035, type: 'bandpass', from: 3000 * k, to: 1800, q: 5 }); this.#tone(o, { t: i * 0.085, dur: 0.12, type: 'triangle', from: 1250 * k, to: 1180 * k, vol: 0.14 }); }
+  }
+  spark(pos: Spot) { if (this.#ready('spark', 0.15)) this.#hiss(this.#out(pos, 0.16, 26), { dur: 0.08 + Math.random() * 0.14, type: 'highpass', from: 2600 + Math.random() * 2000, to: 5200, q: 2 }); }
   title(kind: Title) {
     if (!this.#ready(`title ${kind}`, 2) || this.#play(kind)) return;
     if (kind !== 'wave' && kind !== 'won' && kind !== 'bossTitle') return;

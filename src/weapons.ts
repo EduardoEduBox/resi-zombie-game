@@ -3,7 +3,7 @@ import { makeArm, makeGun, makeGunSet, type GunSet } from './guns.ts';
 import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
-import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, noRounds, rightOf, secondaryOf, suppliesOf, xOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, magOf, noRounds, rightOf, secondaryOf, suppliesOf, xOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { BALL } from './sim/ball.ts';
 import { Shells } from './shells.ts';
 import { PIN, handsFull, makeThrower, poseHands } from './throw.ts';
@@ -58,6 +58,8 @@ export class Weapons {
   ammo = fullLoad();
   grenades = 0;
   secondary = noRounds(); // for the second triggers
+  extended = false; // the submachine gun has the long magazine
+  burdened = false; // a fuse in one hand leaves only the pistol and the knife
   current: WeaponKind = FIRST;
   picked: WeaponKind | null = null; // chosen with the wheel or a number key, but not in hand before the click
   pickT = 0;      // seconds left for that click
@@ -153,6 +155,7 @@ export class Weapons {
     this.picked = null;
     if (k === this.current) return;
     if (k !== 'knife' && !this.has(k)) { this.game.hud.toast(`Você ainda não tem: ${WEAPONS[k].name}`); return; }
+    if (this.burdened && k !== 'knife' && k !== FIRST) { this.game.hud.toast('Com o fusível na mão, só dá para usar a pistola'); return; }
     this.current = k;
     this.swing = null;
     this.game.audio.hush();
@@ -194,7 +197,7 @@ export class Weapons {
     const { gun } = this;
     if (!gun || this.throwing) return;
     const a = this.ammo[gun], d = WEAPONS[gun];
-    if (this.reloading > 0 || a.mag >= d.mag || a.reserve <= 0) return;
+    if (this.reloading > 0 || a.mag >= magOf(gun, this.extended) || a.reserve <= 0) return;
     this.reloading = d.reload;
     this.due = 0;
     this.game.audio.reload(gun);
@@ -307,7 +310,7 @@ export class Weapons {
           if (a.mag < d.mag && a.reserve > 0) { this.reloading = d.reload; this.game.audio.reload(gun); }
           else { this.reloading = 0; this.rack = CHAMBER; this.pace = d.rate; this.game.audio.cycle(gun, d.rate, CHAMBER); }
         } else {
-          const n = Math.min(d.mag - a.mag, a.reserve);
+          const n = Math.min(magOf(gun, this.extended) - a.mag, a.reserve);
           a.mag += n; a.reserve -= n;
           this.reloading = 0;
         }
@@ -499,7 +502,7 @@ export class Weapons {
 
   #pose(dt: number) {
     const p = this.game.player, { gun } = this;
-    this.view.visible = p.tp < 0.4 && p.alive && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
+    this.view.visible = p.tp < 0.4 && p.alive && !this.game.storyView?.filming && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
     for (const n of GUNS) this.fp[n].visible = this.tp[n].visible = n === gun;
     this.knife.visible = !gun;
     p.knife.visible = !gun && !handsFull(this.throwT);

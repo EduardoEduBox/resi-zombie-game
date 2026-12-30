@@ -9,6 +9,7 @@ import type { FogEvent } from './sim/fog.ts';
 import type { RainEvent } from './sim/rain.ts';
 import { flyGrenade, type Grenade } from './sim/grenades.ts';
 import type { Drop } from './sim/pickups.ts';
+import { onMission, type StoryState } from './sim/story.ts';
 import { TICK, VIEW_DELAY, decodeSnapshot, encodeMove, type Message, type Score, type Snapshot } from './sim/protocol.ts';
 import type { ZombieState } from './sim/types.ts';
 import type { Triple } from './sim/util.ts';
@@ -45,6 +46,8 @@ export class Online {
   began = 0; // when this game began, on the server's clock
   fog: FogEvent | null = null;
   rain: RainEvent | null = null;
+  /** The mission. The server sends it as soon as one has joined. */
+  story: { state: StoryState };
   seq = 0;
   sendT = 0;
   reportedRolling = false;
@@ -58,6 +61,7 @@ export class Online {
     this.net = net;
     this.code = code;
     this.id = you;
+    this.story = { state: structuredClone(game.story.state) }; // the one of a game that has just begun
     this.pickups = { list: pickups.map(({ k, ...p }) => ({ ...p, kind: k })) };
   }
 
@@ -111,7 +115,7 @@ export class Online {
     if (why === 'revive') { weapons.restock(); game.hud.toast('Você voltou à luta'); return; }
     weapons.reset();
     player.torch = false; // a new game begins by day
-    if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); }
+    if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); game.storyView.reset(); }
   }
 
   hurt({ n, hp, armor, from, knock, lift }: Message<'hurt'>) {
@@ -121,10 +125,11 @@ export class Online {
     player.armor = armor;
     player.feel(n, from && { x: from[0], y: from[1], z: from[2] }, knock, lift);
     if (player.alive) return;
-    hud.banner('Você caiu', this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
+    hud.banner('Você caiu', onMission(this.story.state) ? 'Você volta na próxima etapa da missão' : this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
     this.game.audio.title('fallen');
   }
 
+  tell({ s }: Message<'story'>) { this.story.state = s; }
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
   mark({ head, kill }: Message<'mark'>) { this.game.weapons.landed(head, kill); }
   got({ k }: Message<'got'>) { this.game.player.collect(k); }
@@ -222,6 +227,9 @@ export class Online {
   cut({ blow, origin, dir }: Cut) { this.net.send({ t: 'cut', b: blow, o: round(origin), d: round(dir), at: this.viewTime }); }
 
   toss(origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'toss', o: origin.toArray(), d: dir.toArray() }); }
+
+  /** E, for this drawer if it is for one. */
+  use(n?: number) { this.net.send({ t: 'use', n }); }
 
   /** The second trigger of a gun. */
   second(gun: GunKind, origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'second', w: gun, o: round(origin), d: round(dir) }); }

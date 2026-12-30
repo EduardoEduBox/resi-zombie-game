@@ -63,10 +63,14 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Zombie and player looks | `src/characters.ts` |
 | Field of view before a player changes it, and how much aiming narrows it | `settings` in `src/main.ts`, `AIM_ZOOM` in `src/player.ts` |
 | How bodies fall: joints, gravity, how many at once | the constants and `LIMBS` in `src/ragdoll.ts`, `BLOW` in `src/zombies.ts` |
+| The mission Apagão: times, fuses, points, how rain and darkness come, how often the power fails later | `STORY`, `DUSK` and `OUTAGE` in `src/sim/story.ts` |
+| How fast zombies climb walls | `SCALE` in `src/sim/zombies.ts` |
+| How much a fall hurts | `FALL` in `src/sim/fall.ts` |
+| Lightning on roofs: wait, warning, reach, damage | `BOLT` in `src/sim/storm.ts` |
 | Wave size and mix, also per number of players | `Waves.roster` and `Waves.start` in `src/sim/waves.ts` |
 | Minutes of day, sunset, night and dawn, and which one a game begins with | `MINUTES` and `START` in `src/sim/daytime.ts` |
 | Fog delay, chance, duration, cooldown and movement | `FOG` in `src/sim/fog.ts` |
-| Which street lamps work, flicker or stay dark in each game, and which spark | `breakLamps` in `src/sim/lamps.ts` |
+| Which street lamps work, flicker or stay dark once lightning has struck the generator, and which spark | `breakLamps` in `src/sim/lamps.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
 | Size of the health, armor, flashlight and ammo plates | `--plate-size` in `src/style.css` |
 | Size and place of the buttons on a touch screen | the `Touch screens` part of `src/style.css`, in `--u` |

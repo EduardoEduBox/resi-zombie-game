@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Faces, madeOf, type Space } from './lowpoly.ts';
 import { Aged, type Finish } from './weathering.ts';
-import { DOOR_WALL, OPENINGS, OUTLINE, PLAN, SHELL, WINDOWS, around, innerRim, level, lift, type Edge, type Rect, type Rim } from './sim/building.ts';
+import { DOOR_WALL, OPENINGS, PLAN, SHELL, STEEL, TANKS, TOWER, WINDOWS, around, grown, innerRim, level, lift, without, type Edge, type Rect, type Rim } from './sim/building.ts';
 import type { Triple } from './sim/util.ts';
+import type { Pane } from './windows.ts';
 
 // The outside of the building one can enter, as in the approved model, and the ground of its lot. What is
 // solid about it is in src/sim/building.ts, the inside in src/hall.ts.
@@ -24,16 +25,6 @@ type Kind = keyof typeof WALL;
 const KINDS: Kind[] = ['f', 's', 's', 'r', 's', 's', 'b', 'bs', 'bp', 'bs', 'b', 's', 's', 'r', 's', 's', 'f', 'fs', 'fw', 'fs'];
 
 const ROWS = [2.34, 5.07, 7.76, 10.44].map((y, k) => y + lift(k)), BAND = 11.4 + lift(4), TALL = 1.28; // middle of the windows at the sides, and their height
-
-const normals = OUTLINE.map(([u, v], i) => {
-  const [p, q] = OUTLINE[(i + 1) % OUTLINE.length], du = p - u, dv = q - v, l = Math.hypot(du, dv);
-  return [-dv / l, du / l];
-});
-/** The outline, moved outwards by this much. */
-const grown = (o: number) => OUTLINE.map(([u, v], i) => {
-  const p = normals[(i + normals.length - 1) % normals.length], n = normals[i];
-  return [u + o * (p[0] + n[0]), v + o * (p[1] + n[1])];
-});
 
 const plain: Space = (u, y, v) => [u, y, v];
 /** A wall across the building, looking in and looking out. */
@@ -58,10 +49,31 @@ function ring(out: Faces, o: number, i: number, y0: number, y1: number, color: (
   }
 }
 
+type Window = [wall: Space, middle: number, y: number, width: number, panes: string[]];
+/** The windows of one side, on the wall and in its recess. */
+function sideWindows(s: number): Window[] {
+  const w = side(s, hw), c = side(s, ix), D = GLASS, G = GREY, T = TEAL, C = CREAM;
+  return ROWS.flatMap((y, r): Window[] => {
+    const top = r === 3;
+    return [
+      [w, -7.64, y, 1.27, top ? [D, T] : [G, D]], [w, -3.29, y, 1.13, r === 1 ? [C, C] : [G, G]], [c, -1.14, y, 1.85, [D, D, D]],
+      [c, 1.46, y, 1.36, [D, D]], [w, 3.27, y, 1.09, [D, D]], [w, 7.63, y, 1.28, top ? [T, T] : [D, G]],
+    ];
+  });
+}
+/** From where to where each pane goes. */
+function panesIn(a: number, y: number, w: number, n: number) {
+  const gap = 0.07, pw = (w - gap * (n + 1)) / n, b = y - TALL / 2;
+  return Array.from({ length: n }, (_, i) => { const x = a - w / 2 + gap + i * (pw + gap); return [x, x + pw, b + gap, b + TALL - gap] as const; });
+}
+const corners = (m: Space, a: number, b: number, lo: number, hi: number, d: number): Pane => [m(a, lo, d), m(b, lo, d), m(b, hi, d), m(a, hi, d)];
+/** Where light shines through the windows, for each window its panes, in the axes of the building. */
+export const panesOf = () => [1, -1].flatMap((s) => sideWindows(s).map(([m, a, y, w, panes]) => panesIn(a, y, w, panes.length).map((p) => corners(m, ...p, 0.106))));
+
 function window(out: Faces, m: Space, a: number, y: number, w: number, panes: string[]) {
-  const l = a - w / 2, b = y - TALL / 2, n = panes.length, gap = 0.07, pw = (w - gap * (n + 1)) / n;
+  const l = a - w / 2, b = y - TALL / 2, n = panes.length;
   out.box(m, l, l + w, b, b + TALL, 0, 0.08, FRAME);
-  panes.forEach((c, i) => { const x = l + gap + i * (pw + gap); out.plate(m, x, x + pw, b + gap, b + TALL - gap, 0.1, c); });
+  panesIn(a, y, w, n).forEach((p, i) => out.plate(m, ...p, 0.1, panes[i]));
   if (n === 3) out.box(m, l, l + w, b + TALL - 0.24, b + TALL - 0.19, 0.09, 0.12, FRAME);
   out.box(m, l - 0.06, l + w + 0.06, b - 0.1, b, 0, 0.16, SILL); // sill
 }
@@ -98,16 +110,21 @@ function buildFacade() {
   ring(out, 0.45, 0, 0, 0.12, () => TAN);
 
   const R = grown(-0.2).map(([u, v]) => new THREE.Vector2(u, v));
-  for (const f of THREE.ShapeUtils.triangulateShape(R, [])) {
-    let [a, b, c] = f.map((i) => R[i]);
+  // Not under the tower, where the stairs come up.
+  const { half: tw, back: t0, front: t1, top: tt, door } = TOWER, hole = [[-tw, t0], [-tw, t1], [tw, t1], [tw, t0]].map(([u, v]) => new THREE.Vector2(u, v)), all = [...R, ...hole];
+  for (const f of THREE.ShapeUtils.triangulateShape(R, [hole])) {
+    let [a, b, c] = f.map((i) => all[i]);
     if ((b.y - a.y) * (c.x - a.x) < (b.x - a.x) * (c.y - a.y)) [b, c] = [c, b];
     out.tri([a.x, roof, a.y], [b.x, roof, b.y], [c.x, roof, c.y], ROOF);
   }
-  // The tower on the roof, and the low walls that divide it.
-  out.box(plain, -1.95, 1.95, roof, H + 1.4, -1.95, 1.95, { s: SLATE, b: RED, t: ROOF }, true);
-  out.box(plain, -2.05, 2.05, H + 1.4, H + 1.55, -2.05, 2.05, { s: CAP, t: ROOF }, true);
-  out.box(plain, -0.14, 0.14, roof, H + 0.4, -iz + 0.34, iz - 0.34, { s: SLATE, t: CAP }, true);
-  out.box(plain, -ix + 0.34, ix - 0.34, roof, H + 0.22, -0.14, 0.14, { s: SLATE, t: CAP }, true);
+  // The tower on the roof with its door, and the low kerbs that divide it.
+  for (const s of [-1, 1]) out.plate(side(s, tw), ...(s > 0 ? [-t1, -t0] as const : [t0, t1] as const), roof, tt - 0.15, 0, SLATE);
+  out.plate(behind(t0), -tw, tw, roof, tt - 0.15, 0, RED);
+  for (const r of around(tw, roof, tt - 0.15, [{ half: door.half, y0: roof, y1: roof + door.height }])) out.plate(facing(t1), r.u0, r.u1, r.y0, r.y1, 0, SLATE);
+  out.box(plain, -tw - 0.1, tw + 0.1, tt - 0.15, tt, t0 - 0.1, t1 + 0.1, { s: CAP, t: ROOF }, true);
+  out.box(plain, -door.half - 0.35, door.half + 0.35, roof + door.height + 0.1, roof + door.height + 0.18, t1, t1 + 0.55, CAP, true);
+  for (const [a, b] of [[-iz + 0.34, t0], [t1 + 0.9, iz - 0.34]]) out.box(plain, -0.14, 0.14, roof, roof + 0.14, a, b, { s: SLATE, t: CAP }, true);
+  for (const [a, b] of [[-ix + 0.34, -tw], [tw, STEEL.over - 0.1]]) out.box(plain, a, b, roof, roof + 0.14, -0.14, 0.14, { s: SLATE, t: CAP }, true);
 
   // The slot with the entrance: lintel, joint, floor, and a block on either side.
   out.box(plain, -slot, slot, PLAN.balcony.top, H - 0.15, iz, iz + 0.4, WALL.fw, true);
@@ -117,18 +134,11 @@ function buildFacade() {
   balcony(out);
 
   for (const s of [1, -1]) {
-    const w = side(s, hw), c = side(s, ix), D = GLASS, G = GREY, T = TEAL, C = CREAM;
+    const w = side(s, hw), c = side(s, ix);
     for (const [a, b] of [[-hl, -recess], [recess, hl]]) out.box(w, a, b, BAND, H - 0.15, 0, 0.12, SIDE);
     for (const a of [-5.43, 5.41]) out.box(w, a - 1.575, a + 1.575, 0.6, BAND, 0, 0.06, RED);
-    ROWS.forEach((y, r) => {
-      const top = r === 3;
-      window(out, w, -7.64, y, 1.27, top ? [D, T] : [G, D]);
-      window(out, w, -3.29, y, 1.13, r === 1 ? [C, C] : [G, G]);
-      window(out, c, -1.14, y, 1.85, [D, D, D]);
-      window(out, c, 1.46, y, 1.36, [D, D]);
-      window(out, w, 3.27, y, 1.09, [D, D]);
-      window(out, w, 7.63, y, 1.28, top ? [T, T] : [D, G]);
-    });
+    for (const [m, a, y, wide, panes] of sideWindows(s)) window(out, m, a, y, wide, panes);
+    if (s > 0) continue; // the steel stairs stand there
     // The barred window with washing hung out below it.
     for (let i = 0; i < 6; i++) { const y = ROWS[1] - 0.52 + i * 0.19; out.box(c, -2.03, -0.25, y, y + 0.05, 0.16, 0.2, FRAME); }
     const hung = lift(1);
@@ -181,11 +191,57 @@ function buildGround(edges: Edge[]) {
   return out.geometry();
 }
 
-/** A rectangle less another one, in up to four pieces. */
-function without(a: Rect, b: Rect): Rect[] {
-  const u0 = Math.max(a.u0, b.u0), u1 = Math.min(a.u1, b.u1), v0 = Math.max(a.v0, b.v0), v1 = Math.min(a.v1, b.v1);
-  if (u0 >= u1 || v0 >= v1) return [a];
-  return [{ ...a, v1: v0 }, { ...a, v0: v1 }, { u0: a.u0, u1: u0, v0, v1 }, { u0: u1, u1: a.u1, v0, v1 }].filter((r) => r.u1 - r.u0 > 1e-6 && r.v1 - r.v0 > 1e-6);
+/** Steel stairs in the recess on the right, and what stands on the roof. */
+export const steelShape = () => madeOf('metal', { concrete: [STEP], paint: [RAIL, TANK, TANK_LID] }, buildSteel);
+const RAIL = '#8b3a2c', BEAM = '#4a4e52', GRATE = '#6b7074', STEP = '#a59d92', TANK = '#2f6f9f', TANK_LID = '#3b83b8';
+function buildSteel() {
+  const out = new Faces(), { u0, u1, mid: m, v0, v1, turns, rise, top, rail, over } = STEEL, edge = ix - 0.33, steps = 8, deep = (2 * v0) / steps;
+  /** Sheet metal under a handrail, from one point to another along v. `lift` over the steps, so that dirt and light fall through. */
+  const railing = (u: number, a: number, ya: number, b: number, yb: number) => {
+    const w = 0.02, at = (v: number, h: number, d: number): Triple => [u + d, (v === a ? ya : yb) + h, v];
+    for (const [h0, h1, color, t] of [[0.12, rail - 0.12, RAIL, w], [rail - 0.05, rail, BEAM, 0.032]] as const) for (const s of [-1, 1]) {
+      const q = [at(a, h0, s * t), at(b, h0, s * t), at(b, h1, s * t), at(a, h1, s * t)] as const;
+      if ((b > a) === (s < 0)) out.quad(q[0], q[1], q[2], q[3], color); else out.quad(q[1], q[0], q[3], q[2], color);
+      if (s > 0) for (const [h, up] of [[h1, true], [h0, false]] as const) { const p = [at(a, h, t), at(b, h, t), at(b, h, -t), at(a, h, -t)] as const; if ((b > a) === up) out.quad(p[0], p[1], p[2], p[3], color); else out.quad(p[1], p[0], p[3], p[2], color); }
+    }
+    for (const [v, y] of [[a, ya], [b, yb]]) out.box(plain, u - 0.03, u + 0.03, y, y + rail, v - 0.03, v + 0.03, BEAM, true);
+  };
+  const across = (v: number, a: number, b: number, y: number) => { out.box(plain, a, b, y + 0.12, y + rail - 0.12, v - 0.02, v + 0.02, RAIL, true); out.box(plain, a, b, y + rail - 0.05, y + rail, v - 0.032, v + 0.032, BEAM, true); };
+  const landing = (y: number, a: number, b: number) => { out.box(plain, u0, u1, y - 0.07, y, a, b, { s: BEAM, t: GRATE }, true); };
+  /** A flight along v; `to` is 1 towards the front. */
+  const flight = (a: number, b: number, y: number, to: 1 | -1) => {
+    for (let i = 0; i < steps; i++) { const w = -to * v0 + to * i * deep, h = y + ((i + 0.5) * rise) / steps; out.box(plain, a + 0.04, b - 0.04, h - 0.035, h + 0.01, Math.min(w, w + to * deep), Math.max(w, w + to * deep), { s: BEAM, t: GRATE }, true); }
+    for (const u of [a + 0.02, b - 0.02]) for (const s of [-1, 1]) { // the beams they lie on
+      const p: Triple[] = [[u + s * 0.02, y - 0.16, -to * v0], [u + s * 0.02, y + rise - 0.16, to * v0], [u + s * 0.02, y + rise + 0.04, to * v0], [u + s * 0.02, y + 0.04, -to * v0]];
+      if ((to > 0) === (s < 0)) out.quad(p[0], p[1], p[2], p[3], BEAM); else out.quad(p[1], p[0], p[3], p[2], BEAM);
+    }
+  };
+  for (let k = 0; k < turns; k++) {
+    const y = 2 * rise * k, h = y + rise, n = h + rise;
+    flight(m, u1, y, -1); flight(u0, m, h, 1); landing(h, -v1, -v0); landing(n, v0, v1);
+    railing(u1, v0, y, -v0, h); railing(u1, -v0, h, -v1, h); railing(u1, v0, n, v1, n); railing(m, v0, y, -v0, h); railing(m, -v0, h, v0, n);
+    across(-v1, hw, u1, h); across(v1, hw, u1, n);
+  }
+  across(v0, m, u1, top);
+  for (const [u, v] of [[u1, -v1], [u1, -v0], [u1, v0], [u1, v1], [u0, -v0], [u0, v0]]) out.box(plain, u - 0.06, u + 0.06, 0, top, v - 0.06, v + 0.06, BEAM, true);
+  out.box(plain, u0, u1 + 0.35, -0.1, 0.02, v0 - 0.1, v1 + 0.1, STEP, true);
+  // Closed below, so that nobody hides there.
+  for (let i = 0; i < 12; i++) { const a = -v1 + (i * (v1 + v0)) / 12, b = a + (v1 + v0) / 12 - 0.03, h = Math.min(rise, rise * (v0 - b) / (2 * v0)) - 0.05; if (h > 0.05) out.box(plain, u1 - 0.02, u1 + 0.02, 0, h, a, b, i % 5 === 3 ? BEAM : GRATE, true); }
+  out.box(plain, u0, m, 0, 2 * rise - 0.08, v0 - 0.02, v0 + 0.02, GRATE, true); out.box(plain, ix, u1, 0, rise - 0.08, -v1 - 0.02, -v1 + 0.02, GRATE, true);
+  // Over the parapet and down again.
+  out.box(plain, edge, u0, top - 0.06, top, v0, v1, { s: BEAM, t: GRATE }, true);
+  for (let i = 0; i < 3; i++) { const h = ((top - roof) * (i + 0.6)) / 3, w = (edge - over) / 3; out.box(plain, over + i * w, over + (i + 1) * w, roof, roof + h, v0, v1, STEP, true); }
+  for (const { u, v, r, h } of TANKS) {
+    const ring = (i: number, k: number, y: number): Triple => { const a = (i * Math.PI) / 6; return [u + Math.cos(a) * r * k, roof + y, v - Math.sin(a) * r * k]; };
+    for (let i = 0; i < 12; i++) {
+      out.quad(ring(i, 0.88, 0.1), ring(i + 1, 0.88, 0.1), ring(i + 1, 1, h * 0.72), ring(i, 1, h * 0.72), TANK, 0.94 + 0.1 * (i % 2));
+      out.quad(ring(i, 1.05, h * 0.72), ring(i + 1, 1.05, h * 0.72), ring(i + 1, 1.05, h * 0.8), ring(i, 1.05, h * 0.8), TANK_LID);
+      out.quad(ring(i, 1.05, h * 0.8), ring(i + 1, 1.05, h * 0.8), ring(i + 1, 0.4, h), ring(i, 0.4, h), TANK_LID, 0.96 + 0.06 * (i % 3));
+      out.tri(ring(i, 0.4, h), ring(i + 1, 0.4, h), [u, roof + h, v], TANK_LID);
+    }
+    out.box(plain, u - r, u + r, roof, roof + 0.1, v - r, v + r, STEP, true);
+  }
+  return out.geometry();
 }
 
 /** What closes the gate and the windows of the hall while nobody is close enough to look in. */
@@ -193,6 +249,9 @@ export const shutShape = () => madeOf('glass', {}, buildShut);
 function buildShut() {
   const out = new Faces(), dark = '#1c2126', g = OPENINGS[0];
   out.plate(facing(iz - 0.12), -g.half, g.half, 0, g.y1, 0, dark);
+  out.plate(facing(TOWER.front - 0.1), -TOWER.door.half, TOWER.door.half, roof, roof + TOWER.door.height, 0, dark);
   for (const h of WINDOWS) out.plate(facing(PLAN.outer - 0.06), -h.half, h.half, h.y0, h.y1, 0, dark);
   return out.geometry();
 }
+/** The light of the hall behind them. */
+export const litShut = (): Pane[] => [corners(facing(iz - 0.12), -OPENINGS[0].half, OPENINGS[0].half, 0, OPENINGS[0].y1, 0.006), ...WINDOWS.map((h) => corners(facing(PLAN.outer - 0.06), -h.half, h.half, h.y0, h.y1, 0.006))];

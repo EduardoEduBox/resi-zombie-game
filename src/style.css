@@ -1274,6 +1274,100 @@ h3 {
   opacity: 1;
 }
 
+#fuses {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+#fuses i {
+  width: 12px;
+  height: 26px;
+  border: 2px solid #fff8;
+  border-radius: 4px;
+}
+
+#fuses i[data-is=held] {
+  border-color: var(--lamp);
+}
+
+#fuses i[data-is=lies] {
+  border-color: #ff6a4d;
+}
+
+#fuses i[data-is=placed] {
+  border-color: #fff;
+  background: #2fdc6a;
+}
+
+#work {
+  width: 280px;
+  height: 8px;
+  margin: 8px auto 0;
+}
+
+.top:has(#fuses:not([hidden])) #waveNote {
+  max-width: min(460px, 42vw);
+}
+
+/* Everyone watches something happen: only the picture and the title. */
+body.film #hud > :not(#banner, #vignette) {
+  opacity: 0 !important;
+}
+
+body.film #hud::before,
+body.film #hud::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9%;
+  background: #000;
+}
+
+body.film #hud::after {
+  inset: auto 0 0;
+}
+
+#speech {
+  position: absolute;
+  bottom: 27.5%;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: min(720px, 62vw);
+  padding: 8px 16px;
+  background: #0b0d10c4;
+  border-radius: 6px;
+  font-size: 19px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+#speech b {
+  margin-right: .5em;
+  color: var(--lamp);
+}
+
+#prompt {
+  position: absolute;
+  top: 57%;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+  background: #0b0d10b8;
+  border-radius: 6px;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+:is(#speech, #prompt, #fuses, #work)[hidden] {
+  display: none;
+}
+
 #warn {
   position: absolute;
   top: 40%;
@@ -1898,6 +1992,33 @@ body:not([data-online]) #scores {
 
 [data-touch] #toast {
   bottom: 20%;
+}
+
+[data-touch] #speech {
+  bottom: 29%;
+  max-width: 46vw;
+  padding: calc(5 * var(--u)) calc(10 * var(--u));
+  font-size: calc(13 * var(--u));
+}
+
+[data-touch] #prompt {
+  padding: calc(9 * var(--u)) calc(16 * var(--u));
+  border: 1px solid var(--gold);
+  font-size: calc(14 * var(--u));
+  pointer-events: auto;
+}
+
+[data-touch] #prompt kbd {
+  display: none;
+}
+
+[data-touch] #fuses i {
+  width: calc(8 * var(--u));
+  height: calc(16 * var(--u));
+}
+
+[data-touch] #work {
+  width: calc(200 * var(--u));
 }
 
 [data-touch] #warn {

@@ -40,6 +40,8 @@ Between the car park and the buildings west of it, around x -28, z -14. It belon
 - `YARD` in `src/sim/building.ts` is what is cut out of the scan for it: the old court, which floated, its frame and the hoops.
 - `src/sim/court.ts` holds the measures: `COURT`, the pieces of `WALLS` with gaps between them, `GOALS`, and the trees, poles and
   motorbikes along the road. `src/court.ts` draws them, with the painted floor as a texture made in the browser.
+- `FENCES` tells the paths where the wall is, which is too thin for the cells. `nav.ledges` are the places where the horde gets over it
+  (state `vault`, each type with a motion of its own in `src/sim/pose.ts`), if that is shorter than through a gap. The Bull and Diógenes take the gaps.
 - The nets are not solid. Only the ball bounces off them, and off the bar of a goal, in `src/sim/ball.ts`.
 - `Ball` runs in the host like grenades do. `BALL` has its numbers. It lies still, and costs next to nothing, until something touches it.
 
@@ -52,8 +54,11 @@ Between the car park and the buildings west of it, around x -28, z -14. It belon
 - `world.wide` is the same grid for the Bull (`nav.roomy`): no way into the buildings, and narrow places cost extra. They
   are not closed, because that cuts the map apart: east of the wall there would be a refuge.
 - Zombies climb ledges and cars up to `CLIMB` and fall up to `DROP`.
-- Rooftops and the woods are out of their reach. Players who stay there lose health after 5 seconds, so that
+- The roofs of the blocks can be reached: by the stairs in the hall, by the steel stairs outside, and by zombies straight up the walls
+  (`nav.wallAt`). Other rooftops, cars and the woods are out of their reach. Players who stay there lose health after 5 seconds, so that
   they are not a refuge.
+- A fall of more than `FALL.free` hurts (`src/sim/fall.ts`): by the page alone, by the server in a room. While it rains, lightning strikes
+  whoever stays on a roof, after a warning (`src/sim/storm.ts`).
 - Place things with `nav.nearestOpen` and `nav.heightAt`, so that they do not end up in a wall or on a roof. Pass the
   height of whoever they belong to: in the building it tells the storey.
 

@@ -80,6 +80,8 @@ export class Daylight {
   torch = 0;
   /** How bright the minimap is at this time of day. */
   map = 0;
+  /** How dark the time of day is, from 0 to 1, whatever the weather: rain and fog hide the stars, but no lamp goes by that. */
+  dark = 0;
   /** How bright it is outside. */
   bright = new THREE.Color();
   #frame = 0;
@@ -169,12 +171,13 @@ export class Daylight {
     const a = readyFor(lookA), b = readyFor(lookB), k = THREE.MathUtils.smoothstep(share, from, to);
     u.sky.value.forEach((c, n) => c.lerpColors(a.sky[n], b.sky[n], k));
     u.sky.value.forEach((c) => c.lerp(u.sky.value[3], mist * 0.9).lerp(OVERCAST, rain * 0.6));
-    u.stars.value = lerp(a.stars, b.stars, k) * (1 - mist) * (1 - rain);
+    this.dark = lerp(a.stars, b.stars, k);
+    u.stars.value = this.dark * (1 - mist) * (1 - rain);
     fog.color.copy(u.sky.value[3]).convertSRGBToLinear();
     fog.density = lerp(lerp(a.fog, b.fog, k), 0.13, mist) * (1 + 0.6 * rain);
     hemi.color.lerpColors(a.above, b.above, k).multiplyScalar(1 - 0.3 * rain);
     hemi.groundColor.lerpColors(a.below, b.below, k).multiplyScalar(1 - 0.3 * rain);
-    hemi.intensity = 1 + 2 * flash; // lightning lights everything outside for a moment
+    hemi.intensity = 1 + 2 * flash + (look.plain ? rain * this.dark : 0); // lightning lights everything outside for a moment; the plain night has no lamps, so rain must not take the rest
     light.color.lerpColors(a.light, b.light, k).multiplyScalar(1 - 0.7 * rain);
     shared.envHigh.value.copy(u.sky.value[1]).convertSRGBToLinear();
     shared.envLow.value.copy(u.sky.value[2]).convertSRGBToLinear();

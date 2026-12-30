@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
-import { OPENINGS, PLAN, SHELL, SITES, WINDOWS, clearLots, floorOf } from '../src/sim/building.ts';
+import { OPENINGS, PLAN, SHELL, SITES, TOWER, WINDOWS, clearLots, floorOf, riseOf } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
@@ -19,21 +19,21 @@ const [SITE] = SITES, { toLocal, toWorld } = SITE; // most is tried in the first
 let map: Collision;
 before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
 
-const rise = PLAN.steps * PLAN.riser, last = PLAN.storeys - 1, flight = (PLAN.half + PLAN.mid) / 2, rest = (PLAN.landing + PLAN.back) / 2;
+const last = PLAN.storeys - 1, attic = PLAN.storeys, flight = (PLAN.half + PLAN.mid) / 2, rest = (PLAN.landing + PLAN.back) / 2;
 /** Places in the building's own axes. */
-const STREET: Triple = [0, 0, SHELL.hl + 0.75], TOP: Triple = [0.5, floorOf(last), PLAN.front - 1.2];
-/** The way from the street to the top storey, corner by corner. */
+const STREET: Triple = [0, 0, SHELL.hl + 0.75], TOP: Triple = [0.5, floorOf(last), PLAN.front - 1.2], ROOF: Triple = [0, floorOf(attic), TOWER.front + 1];
+/** The way from the street to the roof, corner by corner. */
 const WAY: Triple[] = [STREET, [0, floorOf(0), PLAN.gateWall - 0.9]];
-for (let k = 0; k < last; k++) {
-  const y = floorOf(k);
-  WAY.push([flight, y, PLAN.stairs + 0.6], [flight, y + rise, rest], [-flight, y + rise, rest], [-flight, y + PLAN.storey, PLAN.stairs + 0.6]);
+for (let k = 0; k <= last; k++) {
+  const y = floorOf(k), rise = riseOf(k);
+  WAY.push([flight, y, PLAN.stairs + 0.6], [flight, y + rise, rest], [-flight, y + rise, rest], [-flight, y + 2 * rise, PLAN.stairs + 0.6]);
 }
-WAY.push(TOP);
+WAY.push([0, floorOf(attic), TOWER.inner - 0.6]);
 
 /** The player of the browser, moved by its own rules through the real map, without a browser. */
 function walker(at: Triple, { y: ground, toLocal, toWorld } = SITE) {
   const none = () => {};
-  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { fell: none, step: none, hurt: none } };
   const player = new Player(game), [x, y, z] = toWorld(...at);
   player.pos.set(x, y + 0.02, z);
   player.safe.copy(player.pos);
@@ -53,10 +53,10 @@ function walker(at: Triple, { y: ground, toLocal, toWorld } = SITE) {
   return { player, input, place, go };
 }
 
-test('a player walks from the street to the top storey and back, also at a run', () => {
+test('a player walks from the street to the roof and back, also at a run', () => {
   for (const sprint of [false, true]) {
     const { go, place } = walker(STREET);
-    for (const to of [...WAY.slice(1), ...WAY.slice(0, -1).reverse()]) assert.ok(go(to, { sprint }) < Infinity, `stuck at ${place().map((n) => n.toFixed(2))} on the way to ${to.map((n) => n.toFixed(2))}`);
+    for (const to of [...WAY.slice(1), ROOF, ...[...WAY].reverse()]) assert.ok(go(to, { sprint }) < Infinity, `stuck at ${place().map((n) => n.toFixed(2))} on the way to ${to.map((n) => n.toFixed(2))}`);
   }
 });
 
@@ -69,9 +69,9 @@ test('nobody gets through the walls, floors and ceilings', () => {
       if (t > 1.2 && a % 3 === 0) player.yaw += 0.02;
       player.update(1 / 60, { ...input, sprint: true, jump: a % 2 === 0 });
       const [u, y, v] = place(), out = v > PLAN.gateWall - 0.05;
-      if (v > SHELL.hl + 0.4) break; // out in the street
+      if (v > SHELL.hl + 0.4 || (y > SHELL.roof - 0.1 && v > TOWER.inner)) break; // out in the street or on the roof
       const where = `from ${i}, direction ${a}: ${[u, y, v].map((n) => n.toFixed(2))}`;
-      assert.ok(y > -0.4 && y < floorOf(last) + PLAN.room, `height ${where}`);
+      assert.ok(y > -0.4 && y < TOWER.ceiling, `height ${where}`);
       if (out) assert.ok(y < 2 && (v > SHELL.hl || Math.abs(u) < SHELL.slot), `outside ${where}`);
       else assert.ok(Math.abs(u) < w - 0.3 && v > back + 0.3, `inside ${where}`);
     }
@@ -104,13 +104,14 @@ test('from inside one sees out only through the gate and the windows', () => {
       const hit = map.raycast(from, dir, 200);
       const [hu, hv] = hit ? toLocal(hit.point.x, hit.point.z) : [Infinity, Infinity], hy = hit ? hit.point.y - SITE.y : Infinity;
       // The ground floor reaches further to the front than the others.
+      if (hy > SHELL.roof - 0.02 && Math.abs(hu) < PLAN.half + 0.02 && hv > PLAN.back - 0.02 && hv < TOWER.front + 0.02) continue;
       if (Math.abs(hu) < PLAN.half + 0.02 && hv > PLAN.back - 0.02 && hv < (hy < floorOf(0) + PLAN.room + 0.02 ? end : PLAN.outer) + 0.02) continue;
       /** Does it go through this opening in a wall across the building? */
       const through = (wall: number, o: { half: number; y0: number; y1: number }) => {
         const s = (wall - v) / lv, oy = y + 1.6 + h * s;
         return s > 0 && Math.abs(u + lu * s) <= o.half + 0.01 && oy > o.y0 - 0.01 && oy < o.y1 + 0.01;
       };
-      assert.ok(through(end, OPENINGS[0]) || WINDOWS.some((o) => through(PLAN.outer, o)), `a hole: from ${i} a ray gets to ${[hu, hy, hv].map((n) => n.toFixed(2))}`);
+      assert.ok(through(end, OPENINGS[0]) || through(TOWER.front, { half: TOWER.door.half, y0: SHELL.roof, y1: SHELL.roof + TOWER.door.height }) || WINDOWS.some((o) => through(PLAN.outer, o)), `a hole: from ${i} a ray gets to ${[hu, hy, hv].map((n) => n.toFixed(2))}`);
     }
   }
 });
@@ -142,7 +143,7 @@ function hunt(type: ZombieType, from: Triple, to: Triple, seconds: number, { toW
 test('every kind of zombie that fits climbs the stairs, comes down again, and goes through no wall', () => {
   // From all over the street, as the two grids of the navigation meet at the entrance.
   const streets = [-2.6, -1.1, -0.4, 0, 0.3, 0.9, 2.2].map((u, i): Triple => [u, 0, STREET[2] + (i % 3) * 0.13]);
-  for (const type of TYPE_NAMES.filter((t) => t !== 'bull')) for (const [from, to] of [...streets.map((s) => [s, TOP]), [TOP, STREET], [TOP, WAY[1]]]) {
+  for (const type of TYPE_NAMES.filter((t) => t !== 'bull')) for (const [from, to] of [...streets.map((s) => [s, TOP]), [TOP, STREET], [TOP, WAY[1]], [ROOF, TOP]]) {
     const { t, through } = hunt(type, from, to, 45);
     assert.ok(t < Infinity, `a ${type} never got from ${from.map((n) => n.toFixed(1))} to ${to.map((n) => n.toFixed(1))}`);
     assert.equal(through, 0, `a ${type} went through something`);
@@ -176,8 +177,8 @@ test('the storeys are told apart by height', () => {
     assert.ok(Math.abs(nav.floorBelow(new THREE.Vector3(x, y + PLAN.room, z)) - y) < 1e-6, 'the ceiling belongs to the storey below it');
   }
   assert.ok(nav.spawnCells.every((c) => !nav.indoors(c)), 'the horde comes from outside');
-  const y = floorOf(last), hall = toWorld(flight, y, PLAN.stairs + 0.6), over = toWorld(flight, y, PLAN.stairs - 0.2);
-  assert.ok(nav.canWalk(...flat(hall)) && !nav.canWalk(...flat(over)), 'nobody walks over the parapet of the top storey');
+  const y = floorOf(attic), hall = toWorld(flight, y, PLAN.stairs + 0.6), over = toWorld(flight, y, PLAN.stairs - 0.2);
+  assert.ok(nav.canWalk(...flat(hall)) && !nav.canWalk(...flat(over)), 'nobody walks over the parapet in the tower');
 });
 
 test('things dropped in the hall stay on its floor', () => {

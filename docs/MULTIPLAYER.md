@@ -58,6 +58,11 @@ Everyone in a room sees the same sky without the server knowing about it: `roste
 moment the current game began, and each browser works out the rest with `dayPart` from `src/sim/daytime.ts`.
 A new game in the same room begins a new day.
 
+## The mission
+
+The server runs `Story` and sends its `state` as `story`: at once when it changes, and a few times a second while Diógenes walks or works.
+Players send `use` with what they mean, and `offerFor` checks it. Someone who joins gets the state right away.
+
 ## Fog
 
 The room decides when fog starts, its duration and direction. `roster` carries the current event so that

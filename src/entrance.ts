@@ -5,6 +5,7 @@ import {
 } from './sim/entrance.ts';
 import { ROAD_SIDES } from './sim/court.ts';
 import { seeded, type Triple } from './sim/util.ts';
+import type { Pane } from './windows.ts';
 
 // Draws the entrance of the condo after photos of it. Measures and what is solid are in src/sim/entrance.ts.
 
@@ -162,7 +163,7 @@ function lodge(out: Faces, y: number) {
   // The joints of the tiles.
   for (let k = 1; k < 9; k++) for (const [m, a, b] of [[south, u0, u1], [west, v0, v1], [north, u0, u1]] as const) out.plate(m, a, b, y + k * 0.29, y + k * 0.29 + 0.012, 0.004, GROUT);
   const barred = (m: Space, a: number, b: number, lo: number, hi: number) => {
-    out.plate(m, a, b, y + lo, y + hi, 0.012, DARK);
+    pane(out, m, a, b, y + lo, y + hi, 0.012);
     for (const [c, d] of [[lo - 0.06, lo], [hi, hi + 0.06], [(lo + hi) / 2 - 0.02, (lo + hi) / 2 + 0.02]]) out.box(m, a - 0.06, b + 0.06, y + c, y + d, 0, 0.07, BAR);
     const n = Math.round((b - a) / 0.17);
     for (let i = 0; i <= n; i++) { const c = a + ((b - a) * i) / n; out.box(m, c - 0.014, c + 0.014, y + lo, y + hi, 0.03, 0.06, BAR); }
@@ -186,11 +187,18 @@ function house(out: Faces, y: number) {
     out.quad([a, low, v], [b, low, v], [b, top + ridge, mid], [a, top + ridge, mid], ROOF, s * (i % 2 ? 1.05 : 0.93));
   }
   for (const [m, a] of [[north, u0 + 0.9], [north, u0 + 3.1], [west, v0 + 1.2]] as const) {
-    out.plate(m, a, a + 1.1, y + 1, y + 2.1, 0.012, DARK);
+    pane(out, m, a, a + 1.1, y + 1, y + 2.1, 0.012);
     for (let i = 0; i <= 6; i++) out.box(m, a + i * 0.18, a + i * 0.18 + 0.03, y + 1, y + 2.1, 0.02, 0.06, BAR);
     out.box(m, a - 0.06, a + 1.17, y + 0.92, y + 1, 0, 0.1, KERB);
   }
   out.plate(west, v0 + 3.6, v0 + 4.5, y, y + 2.1, 0.02, STEEL);
+}
+
+/** Windows with light behind them, and the street lamps on the concrete poles: in the axes of the gate, at their height in the world. */
+export const SHINING: Pane[] = [];
+function pane(out: Faces, m: Space, a: number, b: number, lo: number, hi: number, d: number) {
+  out.plate(m, a, b, lo, hi, d, DARK);
+  SHINING.push([m(a, lo, d + 0.004), m(b, lo, d + 0.004), m(b, hi, d + 0.004), m(a, hi, d + 0.004)]);
 }
 
 /** A house on the street, with all that its letters stand for. */
@@ -205,7 +213,8 @@ function home(out: Faces, g: Heights, o: Home, random: () => number) {
     [...row].forEach((what, i) => {
       const c = wide * (i + 0.5) + (random() - 0.5) * 0.3, half = what === 's' ? Math.min(1.25, wide * 0.42) : what === 'd' ? 0.48 : what === 'b' ? 0.95 : 0.6, open = (lo: number, hi: number, color: string) => {
         out.box(at, c - half - 0.08, c + half + 0.08, h + hi, h + hi + 0.09, 0, 0.07, trim);
-        out.plate(at, c - half, c + half, h + lo, h + hi, 0.015, color);
+        if (color === DARK) pane(out, at, c - half, c + half, h + lo, h + hi, 0.015);
+        else out.plate(at, c - half, c + half, h + lo, h + hi, 0.015, color);
       };
       if (what === 's') { open(0, 2.5, SHUTTER); for (let j = 0; j < 12; j++) out.box(at, c - half, c + half, h + j * 0.208, h + j * 0.208 + 0.13, 0.015, 0.04, SHUTTER); }
       else if (what === 'd') { open(0, 2.15, random() < 0.5 ? BAR : BARK); out.box(at, c + half - 0.14, c + half - 0.08, h + 1, h + 1.1, 0.015, 0.06, DARK); }
@@ -254,6 +263,7 @@ function lorry(out: Faces, g: Heights) {
 }
 
 export const entranceThings = (g: Heights) => made(() => {
+  SHINING.length = 0;
   const out = new Faces(), random = seeded(41), high = (u: number, v: number): Triple => [u, g(u, v), v];
   for (const b of BARS) {
     const [p, q, r, s] = outline(b), [t0, t1] = topOf(g, b), low = Math.min(t0, t1) - b.h - 1.2, [side, top] = BAR_COLORS[b.kind];
@@ -316,6 +326,8 @@ export const entranceThings = (g: Heights) => made(() => {
     out.box(plain, u + r, u + 0.5, b + h - 2, b + h - 1.4, v - 0.18, v + 0.18, LAMP, true);
     tube(out, [u, b + h - 2.4, v], [u + 1.5, b + h - 1.9, v], 0.035, 0.03, STEEL, 5);
     out.box(plain, u + 1.4, u + 2, b + h - 1.98, b + h - 1.88, v - 0.1, v + 0.1, LAMP, true);
+    const low = b + h - 1.985;
+    SHINING.push([[u + 1.4, low, v - 0.1], [u + 2, low, v - 0.1], [u + 2, low, v + 0.1], [u + 1.4, low, v + 0.1]]); // seen from below
     return [u, b + h - 0.36, v] as Triple;
   });
   for (const d of [-0.8, 0, 0.8]) wire(out, [tops[0][0] + d, tops[0][1], tops[0][2]], [tops[1][0] + d, tops[1][1], tops[1][2]], 0.6);

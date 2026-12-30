@@ -8,6 +8,7 @@ import type { Held } from './throw.ts';
 import { onHorns } from './sim/bull.ts';
 import type { HostPlayer } from './sim/host.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
+import { Drop } from './sim/fall.ts';
 import { ROLL } from './sim/roll.ts';
 import type { Point } from './sim/util.ts';
 import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSecondary, describeSupply, gunIn, isGunDrop, isSecondary, secondaryOf, type PickupKind, type SupplyKind } from './sim/weapons.ts';
@@ -54,6 +55,7 @@ export class Player implements HostPlayer, SurvivorPose {
   onGround = true;
   flung = false;               // knocked off the feet and still in the air
   air = 0;
+  drop = new Drop();            // how far they are falling
   sprinting = false;
   moving = false;
   roll = 0;
@@ -94,6 +96,7 @@ export class Player implements HostPlayer, SurvivorPose {
     const y = this.game.world.nav.heightAt(x, z);
     this.pos.set(x, y + 0.05, z);
     this.safe.copy(this.pos);
+    this.drop.reset();
     this.vel.set(0, 0, 0);
     this.knock.set(0, 0, 0);
     this.flung = false;
@@ -221,6 +224,7 @@ export class Player implements HostPlayer, SurvivorPose {
     onHorns(bull, this.game.world.nav, this.pos);
     this.vel.set(0, 0, 0);
     this.onGround = this.sprinting = this.moving = false;
+    this.drop.reset();
     this.air += dt;
     this.gait = 0;
     this.shakeAmt = Math.max(this.shakeAmt, 0.45);
@@ -276,6 +280,8 @@ export class Player implements HostPlayer, SurvivorPose {
       && Math.hypot(this.pos.x - x0, this.pos.z - z0) < 0.03) { this.pos.x = x0; this.pos.z = z0; }
 
     this.#stayInWorld(dt);
+    this.#land();
+    if (!this.alive) return;
 
     const moved = Math.hypot(this.pos.x - x0, this.pos.z - z0) / dt;
     this.gait = lerp(this.gait, this.onGround ? Math.min(moved, SPRINT) : 0, damp(10, dt));
@@ -286,6 +292,15 @@ export class Player implements HostPlayer, SurvivorPose {
     this.vest.visible = this.armor > 0;
     if (rolling) this.roll = this.roll + dt / ROLL.duration >= 1 ? 0 : this.roll + dt / ROLL.duration;
     poseSurvivor(this.rig, this.gunMount, this);
+  }
+
+  /** A fall from high up hurts. In a room that is up to the server, and only felt here. */
+  #land() {
+    const hurt = this.drop.update(this.pos.y, this.onGround);
+    if (!hurt) return;
+    this.game.audio.fell(hurt);
+    this.shakeAmt = Math.max(this.shakeAmt, Math.min(1.6, 0.4 + hurt / 50));
+    if (!this.game.online && !this.game.mapOnly) this.damage(hurt, null);
   }
 
   /** Speed of a jump. Nobody hits their head on the ceiling of a real hall, so in the building it is a lower one. */
@@ -326,6 +341,7 @@ export class Player implements HostPlayer, SurvivorPose {
       },
     });
     p.x = _seg.start.x; p.y = _seg.start.y - RADIUS; p.z = _seg.start.z;
+    this.game.world.keepOut(p, RADIUS);
     const lift = _seg.start.y - y0;
     for (const o of this.game.obstacles) {
       const dx = p.x - o.x, dz = p.z - o.z, far = Math.hypot(dx, dz), room = o.r + RADIUS;
@@ -350,6 +366,7 @@ export class Player implements HostPlayer, SurvivorPose {
     const h = nav.heightAt(p.x, p.z, p.y);
     if (Number.isNaN(h) ? p.y < -8 : p.y < h - 1.2) { // slipped through a hole in the scan
       p.copy(this.safe);
+      this.drop.reset();
       this.vy = 0;
       this.camY = p.y;
       return;
@@ -357,7 +374,7 @@ export class Player implements HostPlayer, SurvivorPose {
     const inside = nav.playable(c);
     if (inside && this.onGround && Math.abs(p.y - h) < 0.4) this.safe.copy(p);
 
-    // Rooftops and the woods cannot be reached by the horde, so they are not a refuge.
+    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge.
     const refuge = !this.game.mapOnly && !this.game.gunsOnly && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
     this.outside = refuge ? this.outside + dt : 0;
     hud.warn(this.outside > 0.5 ? `Volte para o condomínio${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');

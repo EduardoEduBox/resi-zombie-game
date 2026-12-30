@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Lamps } from './lamps.ts';
+import { switchedOn, type Lamps } from './lamps.ts';
 import type { Prop } from './props.ts';
 import type { Effects } from './effects.ts';
 import type { Point } from './sim/util.ts';
@@ -137,7 +137,7 @@ export class Air {
 
   /** @param light how bright the surroundings are @param tall height of the picture in pixels */
   update(dt: number, time: number, eye: THREE.Vector3, dark: number, light: THREE.Color, tall: number, fx: Effects) {
-    const { sources, level, fires } = this.#lamps, on = THREE.MathUtils.smoothstep(dark, 0.25, 0.75), k = 0.05 + on * 0.1;
+    const { sources, level, fires } = this.#lamps, on = switchedOn(dark), k = 0.05 + on * 0.1;
     sources.forEach((s, i) => this.#strength.setXYZ(i, s.color.r * k * level[i], s.color.g * k * level[i], s.color.b * k * level[i]));
     for (let i = 0; i < this.#headlights; i++) this.#strength.setXYZ(sources.length + i, 0.13 * on, 0.12 * on, 0.09 * on);
     this.#strength.needsUpdate = true;

@@ -9,7 +9,8 @@ is the way it is, and what is still open.
 | 1 | Outside, ground floor, first floor, placed on the map | done |
 | 2 | Second and third floor, all stairs | done |
 | 3 | The same building in place of every block of the scan | done |
-| 4 | Finishing: see [What is left](#what-is-left) | open |
+| 4 | Flats in one building; a way onto the roof, steel stairs outside, and walls that zombies climb | done |
+| 5 | Finishing: see [What is left](#what-is-left) | open |
 
 ## The blocks of the condo
 
@@ -41,14 +42,15 @@ Change a number in `PLAN` or above it, and walls, stairs, collision, paths and m
 ## Rules from the owner
 
 - **The outside is approved. Do not change it without asking.** Compared with the approved model only the wall at
-  the end of the front slot differs, where the gate and the balcony are.
+  the end of the front slot differs, where the gate and the balcony are. Later the owner asked for steel stairs in the recess on
+  the right, and for a door in the tower on the roof.
 - The photos and scans in `referencias/` are a model to build from. The game never loads them, and they are
   **not in the repository and must not be added**: it is public, and they are private. `.gitignore` has them.
   What matters about them is written down below.
 - Low poly, flat colours, shapes built in code. Form and proportion come from the scans, colours from the photos. Only the
   outside has a texture: its colours and its wear follow a picture of the same model that the owner chose. It is not in
   the repository either.
-- Doors of flats and of the store room never open. The gate always stands open.
+- Doors of flats open only in Bloco 3 and only for the mission, see [BLACKOUT.md](BLACKOUT.md). That of the store room never does. The gate always stands open.
 - Nothing of the inside may come through the outside.
 - At the end of each phase: run the game, take pictures, compare them with the photos, show them, and wait.
 
@@ -90,8 +92,11 @@ of `SITES` is one building: where it stands, how it is turned, and `toWorld` and
 
 Someone who walks in has four doors, two on each side, and the stairs at the back. The way up begins on the
 **right**, turns on the landing, and arrives on the **left** of the next storey. On the ground floor the store room
-is under the stairs, on the left. On the third floor a parapet closes the right side and follows the last flight
-down, in place of a wall.
+is under the stairs, on the left. From the third floor two longer flights lead on into the tower
+on the roof, where a parapet closes the right side and follows the last flight down, in place of a wall.
+
+The steel stairs (`STEEL`) begin at the ground on the right side, and end over the parapet of the roof. Three water tanks (`TANKS`) and the tower
+(`TOWER`) stand up there.
 
 What the photos show, as seen by someone who walks in:
 
@@ -119,6 +124,11 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
     tells which storey is meant. Without it they mean the lowest one, which is wrong for anything that may be upstairs.
   - `floorBelow(point)` is for something in the air or on a wall, such as a hit.
   - `canWalk` is `canStand` without stepping over an edge.
+- **The roof and the steel stairs** are houses of their own in `HOUSES`, with `part` set. `nav.onTop` tells them from the inside.
+  Hall and roof overlap by one cell at the door of the tower, or there was a gap between them. The roof has no cells
+  under the tower: they hid the last steps from zombies that came down.
+- **Walls to climb** (`CLIMBS`) connect a cell on the ground with one on the roof, at a high cost, so that stairs are taken when they
+  are near. They are left out of the field (`nav.roofs`) while nobody is up there. The Bull has none.
 - **Light:** one point light for the lamps of all buildings. It moves to the lamp nearest to the player, as every light
   costs time in every pixel of the game.
 - **The outside is paint and wear.** A face has its colour, as everywhere, and `FINISH` in `src/facade.ts` says what a
@@ -129,7 +139,7 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
   chosen so that a sunny afternoon in the game shows what the picture shows. Compare pictures, not numbers.
 - **All buildings share their shapes.** The inside is drawn only from closer than `SIGHT`. From further away dark plates
   (`shutShape`) close the gate and the windows of the hall, or one would look into nothing.
-- Zombies are born only outside. Being in the building is not a refuge, so it costs no health.
+- Zombies are born only outside. Being in the building or on its roof is not a refuge, so it costs no health.
 - `PROTOCOL` went up once for this branch, as old pages would not have the building.
 
 ## Mistakes already made

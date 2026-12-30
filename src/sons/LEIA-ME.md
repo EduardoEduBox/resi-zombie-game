@@ -68,4 +68,7 @@ Outros efeitos, em `efeitos/`: do OpenGameArt e do Freesound, também em domíni
 - `trovao1`, `trovao2` e `trovao-longe1`: jzielke011, https://freesound.org/s/338088/, https://freesound.org/s/338089/
   e https://freesound.org/s/338090/
 
+Som ambiente, em `ambiente/`: `dia` (cigarras) e `noite` (vento, um grave e ferro batendo longe) foram feitos por um programa, só com
+osciladores e ruído, para este jogo. Duram 36 segundos e se repetem sem emenda.
+
 `trilha.mp3`: "Stalking Rhythm", feita no Suno por edubox.

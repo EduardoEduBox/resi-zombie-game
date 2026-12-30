@@ -65,6 +65,13 @@ export function playEvent(game: Game, ev: GameEvent) {
       fx.burst(at(ev.p), { n: 22, color: '#a4e02c', speed: 4, size: 0.09 });
       audio.splash(_p);
       break;
+    case 'static': // sparks rise around whoever is about to be struck
+      game.storyView.crackle(at(ev.p));
+      break;
+    case 'bolt':
+      game.storyView.strike(at(ev.p));
+      jolt(player, ev.p, 1.2, 25);
+      break;
     case 'puddle': fx.puddle(at(ev.p), ev.r, ev.life); break;
     case 'roar': audio.roar(at(ev.p), ev.k); jolt(player, ev.p, 0.5, 30); break;
     case 'bellow':

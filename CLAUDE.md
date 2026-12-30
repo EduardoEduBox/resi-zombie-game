@@ -13,6 +13,7 @@ Read the matching file before working on a topic:
 | Server, protocol, lag, anti-cheat | [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) |
 | Map, collision, pathfinding | [docs/MAP.md](docs/MAP.md) |
 | The buildings one can enter: where they stand, hall, stairs, storeys | [docs/BUILDING.md](docs/BUILDING.md) |
+| The mission Apagão: its course, the flats, Diógenes | [docs/BLACKOUT.md](docs/BLACKOUT.md) |
 | AWS, deploying, costs, secrets | [infra/README.md](infra/README.md) |
 | Which constant tunes what | the table in [README.md](README.md) |
 
@@ -24,6 +25,7 @@ Balance numbers change often. The code is right and these files point to it; do 
     npm run map           # the same without zombies, to look around the map; buttons for rain, fog and day
     npm run bull          # nothing but the Bull, to try that boss
     npm run guns          # no zombies, but every weapon with full ammo, to try them
+    npm run blackout      # the mission Apagão, right from the start
     npm run server        # multiplayer server on :8080, in a second terminal; Vite forwards /ws to it
     npm run typecheck
     npm test              # node --test, about 30 tests of the rules and the server
@@ -44,6 +46,7 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `credits.ts` the contributors, asked from GitHub when the credits are opened,
   `entrance.ts` the gate, lodge and playground at the entrance of the condo, `court.ts` the sports court, the road beside it and the football,
   `facade.ts` and `hall.ts` the outside and inside of the buildings, `weathering.ts` the stains on the outside.
+  `windows.ts` the light in the windows as seen from outside, `flats.ts` the flats with their doors and cupboards, `story.ts` Diógenes, the generator, lightning and what is said in the mission,
   `surfaces.ts` what everything is made of, with textures drawn by `bake.ts`; `horde.ts` draws all zombies of a look at once;
   `lamps.ts` lights, `props.ts` where they stand, `air.ts` fog, beams, dust and smoke, `stains.ts` blood, dirt and bullet
   holes, `shells.ts` cartridges, and `post.ts` turns the scene into the picture, on fewer pixels when it is slow.
@@ -51,14 +54,14 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   except for the rain, which falls there as plain blue blocks from a cloudy sky.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `story` the mission, `flats` the flats and what lies in them, `roof` the ways onto it, climbing zombies, falls and lightning, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that rebuild and measure the map, and `animacoes/` that records how zombies move, written in Portuguese.
 
 ## How it fits together
 
 - A `Host` (`src/sim/host.ts`) is what the rules run in: `Game` in single player, `Room` on the server.
-  Both own `horde, waves, pickups, acid, rocks, grenades, ball`. A new part of the rules has to be created, updated
+  Both own `horde, waves, pickups, acid, rocks, grenades, ball, story` and the lightning (`Storm`). A new part of the rules has to be created, updated
   **and** cleared in both.
 - Rules never draw or play sounds. They call `host.emit(event)`; `src/events.ts` turns events into
   effects and `src/online.ts` handles the ones only a room has.

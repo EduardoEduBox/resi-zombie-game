@@ -1,9 +1,9 @@
-// Which street lamps work in a game. Only what the lamps look like: the rules do not depend on it.
+// Which street lamps still work once the power has failed. Only what the lamps look like: the rules do not depend on it.
 
 /** 'ok' works, 'flicker' goes dark for a few seconds at a time, 'out' is dark for good. */
 export type Fault = 'ok' | 'flicker' | 'out';
 
-/** Which of `n` street lamps work in a game: a third each of 'ok', 'flicker' and 'out', picked at random every game. A broken one may spark. */
+/** Which of `n` street lamps work after that: a third each of 'ok', 'flicker' and 'out', picked at random every game. A broken one may spark. */
 export function breakLamps(n: number, random = Math.random): { fault: Fault; sparks: boolean }[] {
   const order = Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
