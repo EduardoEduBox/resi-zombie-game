@@ -20,7 +20,7 @@ import { BULL } from './sim/bull.ts';
 import { Waves, type WaveStatus } from './sim/waves.ts';
 import { Pickups, type Drop } from './sim/pickups.ts';
 import type { Online } from './online.ts';
-import { dayPart } from './sim/daytime.ts';
+import { NIGHT, dayPart } from './sim/daytime.ts';
 import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
 import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
@@ -257,6 +257,7 @@ export class Game implements Host, LiveView {
     const { nav, home } = this.world;
     this.began = this.time;
     this.fogSchedule.reset();
+    this.lamps.roll();
     this.score = 0;
     this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
     this.horde.clear();
@@ -559,9 +560,7 @@ export class Game implements Host, LiveView {
     this.audio.setListener(p.alive ? p.pos : this.camera.position, p.yaw);
     this.weapons.update(dt, input);
     if (!online) {
-      const fog = this.mapOnly
-        ? !this.fogSchedule.event && this.clock >= 10 ? this.fogSchedule.start(this.clock) : this.fogSchedule.update(this.clock)
-        : this.fogSchedule.update(this.clock);
+      const fog = !this.mapOnly && this.fogSchedule.update(this.clock); // the map is seen better without fog
       if (fog) this.emit({ e: 'fog' });
       if (this.bullOnly) { if (!this.bullCalled) this.callBull(); }
       else if (!this.mapOnly && !this.gunsOnly) this.waves.update(dt);
@@ -598,7 +597,7 @@ export class Game implements Host, LiveView {
       this.player.rig.root.visible = false;
     }
     const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
-    this.daylight.update(dayPart(this.live.clock), f, this.fogAmount);
+    this.daylight.update(this.mapOnly ? NIGHT : dayPart(this.live.clock), f, this.fogAmount);
     this.torch.intensity = this.player.torch ? this.daylight.torch : 0; // never hidden: with another number of lights every shader would be built again
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);
     if (!look.plain) {

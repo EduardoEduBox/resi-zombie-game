@@ -11,6 +11,9 @@ export const START: DayPart = 'day';
 
 export const PARTS = Object.keys(MINUTES) as DayPart[];
 
+/** `npm run map` stays at night, so that the street lamps can be looked at. */
+export const NIGHT: DayMoment = { part: 'night', share: 0 };
+
 /** The time of day after so many seconds of a game. */
 export function dayPart(seconds: number, minutes: Record<DayPart, number> = MINUTES, start: DayPart = START): DayMoment {
   const first = PARTS.indexOf(start), order = [...PARTS.slice(first), ...PARTS.slice(0, first)];

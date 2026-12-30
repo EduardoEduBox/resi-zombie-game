@@ -157,9 +157,9 @@ export class Air {
       this.#manholes.forEach((m, i) => { if (near(m) && Math.sin(time * 0.5 + i * 2) > -0.4) this.puff(_w.set(m.x, m.y + 0.1, m.z), { dark: 0, thick: 0.17, up: 0.8, life: 3.4, size: 0.5, spread: 0.4 }); });
     }
     this.#sparkIn -= dt;
-    if (this.#sparkIn <= 0) { // a bare wire at a faulty lamp
-      this.#sparkIn = 0.4 + Math.random() * 3;
-      const s = sources.filter((x) => x.faulty && near(x.pos))[0];
+    if (this.#sparkIn <= 0) { // a bare wire at a lamp that sparks, one of them at a time
+      this.#sparkIn = 0.3 + Math.random() * 1.7;
+      const wires = sources.filter((x) => x.sparks && near(x.pos)), s = wires[Math.floor(Math.random() * wires.length)];
       if (s) fx.burst(s.pos, { n: 9, color: '#cfe4ff', shine: 7, speed: 2.4, size: 0.014, life: 0.7, gravity: 9 });
     }
     this.#pool.forEach((f, i) => {

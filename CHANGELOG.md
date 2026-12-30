@@ -13,6 +13,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 - X turns bursts on or off with the pistol, and launches a grenade with the SMG. On a touch screen it is a button beside the aim button.
 - The weapons are always at the bottom of the screen, one slot for each with its number key, a padlock until it is found, and the
   rounds left for it. The one in hand is lit. The mouse wheel changes weapon.
+- In each game a different third of the street lamps work, a third blink out for a few seconds at a time, and the rest stay dark. Some broken ones spark.
 
 ## 0.33.0
 

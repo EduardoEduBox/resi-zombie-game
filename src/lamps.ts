@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ball, box, madeOf, merge, pipe, tube } from './lowpoly.ts';
 import { surfaceMaterial } from './surfaces.ts';
 import type { Props } from './props.ts';
+import { breakLamps, type Fault } from './sim/lamps.ts';
 import type { Point } from './sim/util.ts';
 
 // Street lamps, floodlights and burning barrels. Every real light costs time in every pixel, so there are only a few:
@@ -11,7 +12,8 @@ const WARM = '#ffb468', COLD = '#cfe0ff', FIRE = '#ff7a2a';
 const POLE = 4.7, ARM = 0.95; // height of a lamp, and how far it hangs from its pole
 
 /** Something that shines: a street lamp or a floodlight. */
-interface Source { pos: THREE.Vector3; aim: THREE.Vector3; color: THREE.Color; angle: number; power: number; cookie: THREE.Texture; spin: number; faulty: number; nr: number }
+interface Source { pos: THREE.Vector3; aim: THREE.Vector3; color: THREE.Color; angle: number; power: number; cookie: THREE.Texture; spin: number; fault: Fault; sparks: boolean; nr: number }
+
 /** A real light, and the source it stands for. */
 interface Slot { light: THREE.SpotLight; at: Source | null; strength: number }
 
@@ -87,6 +89,7 @@ export class Lamps {
   #glow = new THREE.MeshBasicMaterial();
   #flame = new THREE.ShaderMaterial({ ...FLAME, uniforms: { time: { value: 0 } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   #patch: THREE.InstancedMesh;
+  #bulbs: THREE.InstancedMesh;
   #frame = 0;
   #lit = true;
   /** How bright each source is right now, from 0 to 1. */
@@ -111,15 +114,15 @@ export class Lamps {
     tall.onBeforeShadow = (_r, _o, _c, eye) => { if ((eye as THREE.PerspectiveCamera).isPerspectiveCamera) tall.count = 0; };
     tall.onAfterShadow = () => { tall.count = posts.length; };
     many(shape.flood, solid, stands); many(shape.barrel, solid, barrels.map((b, i) => place(b, i * 1.7)));
-    many(shape.bulb, this.#glow, posts, false); many(shape.pane, this.#glow, stands, false);
+    this.#bulbs = many(shape.bulb, this.#glow, posts, false); many(shape.pane, this.#glow, stands, false);
 
     lamps.forEach((l, nr) => {
       const pos = new THREE.Vector3(l.x + l.dx * (ARM + 0.08), l.y + POLE - 0.14, l.z + l.dz * (ARM + 0.08));
-      this.sources.push({ pos, aim: pos.clone().add(_p.set(l.dx * 0.9, -POLE, l.dz * 0.9)), color: new THREE.Color(WARM), angle: 1.02, power: 95, cookie: cookies.cage, spin: 0, faulty: nr % 5 === 3 ? 1 : 0, nr });
+      this.sources.push({ pos, aim: pos.clone().add(_p.set(l.dx * 0.9, -POLE, l.dz * 0.9)), color: new THREE.Color(WARM), angle: 1.02, power: 95, cookie: cookies.cage, spin: 0, fault: 'ok', sparks: false, nr });
     });
     floods.forEach((f, i) => this.sources.push({
       pos: new THREE.Vector3(f.x, f.y + 1.2, f.z).lerp(_p.set(f.at.x, f.at.y, f.at.z), 0.06), aim: new THREE.Vector3(f.at.x, f.at.y, f.at.z),
-      color: new THREE.Color(COLD), angle: 0.62, power: 60, cookie: cookies[f.kind], spin: f.kind === 'fan' ? 1.1 : 0, faulty: 0, nr: lamps.length + i,
+      color: new THREE.Color(COLD), angle: 0.62, power: 60, cookie: cookies[f.kind], spin: f.kind === 'fan' ? 1.1 : 0, fault: 'ok', sparks: false, nr: lamps.length + i,
     }));
     this.level = this.sources.map(() => 0);
     this.fires = barrels.map((b) => new THREE.Vector3(b.x, b.y + 0.72, b.z));
@@ -159,16 +162,28 @@ export class Lamps {
     for (const s of this.slots) { s.light.visible = level > 0; s.light.castShadow = level > 1; s.at = null; s.strength = 0; }
   }
 
+  /** A new game: other lamps are broken, see `breakLamps`. */
+  roll() {
+    breakLamps(this.lampCount).forEach((f, i) => Object.assign(this.sources[i], f));
+  }
+
   /** @param dark how dark it is outside, from 0 to 1 */
   update(dt: number, time: number, focus: Point, dark: number) {
     const on = THREE.MathUtils.smoothstep(dark, 0.25, 0.75), frame = this.#frame++;
     this.#flame.uniforms.time.value = time;
     this.#glow.color.set(WARM).multiplyScalar(0.25 + 7 * on);
     this.level = this.sources.map((s) => {
-      if (!s.faulty) return on * (0.97 + 0.03 * Math.sin(time * 31 + s.nr));
-      const beat = Math.sin(time * 2.3 + s.nr) + Math.sin(time * 5.1 + s.nr * 2) + Math.sin(time * 23);
-      return on * (beat > 0.9 ? 0.12 : 1);
+      if (s.fault === 'out') return 0;
+      if (s.fault === 'ok') return on * (0.97 + 0.03 * Math.sin(time * 31 + s.nr));
+      // A flickering lamp is on for a few seconds, stutters as it goes out, is dark for three seconds, and stutters again as it comes back.
+      const cycle = 8 + (s.nr % 5) * 0.8, t = (time + s.nr * 1.9) % cycle;
+      if (t >= cycle - 3) return 0;
+      const stutter = t < 0.6 || t > cycle - 3.5;
+      return on * (stutter && Math.sin(time * 37 + s.nr) < 0 ? 0 : 1);
     });
+    // A broken bulb is dark, or blinks with its light.
+    this.sources.slice(0, this.lampCount).forEach((s, i) => this.#bulbs.setColorAt(i, _c.setScalar(s.fault === 'ok' ? 1 : this.level[i])));
+    this.#bulbs.instanceColor!.needsUpdate = true;
 
     const far = (s: Source) => Math.hypot(s.aim.x - focus.x, s.aim.z - focus.z) + Math.abs(s.pos.y - 3 - focus.y);
     const wanted = on > 0 && this.#lit ? [...this.sources].sort((a, b) => far(a) - far(b)).slice(0, this.slots.length) : [];
