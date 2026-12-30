@@ -188,8 +188,10 @@ export class Game implements Host, LiveView {
     picture.grain = settings.grain;
     this.resize();
     if (!this.world?.root) return; // load() calls this again
-    const { lamps, air, stains, weapons, rainView } = this, extras = [lamps.group, air.group, rainView.group, stains.mesh, weapons.shells.mesh];
+    const { lamps, air, stains, weapons, rainView } = this, extras = [lamps.group, air.group, stains.mesh, weapons.shells.mesh];
     if (look.plain) this.scene.remove(...extras); else { this.scene.add(...extras); bakeSurfaces(renderer); }
+    this.scene.add(rainView.group);
+    rainView.plain = look.plain;
     this.obstacles = look.plain ? [] : obstaclesOf(this.#props); // nobody should bump into what is not shown
     this.lamps.quality = this.air.quality = this.zombieView.view.quality = this.rainView.quality = level;
     this.fx.flash.castShadow = level > 1;
@@ -345,7 +347,7 @@ export class Game implements Host, LiveView {
   get rain() { return this.rainSchedule.event; }
   /** How hard it rains now, from 0 to 1. */
   get rainAmount() { return rainAt(this.live.rain, this.live.clock); }
-  /** The sky while it rains. Very low graphics keep the look from before the weather. */
+  /** The sky while it rains. Very low graphics keep the sky from before the weather, and only have drops. */
   get storm(): Storm { return look.plain ? CALM : { rain: this.rainAmount, flash: this.rainView.flash, clock: this.live.clock }; }
   /** `npm run map`: a single player game without zombies, to look at the map. Never in a build. */
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
@@ -640,7 +642,7 @@ export class Game implements Host, LiveView {
       this.player.rig.root.visible = false;
     }
     const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
-    const pixels = this.renderer.domElement.height * this.picture.scale / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2;
+    const pixels = this.renderer.domElement.height * (look.plain ? 1 : this.picture.scale) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2;
     const indoors = this.world.nav.indoorCell(this.player.pos.x, this.player.pos.z, this.player.pos.y) >= 0;
     const held = !this.online && (this.state === 'paused' || (this.state === 'playing' && !!this.touch?.upright));
     this.rainView.update(held ? 0 : dt, this.time, this.camera.position, this.rainAmount, this.daylight.bright, pixels, indoors); // before the sky: the lightning lights it

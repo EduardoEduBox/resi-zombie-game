@@ -27,6 +27,19 @@ const STREAK_VERTEX = /* glsl */`
     vA = smoothstep(seed.y - 0.05, seed.y, amount) * smoothstep(reach, reach * 0.4, length(q.xz - eye.xz)) * smoothstep(0.3, 1.5, -m.z) * (1.0 - 0.6 * end);
     gl_Position = projectionMatrix * m;
   }`;
+/** Very low graphics: small blue blocks that fall straight down, all of them solid, so that they cost next to nothing. */
+const BLOCKS = 900;
+const BLOCK_VERTEX = /* glsl */`
+  uniform vec3 eye, box;
+  uniform float time, amount, reach, pixels;
+  attribute vec2 seed;
+  void main() {
+    vec3 p = position * box - vec3(0.0, (9.0 + 4.0 * seed.x) * time, 0.0);
+    vec4 m = viewMatrix * vec4(p - box * floor((p - eye) / box + 0.5), 1.0); // always in the box around the eye
+    gl_PointSize = clamp(0.3 * pixels / max(-m.z, 0.1), 5.0, 40.0);
+    bool seen = seed.y < amount && -m.z > 1.0 && -m.z < reach;
+    gl_Position = seen ? projectionMatrix * m : vec4(2.0, 2.0, 2.0, 1.0);
+  }`;
 const SPLASH_VERTEX = /* glsl */`
   uniform vec3 eye; uniform vec4 grid;
   uniform float time, amount, reach, pixels, around;
@@ -74,12 +87,15 @@ interface Sounds { rain(level: number): void; thunder(after: number, far: number
 interface Ground { ground: ArrayLike<number>; w: number; h: number; x0: number; z0: number }
 
 export class RainView {
-  /** All of it. Very low graphics leave it out of the scene. */
+  /** All of it. Very low graphics show only the blocks. */
   group = new THREE.Group();
   /** How much the sky is lit by lightning now, from 0 to 1. */
   flash = 0;
   #streaks: THREE.LineSegments;
   #splashes: THREE.Mesh;
+  #blocks: THREE.Points;
+  /** Very low graphics: blue blocks instead of streaks and splashes. */
+  plain = false;
   #uniforms = {
     eye: { value: new THREE.Vector3() }, box: { value: BOX }, wind: { value: WIND }, reach: { value: REACH },
     time: { value: 0 }, amount: { value: 0 }, pixels: { value: 1 }, light: { value: new THREE.Color() },
@@ -132,7 +148,22 @@ export class RainView {
     }));
     this.#splashes.frustumCulled = false;
     this.#splashes.renderOrder = 8;
-    this.group.add(this.#streaks, this.#splashes);
+
+    const blocks = new THREE.BufferGeometry();
+    blocks.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: BLOCKS * 3 }, Math.random), 3));
+    blocks.setAttribute('seed', new THREE.BufferAttribute(Float32Array.from({ length: BLOCKS * 2 }, Math.random), 2));
+    this.#blocks = new THREE.Points(blocks, new THREE.ShaderMaterial({
+      uniforms: this.#uniforms,
+      vertexShader: BLOCK_VERTEX,
+      fragmentShader: /* glsl */`
+        uniform vec3 light;
+        void main() {
+          if (abs(gl_PointCoord.x - 0.5) > 0.14) discard; // taller than wide
+          gl_FragColor = vec4(vec3(0.25, 0.45, 0.95) * min(vec3(0.6) + light, vec3(1.0)), 1.0);
+        }`,
+    }));
+    this.#blocks.frustumCulled = false;
+    this.group.add(this.#streaks, this.#splashes, this.#blocks);
   }
 
   /** From 0, fast, to 2. */
@@ -175,7 +206,8 @@ export class RainView {
     if (dt > 0) this.#audio.rain(amount * (0.35 + 0.65 * this.#open));
     const u = this.#uniforms, rain = amount * this.#open;
     u.time.value = time; u.eye.value.copy(eye); u.amount.value = rain; u.pixels.value = pixels; u.light.value.copy(bright);
-    this.#streaks.visible = this.#splashes.visible = rain > 0.001;
+    this.#streaks.visible = this.#splashes.visible = rain > 0.001 && !this.plain;
+    this.#blocks.visible = rain > 0.001 && this.plain;
   }
 
   #strike() {

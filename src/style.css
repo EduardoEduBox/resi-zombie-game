@@ -624,7 +624,7 @@ h3 {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  width: 58px;
+  width: 84px;
   padding: 8px 4px 7px;
   border: 2px solid #0000;
   border-radius: 8px;
@@ -662,8 +662,8 @@ h3 {
 }
 
 #slots li > svg {
-  width: 84%;
-  height: 24px;
+  width: 96%;
+  height: 34px;
 }
 
 #slots small {
@@ -1284,6 +1284,13 @@ h3 {
   color: var(--lamp);
 }
 
+/* Wider slots would cover the grenades */
+@media (max-width: 1120px) {
+  body:not([data-touch]) #slots li {
+    width: 58px;
+  }
+}
+
 @media (max-width: 760px) {
   .keys {
     grid-template-columns: auto;
@@ -1850,8 +1857,8 @@ body:not([data-online]) #scores {
 }
 
 [data-touch] #slots li > svg {
-  width: 78%;
-  height: calc(15 * var(--u));
+  width: 96%;
+  height: calc(19 * var(--u));
 }
 
 [data-touch] #slots i {
