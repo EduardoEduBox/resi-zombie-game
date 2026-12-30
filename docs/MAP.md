@@ -4,7 +4,8 @@ The whole map is `condo.glb`: a scan of a real condo in which the car park and t
 rebuilt in low poly. **Nothing about the place is written into the game code**, except for two parts that are
 built in code: the blocks of flats, which can be entered (see [BUILDING.md](BUILDING.md)), and the entrance (see below). Collision, paths, spawn points and the minimap are computed from its
 triangles at load time, so another export works as long as it keeps position and scale. The minimap follows the
-player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector.
+player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector. Of the zombies and
+supplies in it, it only shows those in line of sight of the camera; teammates always show.
 
 - `src/sim/collision.ts`: scale and origin (`MAP_SCALE`, `MAP_OFFSET`), rays and lines of sight.
 - `src/sim/nav.ts`: a grid of half-metre cells with ground height, walls and walking costs.

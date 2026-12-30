@@ -4,11 +4,13 @@ import { $, TOUCH } from './dom.ts';
 import { Feed, ICONS, icon } from './feed.ts';
 import type { Game } from './main.ts';
 import type { Online } from './online.ts';
+import * as THREE from 'three';
 import { TYPES, TYPE_NAMES, type ZombieState, type ZombieType } from './sim/types.ts';
 import type { Point } from './sim/util.ts';
 import { colorOf } from './teammate.ts';
 
 const MAP_RADIUS = 42; // metres shown from the centre to the edge of the minimap
+const _to = new THREE.Vector3();
 const nameOf = (k: WeaponKind) => (k === 'knife' ? 'Faca' : WEAPONS[k].name);
 const LOCK: [string, string] = ['0 0 16 16', 'M4.4 7.6V4.8a3.6 3.6 0 0 1 7.2 0v2.8h-1.6V4.8a2 2 0 0 0-4 0v2.8zM2.8 7.6h10.4v7.4H2.8z'];
 /** A slot of the bar: its number key, a padlock until the weapon is found, its picture, and the rounds left for it. */
@@ -236,11 +238,18 @@ export class Hud {
       g.fillStyle = color; g.beginPath(); g.arc(player.pos.x + dx, player.pos.z + dz, r, 0, 7); g.fill();
       g.lineWidth = 0.35; g.strokeStyle = '#0b1018'; g.stroke();
     };
+    // Walls and cars hide from the minimap what they hide from the screen.
+    const seen = (x: number, y: number, z: number) => world.hasLineOfSight(camera.position, _to.set(x, y, z));
     const visibility = (x: number, z: number) => 1 - Math.min(1, fog * 1.25) * Math.min(1, Math.max(0, (Math.hypot(x - player.pos.x, z - player.pos.z) - 8) / 25));
-    for (const p of pickups.list) { if (p.stays && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > MAP_RADIUS) continue; g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a'); }
+    for (const p of pickups.list) { if (p.stays && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > MAP_RADIUS) continue; if (!seen(p.x, p.y + 0.4, p.z)) continue; g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a'); }
     g.globalAlpha = 1;
     if (online) for (const m of online.team.values()) if (m.alive) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
-    for (const z of zombies) if (z.state !== 'dead') { g.globalAlpha = visibility(z.pos.x, z.pos.z); dot(z.pos.x, z.pos.z, DOT_SIZE[z.type] ?? 1.5, DOT[z.type]); }
+    for (const z of zombies) {
+      const { x, y, z: at } = z.pos, { scale } = TYPES[z.type];
+      // Chest or head: one of them showing over a car is enough.
+      if (z.state === 'dead' || !(seen(x, y + 0.9 * scale, at) || seen(x, y + 1.6 * scale, at))) continue;
+      g.globalAlpha = visibility(x, at); dot(x, at, DOT_SIZE[z.type] ?? 1.5, DOT[z.type]);
+    }
     g.restore();
     g.fillStyle = '#f2ecdc';
     g.beginPath(); g.moveTo(S / 2, S / 2 - 7); g.lineTo(S / 2 + 5, S / 2 + 5); g.lineTo(S / 2, S / 2 + 2); g.lineTo(S / 2 - 5, S / 2 + 5); g.fill();

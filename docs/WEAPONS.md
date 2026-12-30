@@ -164,7 +164,7 @@ for how often each kind turns up). Both hosts call it; not in `npm run map`, `gu
 - They turn up anywhere one can walk to from the car park without climbing or jumping down, also in the halls
   (`groundSpots`), and only with room above them and nothing much lower around (`freeSpot`). So never on roofs, cars or trees.
 - They do not run out of time (`Drop.stays`). One goes only when everyone alive is more than `forget` metres away.
-- The minimap shows them only within its range, and does not pin them to its rim.
+- The minimap shows them only within its range, and does not pin them to its rim. Like zombies, they have to be in sight.
 
 ## Grenades
 
