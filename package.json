@@ -1,7 +1,7 @@
 {
   "name": "resi-game",
   "private": true,
-  "version": "0.35.0",
+  "version": "0.36.0",
   "type": "module",
   "engines": { "node": ">=22.18" },
   "scripts": {
@@ -10,6 +10,7 @@
     "map": "vite --open --mode map",
     "bull": "vite --open --mode bull",
     "guns": "vite --open --mode guns",
+    "blackout": "vite --open --mode blackout",
     "build": "vite build",
     "preview": "vite preview --open",
     "server": "node --watch server/index.ts",

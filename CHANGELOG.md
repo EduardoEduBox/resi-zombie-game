@@ -7,6 +7,23 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.36.0
+
+- The first mission, Apagão: rain sets in during the wave before the first night, then lightning strikes the generator before everyone's eyes and the condo goes dark. Meet Diógenes at the entrance,
+  bring him to the sports court, find three fuses in the flats of Bloco 3, and hold off a big wave while he repairs it. The reward is
+  an SMG with 64 rounds and points. It works alone and in a room.
+- Zombies climb over the low wall of the sports court, each in its own way, or take its gaps. Nobody walks through it any more.
+- All street lamps and floodlights are on from dusk, in the rain too, and light shines in the windows of blocks and houses, until lightning strikes the generator.
+- The white crosshair disappears while aiming with the sights of a gun.
+- The condo has a sound of its own: cicadas by day, and at night howling wind and iron clanking far away.
+- The music gets quieter while Diógenes speaks.
+- Later the power fails now and then at night, until it comes back or someone presses the button of the generator.
+- Flats can be entered for the first time, with living room, bedrooms, kitchen and bathroom, and drawers and cupboards to search. E uses things.
+- The stairs of all blocks lead on to the roof, and steel stairs lead there from outside.
+- Zombies slowly climb the walls to whoever is up there. The Bull does not.
+- Falling from high up hurts. From a roof it nearly kills.
+- Staying on a roof in the rain attracts lightning. The air crackles before it strikes.
+
 ## 0.35.0
 
 - It rains on very low graphics as well: many tiny blue drops that fall straight down, from a cloudy sky.
