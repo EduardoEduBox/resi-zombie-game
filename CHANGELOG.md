@@ -9,7 +9,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 ## 0.35.0
 
-- It rains on very low graphics as well: simple blue drops that fall straight down.
+- It rains on very low graphics as well: many tiny blue drops that fall straight down, from a cloudy sky.
 - The pictures of the weapons at the bottom of the screen are larger, so that they are easier to tell apart.
 
 ## 0.34.0

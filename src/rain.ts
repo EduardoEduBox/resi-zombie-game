@@ -27,8 +27,8 @@ const STREAK_VERTEX = /* glsl */`
     vA = smoothstep(seed.y - 0.05, seed.y, amount) * smoothstep(reach, reach * 0.4, length(q.xz - eye.xz)) * smoothstep(0.3, 1.5, -m.z) * (1.0 - 0.6 * end);
     gl_Position = projectionMatrix * m;
   }`;
-/** Very low graphics: small blue blocks that fall straight down, all of them solid, so that they cost next to nothing. */
-const BLOCKS = 900;
+/** Very low graphics: tiny blue blocks that fall straight down, all of them solid, so that they cost next to nothing. */
+const BLOCKS = 3500;
 const BLOCK_VERTEX = /* glsl */`
   uniform vec3 eye, box;
   uniform float time, amount, reach, pixels;
@@ -36,7 +36,7 @@ const BLOCK_VERTEX = /* glsl */`
   void main() {
     vec3 p = position * box - vec3(0.0, (9.0 + 4.0 * seed.x) * time, 0.0);
     vec4 m = viewMatrix * vec4(p - box * floor((p - eye) / box + 0.5), 1.0); // always in the box around the eye
-    gl_PointSize = clamp(0.3 * pixels / max(-m.z, 0.1), 5.0, 40.0);
+    gl_PointSize = clamp(0.13 * pixels / max(-m.z, 0.1), 4.0, 18.0);
     bool seen = seed.y < amount && -m.z > 1.0 && -m.z < reach;
     gl_Position = seen ? projectionMatrix * m : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
@@ -158,7 +158,7 @@ export class RainView {
       fragmentShader: /* glsl */`
         uniform vec3 light;
         void main() {
-          if (abs(gl_PointCoord.x - 0.5) > 0.14) discard; // taller than wide
+          if (abs(gl_PointCoord.x - 0.5) > 0.16) discard; // taller than wide
           gl_FragColor = vec4(vec3(0.25, 0.45, 0.95) * min(vec3(0.6) + light, vec3(1.0)), 1.0);
         }`,
     }));

@@ -38,7 +38,7 @@ import { RainView } from './rain.ts';
 import { Stains } from './stains.ts';
 import { Lamps } from './lamps.ts';
 import { obstaclesOf, placeProps, type Obstacle, type Props } from './props.ts';
-import { Daylight, CALM, type Storm } from './daylight.ts';
+import { Daylight, type Storm } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { Audio } from './audio.ts';
 import { Hud } from './hud.ts';
@@ -347,8 +347,8 @@ export class Game implements Host, LiveView {
   get rain() { return this.rainSchedule.event; }
   /** How hard it rains now, from 0 to 1. */
   get rainAmount() { return rainAt(this.live.rain, this.live.clock); }
-  /** The sky while it rains. Very low graphics keep the sky from before the weather, and only have drops. */
-  get storm(): Storm { return look.plain ? CALM : { rain: this.rainAmount, flash: this.rainView.flash, clock: this.live.clock }; }
+  /** The sky while it rains. Very low graphics have the clouds, but no lightning. */
+  get storm(): Storm { return { rain: this.rainAmount, flash: look.plain ? 0 : this.rainView.flash, clock: this.live.clock }; }
   /** `npm run map`: a single player game without zombies, to look at the map. Never in a build. */
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
   /** `npm run bull`: the same with a bull and nothing else, to try that boss. */
