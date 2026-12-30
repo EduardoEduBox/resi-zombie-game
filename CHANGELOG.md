@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.35.0
+
+- It rains on very low graphics as well: simple blue drops that fall straight down.
+- The pictures of the weapons at the bottom of the screen are larger, so that they are easier to tell apart.
+
 ## 0.34.0
 
 - Supplies lie around on the map, now and then even a gun: on the ground and in the halls, never on roofs, cars or trees. They stay
