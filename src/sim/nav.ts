@@ -8,7 +8,7 @@ import type { House } from './building.ts';
 // its own, building after building behind the outdoor ones, and joined to them at the gates. Wherever someone may be
 // indoors, pass their height as well: it tells which storey is meant.
 
-const CELL = 0.5;
+export const CELL = 0.5;
 const STEP = 0.45;        // height difference walked over without slowing down
 const CLIMB = 1.75;       // ledges and cars up to this height are clambered over
 const DROP = 4;           // zombies happily fall this far

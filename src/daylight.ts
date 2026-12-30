@@ -26,6 +26,11 @@ const NIGHT: Look = { sky: ['#020306', '#05080e', '#0f131b', '#0c0f16', '#080a0f
 const DAWN: Look = { sky: ['#3a5688', '#9a92b4', '#f3b79a', '#cfa39a', '#6d6670'], fog: 0.0115, hemi: ['#b9a9c4', '#75655c', 1.8], light: ['#ffbd8a', 2.6], stars: 0, torch: 3, map: 0.5 };
 
 const SET = 0.7, RISE = 0.3; // when the sun goes in the sunset, and comes in the dawn
+/** The colour rain turns the sky into: dark slate, under clouds that hide the sun. */
+const OVERCAST = new THREE.Color().setStyle('#2c323b', THREE.LinearSRGBColorSpace);
+/** The weather over the condo. `rain` from 0 to 1, `flash` is the lightning lighting the sky now, and `clock` moves the clouds. */
+export interface Storm { rain: number; flash: number; clock: number }
+export const CALM: Storm = { rain: 0, flash: 0, clock: 0 };
 /** What each part of the day passes through, and when, from 0 to 1. Each has to begin as the one before it ends. */
 const LOOKS: Record<DayPart, [number, Look][]> = {
   day: [[0, DAY], [1, DAY]],
@@ -65,7 +70,7 @@ function starMap() {
   return tex;
 }
 
-/** Sky, fog, sun and moon over the condo, for every time of day: only light and air, no added scenery. */
+/** Sky, fog, sun and moon over the condo, for every time of day: only light and air, no added scenery. Rain is clouds and dark sky. */
 export class Daylight {
   /** Sun and moon take turns: a second light with shadows would cost too much. */
   light = new THREE.DirectionalLight('#fff', 1);
@@ -83,6 +88,7 @@ export class Daylight {
     sky: { value: SKY.map(() => new THREE.Color()) }, at: { value: SKY },
     body: { value: new THREE.Vector3() }, glow: { value: new THREE.Color() }, // the sun or the moon
     stars: { value: 0 }, starMap: { value: starMap() },
+    cover: { value: 0 }, flash: { value: 0 }, drift: { value: 0 }, octaves: { value: 2 }, // clouds, lightning and how finely the clouds are drawn
     plain: { value: false }, // whether it goes straight to the screen, in screen colours
   };
 
@@ -103,16 +109,31 @@ export class Daylight {
       fragmentShader: /* glsl */`
         #include <common>
         uniform vec3 sky[5], body, glow;
-        uniform float at[5], stars;
+        uniform float at[5], stars, cover, flash, drift, octaves;
         uniform sampler2D starMap;
         uniform bool plain;
         varying vec3 vDir;
+        float cloudHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float cloudNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(cloudHash(i), cloudHash(i + vec2(1.0, 0.0)), f.x), mix(cloudHash(i + vec2(0.0, 1.0)), cloudHash(i + 1.0), f.x), f.y);
+        }
         void main() {
           vec3 d = normalize(vDir);
           float up = asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5;
           vec3 c = sky[0];
           for (int i = 1; i < 5; i++) c = mix(c, sky[i], clamp((1.0 - up - at[i - 1]) / (at[i] - at[i - 1]), 0.0, 1.0));
           c = mix(c, vec3(0.86, 0.9, 1.0), texture2D(starMap, vec2(atan(d.z, d.x) / PI2 + 0.5, up)).r * stars);
+          if (cover > 0.0 && d.y > 0.0) { // the clouds of rain: fewer octaves where the picture has to be quick
+            vec2 q = d.xz / (d.y + 0.1) * 1.3 + drift * vec2(0.012, 0.004);
+            float n = 0.0, amp = 0.5;
+            for (int i = 0; i < 5; i++) { if (float(i) >= octaves) break; n += amp * cloudNoise(q); q = q * 2.03 + 17.0; amp *= 0.5; }
+            float thick = mix(0.62, 0.36, cover);
+            float k = smoothstep(thick, thick + 0.2, n) * smoothstep(0.02, 0.2, d.y);
+            vec3 cloud = mix(vec3(0.07, 0.075, 0.085), vec3(0.34, 0.36, 0.4), smoothstep(thick + 0.05, thick + 0.35, n));
+            c = mix(c, cloud + vec3(0.8, 0.85, 1.0) * flash, k * 0.95);
+          }
+          c += vec3(0.5, 0.56, 0.7) * flash * smoothstep(0.0, 0.6, d.y); // the whole sky lights up for a moment
           float s = max(dot(d, body), 0.0);
           c += glow * (pow(s, 10.0) * 0.05 + pow(s, 250.0) * 0.12 + smoothstep(0.9992, 0.9996, s)) * smoothstep(-0.02, 0.03, d.y);
           gl_FragColor = vec4(plain ? c + (rand(gl_FragCoord.xy) - 0.5) / 255.0 : pow(max(c, 0.0), vec3(2.2)), 1.0); // the noise hides steps in the colours
@@ -128,6 +149,7 @@ export class Daylight {
   set quality(level: number) {
     const { shadow } = this.light, size = level > 1 ? 2048 : 1024;
     this.#rest = level > 1 ? 3 : 4;
+    this.uniforms.octaves.value = [2, 3, 5][level];
     if (shadow.mapSize.x === size) return;
     shadow.mapSize.set(size, size);
     shadow.map?.dispose();
@@ -137,23 +159,28 @@ export class Daylight {
   /**
    * @param moment the time of day, from dayPart()
    * @param focus where shadows are needed
+   * @param mist how much fog hides the view, from 0 to 1
+   * @param storm the weather; CALM when it is clear
    */
-  update({ part, share }: DayMoment, focus: Point, mist = 0) {
+  update({ part, share }: DayMoment, focus: Point, mist = 0, { rain, flash, clock }: Storm = CALM) {
     const stops = LOOKS[part], { uniforms: u, light, hemi, fog } = this;
     const i = stops.findIndex(([at], n) => n > 0 && share <= at);
     const [from, lookA] = stops[i - 1], [to, lookB] = stops[i];
     const a = readyFor(lookA), b = readyFor(lookB), k = THREE.MathUtils.smoothstep(share, from, to);
     u.sky.value.forEach((c, n) => c.lerpColors(a.sky[n], b.sky[n], k));
-    u.sky.value.forEach((c) => c.lerp(u.sky.value[3], mist * 0.9));
-    u.stars.value = lerp(a.stars, b.stars, k) * (1 - mist);
+    u.sky.value.forEach((c) => c.lerp(u.sky.value[3], mist * 0.9).lerp(OVERCAST, rain * 0.6));
+    u.stars.value = lerp(a.stars, b.stars, k) * (1 - mist) * (1 - rain);
     fog.color.copy(u.sky.value[3]).convertSRGBToLinear();
-    fog.density = lerp(lerp(a.fog, b.fog, k), 0.13, mist);
-    hemi.color.lerpColors(a.above, b.above, k);
-    hemi.groundColor.lerpColors(a.below, b.below, k);
-    light.color.lerpColors(a.light, b.light, k);
+    fog.density = lerp(lerp(a.fog, b.fog, k), 0.13, mist) * (1 + 0.6 * rain);
+    hemi.color.lerpColors(a.above, b.above, k).multiplyScalar(1 - 0.3 * rain);
+    hemi.groundColor.lerpColors(a.below, b.below, k).multiplyScalar(1 - 0.3 * rain);
+    hemi.intensity = 1 + 2 * flash; // lightning lights everything outside for a moment
+    light.color.lerpColors(a.light, b.light, k).multiplyScalar(1 - 0.7 * rain);
     shared.envHigh.value.copy(u.sky.value[1]).convertSRGBToLinear();
     shared.envLow.value.copy(u.sky.value[2]).convertSRGBToLinear();
     shared.envFloor.value.copy(hemi.groundColor).multiplyScalar(0.12);
+    shared.wet.value = rain;
+    u.cover.value = rain; u.flash.value = flash; u.drift.value = clock;
     light.shadow.autoUpdate = false;
     if (light.color.r > 0.002 && this.#frame++ % this.#rest === 0) light.shadow.needsUpdate = true; // at night there is nothing to see of them
     this.bright.copy(light.color).multiplyScalar(0.4).add(hemi.color).multiplyScalar(0.3);

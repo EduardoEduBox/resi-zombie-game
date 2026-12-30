@@ -3,6 +3,7 @@
 
 import type { GameEvent } from './host.ts';
 import type { FogEvent } from './fog.ts';
+import type { RainEvent } from './rain.ts';
 import { LAPS, STATES, TYPE_NAMES, traits, type ZombieState } from './types.ts';
 import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
@@ -91,7 +92,7 @@ export type ServerMessage =
   | { t: 'mark'; head: boolean; kill: boolean }
   | { t: 'got'; k: PickupKind | SupplyKind }
   | { t: 'ev'; at: number; ev: GameEvent[] }
-  | { t: 'roster'; list: Score[]; /** ms the server's slowest step came too late. */ late: number; /** When this game began, on the server's clock: it gives the time of day. */ began: number; fog: FogEvent | null };
+  | { t: 'roster'; list: Score[]; /** ms the server's slowest step came too late. */ late: number; /** When this game began, on the server's clock: it gives the time of day. */ began: number; fog: FogEvent | null; rain: RainEvent | null };
 
 /** One of the server's messages by its name. */
 export type Message<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;

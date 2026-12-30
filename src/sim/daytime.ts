@@ -11,8 +11,10 @@ export const START: DayPart = 'day';
 
 export const PARTS = Object.keys(MINUTES) as DayPart[];
 
-/** `npm run map` stays at night, so that the street lamps can be looked at. */
+/** `npm run map` stays at night, so that the street lamps can be looked at, unless its button says day. */
 export const NIGHT: DayMoment = { part: 'night', share: 0 };
+/** Midday, for the day of `npm run map`. */
+export const NOON: DayMoment = { part: 'day', share: 0.5 };
 
 /** The time of day after so many seconds of a game. */
 export function dayPart(seconds: number, minutes: Record<DayPart, number> = MINUTES, start: DayPart = START): DayMoment {

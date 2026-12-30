@@ -20,8 +20,9 @@ import { BULL } from './sim/bull.ts';
 import { Waves, type WaveStatus } from './sim/waves.ts';
 import { Pickups, type Drop } from './sim/pickups.ts';
 import type { Online } from './online.ts';
-import { NIGHT, dayPart } from './sim/daytime.ts';
+import { NIGHT, NOON, dayPart } from './sim/daytime.ts';
 import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
+import { Rain, RAIN, rainAt, type RainEvent } from './sim/rain.ts';
 import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
 import { Ball } from './sim/ball.ts';
@@ -33,10 +34,11 @@ import { look, shared } from './surfaces.ts';
 import { bakeSurfaces } from './bake.ts';
 import { setStar } from './guns.ts';
 import { Air } from './air.ts';
+import { RainView } from './rain.ts';
 import { Stains } from './stains.ts';
 import { Lamps } from './lamps.ts';
 import { obstaclesOf, placeProps, type Obstacle, type Props } from './props.ts';
-import { Daylight } from './daylight.ts';
+import { Daylight, CALM, type Storm } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { Audio } from './audio.ts';
 import { Hud } from './hud.ts';
@@ -77,6 +79,7 @@ interface LiveView {
   /** Seconds since the game began, for the time of day. */
   readonly clock: number;
   readonly fog: FogEvent | null;
+  readonly rain: RainEvent | null;
 }
 
 /**
@@ -132,6 +135,10 @@ export class Game implements Host, LiveView {
   ball!: Ball;
   ballView!: BallView;
   fogSchedule = new Fog();
+  rainSchedule = new Rain();
+  rainView!: RainView;
+  /** `npm run map` only: the weather and the time of day its buttons chose. */
+  mapSky = { rain: true, fog: false, noon: false };
   hud!: Hud;
   /** The buttons on the screen, where there is no mouse. */
   touch?: Touch;
@@ -181,10 +188,10 @@ export class Game implements Host, LiveView {
     picture.grain = settings.grain;
     this.resize();
     if (!this.world?.root) return; // load() calls this again
-    const { lamps, air, stains, weapons } = this, extras = [lamps.group, air.group, stains.mesh, weapons.shells.mesh];
+    const { lamps, air, stains, weapons, rainView } = this, extras = [lamps.group, air.group, rainView.group, stains.mesh, weapons.shells.mesh];
     if (look.plain) this.scene.remove(...extras); else { this.scene.add(...extras); bakeSurfaces(renderer); }
     this.obstacles = look.plain ? [] : obstaclesOf(this.#props); // nobody should bump into what is not shown
-    this.lamps.quality = this.air.quality = this.zombieView.view.quality = level;
+    this.lamps.quality = this.air.quality = this.zombieView.view.quality = this.rainView.quality = level;
     this.fx.flash.castShadow = level > 1;
     this.scene.traverse((o) => { const { material } = o as Partial<THREE.Mesh>; if (material) for (const m of [material].flat()) m.needsUpdate = true; });
     renderer.setAnimationLoop(null);
@@ -216,6 +223,8 @@ export class Game implements Host, LiveView {
     const props = this.#props = placeProps(nav, { x: nav.cellX(this.world.home), z: nav.cellZ(this.world.home) });
     this.lamps = new Lamps(this.scene, props);
     this.air = new Air(this.scene, this.lamps, props.manholes, this.world.headlights());
+    this.rainView = new RainView(this.audio);
+    this.rainView.ground = this.world.nav;
     this.stains = new Stains(this.scene, this.world, props.manholes);
     this.ragdolls = new Ragdolls(this.world);
     this.player = new Player(this);
@@ -247,6 +256,7 @@ export class Game implements Host, LiveView {
 
     this.lobby = new Lobby(this, store);
     this.#bind();
+    if (this.mapOnly) this.#mapPanel();
     this.setState('menu');
     this.#loaded = true;
     this.lastT = undefined;
@@ -257,6 +267,8 @@ export class Game implements Host, LiveView {
     const { nav, home } = this.world;
     this.began = this.time;
     this.fogSchedule.reset();
+    this.rainSchedule.reset();
+    this.rainView.reset();
     this.lamps.roll();
     this.score = 0;
     this.stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
@@ -280,6 +292,7 @@ export class Game implements Host, LiveView {
     this.bullCalled = false;
     this.hud.reset();
     this.letGo();
+    if (this.mapOnly) this.#mapWeather();
   }
 
   setState(s: GameState) {
@@ -295,6 +308,30 @@ export class Game implements Host, LiveView {
   /** No key or button is held any more, and no weapon waits for a click. */
   letGo() { this.input.keys.clear(); this.input.fire = this.input.aim = false; this.weapons.picked = null; this.touch?.release(); }
 
+  /** `npm run map`: rain and fog that stay as long as the map is looked at. Rain is at full strength from the start. */
+  #mapWeather() {
+    const { rain, fog } = this.mapSky;
+    this.rainSchedule.event = rain ? { start: this.clock - RAIN.rise, duration: Infinity } : null;
+    this.fogSchedule.event = fog ? { start: this.clock, duration: Infinity, direction: 1 } : null;
+  }
+
+  /** `npm run map` only: buttons for the rain, the fog and the time of day, to see how each looks. */
+  #mapPanel() {
+    const panel = document.createElement('div');
+    panel.style.cssText = 'position:fixed;left:12px;top:92px;z-index:50;display:flex;gap:6px';
+    const button = (text: () => string, press: () => void) => {
+      const b = document.createElement('button');
+      const show = () => { b.textContent = text(); };
+      b.addEventListener('click', () => { press(); show(); b.blur(); }); // so that space still jumps and does not press it again
+      show();
+      panel.append(b);
+    };
+    button(() => `Chuva: ${this.mapSky.rain ? 'sim' : 'não'}`, () => { this.mapSky.rain = !this.mapSky.rain; this.#mapWeather(); });
+    button(() => `Névoa: ${this.mapSky.fog ? 'sim' : 'não'}`, () => { this.mapSky.fog = !this.mapSky.fog; this.#mapWeather(); });
+    button(() => `Hora: ${this.mapSky.noon ? 'dia' : 'noite'}`, () => { this.mapSky.noon = !this.mapSky.noon; });
+    document.body.append(panel);
+  }
+
   /** What is on screen: this page's own game, or the server's. */
   get live(): LiveView { return this.online ?? this; }
   get zombies() { return this.horde.list; }
@@ -305,6 +342,11 @@ export class Game implements Host, LiveView {
     const { x, z } = this.camera.position;
     return fogAt(this.live.fog, this.live.clock, x, z, x0, span);
   }
+  get rain() { return this.rainSchedule.event; }
+  /** How hard it rains now, from 0 to 1. */
+  get rainAmount() { return rainAt(this.live.rain, this.live.clock); }
+  /** The sky while it rains. Very low graphics keep the look from before the weather. */
+  get storm(): Storm { return look.plain ? CALM : { rain: this.rainAmount, flash: this.rainView.flash, clock: this.live.clock }; }
   /** `npm run map`: a single player game without zombies, to look at the map. Never in a build. */
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
   /** `npm run bull`: the same with a bull and nothing else, to try that boss. */
@@ -562,6 +604,7 @@ export class Game implements Host, LiveView {
     if (!online) {
       const fog = !this.mapOnly && this.fogSchedule.update(this.clock); // the map is seen better without fog
       if (fog) this.emit({ e: 'fog' });
+      if (!this.mapOnly) this.rainSchedule.update(this.clock); // no message: the rain simply begins
       if (this.bullOnly) { if (!this.bullCalled) this.callBull(); }
       else if (!this.mapOnly && !this.gunsOnly) this.waves.update(dt);
       this.horde.update(dt);
@@ -597,12 +640,16 @@ export class Game implements Host, LiveView {
       this.player.rig.root.visible = false;
     }
     const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
-    this.daylight.update(this.mapOnly ? NIGHT : dayPart(this.live.clock), f, this.fogAmount);
+    const pixels = this.renderer.domElement.height * this.picture.scale / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2;
+    const indoors = this.world.nav.indoorCell(this.player.pos.x, this.player.pos.z, this.player.pos.y) >= 0;
+    const held = !this.online && (this.state === 'paused' || (this.state === 'playing' && !!this.touch?.upright));
+    this.rainView.update(held ? 0 : dt, this.time, this.camera.position, this.rainAmount, this.daylight.bright, pixels, indoors); // before the sky: the lightning lights it
+    this.daylight.update(this.mapOnly ? (this.mapSky.noon ? NOON : NIGHT) : dayPart(this.live.clock), f, this.fogAmount, this.storm);
     this.torch.intensity = this.player.torch ? this.daylight.torch : 0; // never hidden: with another number of lights every shader would be built again
     this.world.halls.update(dt, this.camera.position, this.player.pos, this.daylight.uniforms.stars.value);
     if (!look.plain) {
       this.lamps.update(dt, this.time, f, this.daylight.uniforms.stars.value);
-      this.air.update(dt, this.time, this.camera.position, this.daylight.uniforms.stars.value, this.daylight.bright, this.renderer.domElement.height * this.picture.scale / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2, this.fx);
+      this.air.update(dt, this.time, this.camera.position, this.daylight.uniforms.stars.value, this.daylight.bright, pixels, this.fx);
       this.stains.update(dt);
     }
     this.world.arrange(this.camera.position);

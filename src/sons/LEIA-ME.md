@@ -65,4 +65,7 @@ Outros efeitos, em `efeitos/`: do OpenGameArt e do Freesound, também em domíni
 - `cabeca*`: Zane Little Music, https://opengameart.org/content/deep-bone-crackbreak-sfx
 - `faca*`: qubodup, https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
 
+- `trovao1`, `trovao2` e `trovao-longe1`: jzielke011, https://freesound.org/s/338088/, https://freesound.org/s/338089/
+  e https://freesound.org/s/338090/
+
 `trilha.mp3`: "Stalking Rhythm", feita no Suno por edubox.

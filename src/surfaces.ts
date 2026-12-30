@@ -42,6 +42,8 @@ export const shared = {
   surfB: { value: rows.map(([, , , , wear, relief]) => new THREE.Vector2(wear, relief)) },
   /** How finely they are drawn, from 0 to 2. Not a #define, so that nothing has to be built again. */
   fine: { value: 2 },
+  /** How wet the ground is, from 0 to 1: rain makes puddles grow, and the ground shine. */
+  wet: { value: 0 },
   /** What smooth things mirror: the sky above, at the horizon, and the ground. */
   envHigh: { value: new THREE.Color() }, envLow: { value: new THREE.Color() }, envFloor: { value: new THREE.Color() },
 };
@@ -84,7 +86,7 @@ const VERTEX = /* glsl */`
 `;
 const FRAGMENT_PARS = /* glsl */`
   uniform highp sampler2DArray surfColor, surfRelief; uniform sampler2D surfDrift;
-  uniform vec3 envHigh, envLow, envFloor; uniform float fine;
+  uniform vec3 envHigh, envLow, envFloor; uniform float fine, wet;
   flat varying vec4 vSurf;
   flat varying vec3 vWear;
   varying vec3 vPlace;
@@ -171,14 +173,15 @@ const FRAGMENT_COLOR = /* glsl */`
   #if defined(PLACE_WORLD) && defined(PUDDLES)
     if (facing.y > 6.0 * max(facing.x, facing.z) && vPlace.y < 4.0 && diffuseColor.g < max(diffuseColor.r, diffuseColor.b) * 1.05) {
       float pool = drift(lay * 0.21 + 70.0) * 0.72 + drift(lay * 0.9) * 0.2 + relief.a * 0.08;
-      wetness = smoothstep(0.62, 0.72, pool) * 0.8;
-      diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.54, 0.7, pool);
+      wetness = smoothstep(0.62 - 0.12 * wet, 0.72 - 0.12 * wet, pool) * 0.8; // in the rain the puddles spread
+      diffuseColor.rgb *= (1.0 - 0.45 * smoothstep(0.54, 0.7, pool)) * (1.0 - 0.22 * wet);
     }
   #endif
 `;
 const FRAGMENT_ROUGH = /* glsl */`
   float roughnessFactor = clamp(mix(made.z * (0.62 + 0.76 * relief.b), 0.93, wear * step(2.5, made.x) * step(made.x, 4.5)) - bare * 0.12, 0.05, 1.0);
   roughnessFactor = mix(roughnessFactor, 0.16, wetness);
+  roughnessFactor *= 1.0 - 0.5 * wet; // rain makes everything a little glossy
 `;
 const FRAGMENT_METAL = /* glsl */`
   float metalnessFactor = clamp(made.w * (1.0 - wear) + bare * 0.2, 0.0, 1.0);
