@@ -40,7 +40,7 @@ test('rain and fog hide the stars, but the lamps, which go by the dark, stay on'
   daylight.update(at, here);
   const clear = daylight.dark;
   assert.ok(clear > 0.9);
-  daylight.update(at, here, 1, { rain: 1, flash: 0, clock: 0 });
+  daylight.update(at, here, 1, { rain: 1, clouds: 1, flash: 0, clock: 0 });
   assert.equal(daylight.uniforms.stars.value, 0);
   assert.equal(daylight.dark, clear);
 });

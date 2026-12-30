@@ -50,7 +50,7 @@ const SHOTS: Record<Loud, string[]> = { pistol: urls('pistola'), shotgun: urls('
 const SHOT_VOLUME = { pistol: 0.6, shotgun: 0.95, smg: 0.42, sniper: 0.95, rifle: 0.62, grenade: 1.1 };
 const MUSIC = { menu: 0.4, game: 0.17, speech: 0.18 }; // quieter while playing, so that zombies can be heard; speech: what is left of it while Diógenes speaks
 /** How loud the condo itself is, always behind the horde; what is left of that indoors and while Diógenes speaks; and the length of the recordings. */
-const AMBIENCE = { day: 0.05, night: 0.1, indoors: 0.45, speech: 0.4, lasts: 36 };
+const AMBIENCE = { day: 0.02, night: 0.1, indoors: 0.45, speech: 0.4, lasts: 36 };
 
 /** A place on the ground; sounds without one are the player's own. */
 interface Spot { x: number; z: number }

@@ -22,7 +22,7 @@ import { Pickups, type Drop } from './sim/pickups.ts';
 import type { Online } from './online.ts';
 import { NIGHT, NOON, dayPart } from './sim/daytime.ts';
 import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
-import { Rain, RAIN, rainAt, type RainEvent } from './sim/rain.ts';
+import { Rain, RAIN, cloudsAt, rainAt, type RainEvent } from './sim/rain.ts';
 import { Acid } from './sim/acid.ts';
 import { Rocks } from './sim/rocks.ts';
 import { Ball } from './sim/ball.ts';
@@ -361,7 +361,7 @@ export class Game implements Host, LiveView {
   /** How hard it rains now, from 0 to 1. */
   get rainAmount() { return rainAt(this.live.rain, this.live.clock); }
   /** The sky while it rains. Very low graphics have the clouds, but no lightning. */
-  get storm(): Storm { return { rain: this.rainAmount, flash: look.plain ? 0 : this.rainView.flash, clock: this.live.clock }; }
+  get storm(): Storm { return { rain: this.rainAmount, clouds: cloudsAt(this.live.rain, this.live.clock), flash: look.plain ? 0 : this.rainView.flash, clock: this.live.clock }; }
   /** `npm run map`: a single player game without zombies, to look at the map. Never in a build. */
   get mapOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
   /** `npm run bull`: the same with a bull and nothing else, to try that boss. */

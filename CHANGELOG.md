@@ -13,7 +13,8 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
   bring him to the sports court, find three fuses in the flats of Bloco 3, and hold off a big wave while he repairs it. The reward is
   an SMG with 64 rounds and points. It works alone and in a room.
 - Zombies climb over the low wall of the sports court, each in its own way, or take its gaps. Nobody walks through it any more.
-- All street lamps and floodlights are on from dusk, in the rain too, and light shines in the windows of blocks and houses, until lightning strikes the generator.
+- All street lamps and floodlights are on from dusk, in the rain too, and light shines in some windows of blocks and houses, with curtains or a television here and there, until lightning strikes the generator.
+- Rain clouds no longer appear all at once: they move in from one side of the sky before the first drops, and leave after the last ones.
 - The white crosshair disappears while aiming with the sights of a gun.
 - The condo has a sound of its own: cicadas by day, and at night howling wind and iron clanking far away.
 - The music gets quieter while Diógenes speaks.
