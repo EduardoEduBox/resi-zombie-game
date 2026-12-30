@@ -9,7 +9,7 @@ import type { House } from './building.ts';
 // indoors, pass their height as well: it tells which storey is meant.
 
 export const CELL = 0.5;
-const STEP = 0.45;        // height difference walked over without slowing down
+export const STEP = 0.45;        // height difference walked over without slowing down
 const CLIMB = 1.75;       // ledges and cars up to this height are clambered over
 const DROP = 4;           // zombies happily fall this far
 const BODY_LO = CLIMB + 0.05, BODY_HI = 2.1; // anything solid in this band above ground is a wall

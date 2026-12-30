@@ -52,7 +52,8 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |
 | The flashlight's battery: cells, how long one lasts, how many a drop has | `BATTERY` in `src/sim/pickups.ts` |
 | How likely each zombie is to drop a gun | `arms` in `TYPES`, `src/sim/types.ts` |
-| How often zombies drop anything else | `lootFrom` in `src/sim/pickups.ts` |
+| How often zombies drop anything else | `lootFrom` and `DROP_SHARE` in `src/sim/pickups.ts` |
+| What lies around on the map: how much, how soon, how far | `SPREAD` in `src/sim/loot.ts`, the kinds in `#anyFind` in `src/sim/pickups.ts` |
 | Zombie health, speed, score | `TYPES` in `src/sim/types.ts` |
 | Zombie attacks | the `switch` in `Zombie.update`, `src/sim/zombies.ts` |
 | Boss waves: how often, which bosses, which bring a horde | `BOSS_EVERY`, `Waves.bosses` and `WITH_HORDE` in `src/sim/waves.ts` |

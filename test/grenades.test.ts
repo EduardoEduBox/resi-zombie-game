@@ -14,6 +14,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 function setup() {
   const room = new Room({ code: 'TEST3', map }), inbox: ServerMessage[] = [];
   room.waves.update = () => {};
+  room.pickups.spread = () => {};
   const player = room.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const run = (s: number) => { for (let t = 0; t < s; t += TICK) room.tick(); };
   const toss = (d: Triple = [0, -0.2, -1]) => room.toss(player, { o: player.eye.toArray(), d });

@@ -146,13 +146,25 @@ Zombies rarely leave a gun behind (`gun-shotgun` and so on, a `GunDrop`; the bar
   Single player, the server and the messages on screen all read it.
 - A drop is a medkit or ammo for **one** gun that someone in the game has (`anyAmmo`); in single player each is equally
   likely. Whoever lacks that gun leaves it on the ground. Clearing a wave gives everyone ammo for all the guns they have.
-- `lootFrom` in `src/sim/pickups.ts` has the drop chances. Medkits get likelier when the killer is badly
-  hurt. Bloaters always drop ammo, or a gun instead. Brutes drop one of each ammo in use, a medkit and a battery, and more
+- `lootFrom` in `src/sim/pickups.ts` has the drop chances. Only `DROP_SHARE` of the zombies that are not bosses leave
+  anything at all, so every chance there counts that much. Medkits get likelier when the killer is badly
+  hurt. Bloaters that do drop something drop ammo, or a gun instead. Brutes drop one of each ammo in use, a medkit and a battery, and more
   ammo during the fight, see [ZOMBIES.md](ZOMBIES.md).
 - `wants` in `src/sim/pickups.ts` says whether a drop is of use to a player. `src/pickups.ts` draws each kind with its own model and ring colour.
 
 The browser counts magazine and reserve separately. The server counts only the total per weapon
 (`ServerPlayer.ammo`) and does not follow reloading.
+
+## Lying on the map
+
+Apart from what zombies leave behind, supplies lie around on the map, now and then a gun (`Pickups.spread`, `#anyFind`
+for how often each kind turns up). Both hosts call it; not in `npm run map`, `guns` or `bull`.
+
+- `SPREAD` in `src/sim/loot.ts` has how many lie around a player, how soon another turns up and how far is too far.
+- They turn up anywhere one can walk to from the car park without climbing or jumping down, also in the halls
+  (`groundSpots`), and only with room above them and nothing much lower around (`freeSpot`). So never on roofs, cars or trees.
+- They do not run out of time (`Drop.stays`). One goes only when everyone alive is more than `forget` metres away.
+- The minimap shows them only within its range, and does not pin them to its rim.
 
 ## Grenades
 

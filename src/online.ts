@@ -154,7 +154,7 @@ export class Online {
       case 'joined': hud.feed.note(`${ev.name} joined`); break;
       case 'left': hud.feed.note(`${ev.name} left`); break;
       case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); audio.title('fallen'); break;
-      case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0 }); break;
+      case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0, stays: !!ev.s }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
       case 'toss': {
         this.grenades.list.push({ id: ev.id, kind: ev.k, pos: new THREE.Vector3(...ev.p), v: new THREE.Vector3(...ev.v), t: 0 });

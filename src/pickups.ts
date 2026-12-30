@@ -93,7 +93,7 @@ export class PickupView {
       }
       g.children[0].rotation.y = p.t * 1.8;
       g.children[0].position.y = 0.5 + Math.sin(p.t * 3) * 0.07;
-      g.visible = !(p.t > lifeOf(p.kind) - 7 && Math.sin(p.t * 14) > 0);
+      g.visible = !!p.stays || !(p.t > lifeOf(p.kind) - 7 && Math.sin(p.t * 14) > 0);
     }
     for (const id of gone) { this.shown.get(id)?.removeFromParent(); this.shown.delete(id); }
   }

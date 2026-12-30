@@ -222,6 +222,7 @@ export class Room implements Host {
     if (this.over) { this.overT -= TICK; if (this.overT <= 0) this.#restart(); }
     else {
       this.waves.update(TICK);
+      this.pickups.spread(TICK);
       if (this.fog.update(this.time - this.began)) { this.emit({ e: 'fog' }); this.rosterT = 0; }
       if (this.rain.update(this.time - this.began)) this.rosterT = 0; // no message: the roster tells them
     }

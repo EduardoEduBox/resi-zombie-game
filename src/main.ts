@@ -606,7 +606,7 @@ export class Game implements Host, LiveView {
       if (fog) this.emit({ e: 'fog' });
       if (!this.mapOnly) this.rainSchedule.update(this.clock); // no message: the rain simply begins
       if (this.bullOnly) { if (!this.bullCalled) this.callBull(); }
-      else if (!this.mapOnly && !this.gunsOnly) this.waves.update(dt);
+      else if (!this.mapOnly && !this.gunsOnly) { this.waves.update(dt); this.pickups.spread(dt); }
       this.horde.update(dt);
       this.pickups.update(dt);
       this.grenades.update(dt);

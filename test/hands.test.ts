@@ -359,7 +359,7 @@ test('the wheel takes the next weapon that is found, at once', () => {
 });
 
 test('the gun in hand is the one that fires, and the one left behind keeps its magazine', () => {
-  const { weapons, run } = setup('smg'), { mag } = weapons.ammo.smg;
+  const { weapons, run } = setup('smg');
   weapons.cycle(-1);
   assert.equal(weapons.current, 'pistol');
   run(1, { fire: true });

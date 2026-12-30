@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { BATTERY, cellsLeft, lifeOf } from '../src/sim/pickups.ts';
+import { BATTERY, DROP_SHARE, cellsLeft, lifeOf } from '../src/sim/pickups.ts';
 import { decodeMove, encodeMove, type ServerMessage } from '../src/sim/protocol.ts';
 import type { ZombieType } from '../src/sim/types.ts';
 import type { PickupKind } from '../src/sim/weapons.ts';
@@ -38,6 +38,7 @@ function page(over: object = {}) {
 function room() {
   const inbox: ServerMessage[] = [], r = new Room({ code: 'TEST7', map });
   r.waves.update = () => {};
+  r.pickups.spread = () => {};
   const player = r.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const drop = () => { r.pickups.drop('battery', player.pos.x, player.pos.z); r.tick(); };
   const report = (battery: number) => player.move(decodeMove(new Uint8Array(encodeMove(player.seq, { alive: true, onGround: true, weapon: 'pistol', pos: player.pos, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery })))!);
@@ -112,13 +113,13 @@ test('coming back from being down brings a full battery, being sent back does no
 
 test('every kind of zombie may leave a battery behind', () => {
   const { room: r, player } = room();
-  const share = (type: ZombieType, n = 2000) => {
+  const share = (type: ZombieType, n = 6000) => {
     const z = r.horde.spawn(type, player.pos.x + 5, player.pos.z, 1);
     let found = 0;
     for (let i = 0; i < n; i++) { r.pickups.list = []; r.pickups.lootFrom(z, player); found += r.pickups.list.filter((p) => p.kind === 'battery').length; }
     return found / n;
   };
-  for (const type of ['walker', 'runner', 'flyer', 'bloater'] as const) { const s = share(type); assert.ok(s > 0.01 && s < 0.4, `${type}: ${s}`); }
+  for (const type of ['walker', 'runner', 'flyer', 'bloater'] as const) { const s = share(type); assert.ok(s > 0.02 * DROP_SHARE && s < 0.4, `${type}: ${s}`); }
   assert.equal(share('brute', 50), 1);
   assert.equal(lifeOf('battery'), lifeOf('pistol'), 'it stays as long as ammunition');
 });

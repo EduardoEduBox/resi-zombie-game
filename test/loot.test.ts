@@ -3,7 +3,8 @@ import { before, test } from 'node:test';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { lifeOf } from '../src/sim/pickups.ts';
+import { SPREAD, freeSpot, groundSpots } from '../src/sim/loot.ts';
+import { DROP_SHARE, lifeOf } from '../src/sim/pickups.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPES, TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
 import { FOUND, GUNS, START, SUPPLIES, WEAPONS, isGunDrop, type PickupKind } from '../src/sim/weapons.ts';
@@ -14,6 +15,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 function setup(names = ['Ana']) {
   const room = new Room({ code: 'TEST6', map }), players = names.map((n) => room.join(n, () => {})), [player] = players;
   room.waves.update = () => {};
+  room.pickups.spread = () => {};
   const drop = (kind: PickupKind) => { room.pickups.drop(kind, player.pos.x, player.pos.z); room.tick(); };
   /** What this many zombies of a kind leave behind, each on ground that was empty before. */
   const loot = (type: ZombieType, n: number) => {
@@ -78,7 +80,7 @@ test('guns are rare, and likelier the stronger the zombie', () => {
   byStrength.reduce((a, b) => { assert.ok(TYPES[a].arms < TYPES[b].arms, `${a} and ${b}`); return b; });
   for (const type of ['walker', 'runner', 'flyer'] as const) assert.ok(TYPES[type].arms <= 0.05, type);
   for (const type of TYPE_NAMES) {
-    const { arms } = TYPES[type], n = 4000, share = loot(type, n).filter(isGunDrop).length / n;
+    const arms = TYPES[type].arms * DROP_SHARE, n = 8000, share = loot(type, n).filter(isGunDrop).length / n;
     assert.ok(Math.abs(share - arms) < 5 * Math.sqrt(arms * (1 - arms) / n), `${type}: ${share} instead of ${arms}`);
   }
 });
@@ -120,4 +122,57 @@ test('someone with only the pistol gets enough ammunition from a boss to bring i
     const rounds = room.pickups.list.filter((p) => p.kind === 'pistol').length * SUPPLIES.pistol.pistol!;
     assert.ok(rounds > shots * 1.3, `${type}: ${rounds} rounds for ${shots} shots`);
   }
+});
+
+/** A room as it is played, with things turning up on the map. */
+function mapRoom() {
+  const room = new Room({ code: 'TEST8', map }), player = room.join('Ana', () => {});
+  room.waves.update = () => {};
+  const found = () => room.pickups.list.filter((p) => p.stays);
+  return { room, player, found };
+}
+
+test('things lie around on the map from the start, on ground one can walk to and never on top of anything', () => {
+  const { room, player, found } = mapRoom(), { nav } = map, spots = new Set(groundSpots(map));
+  room.tick();
+  assert.equal(found().length, SPREAD.each);
+  for (const p of found()) {
+    const c = nav.index(p.x, p.z, p.y), d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+    assert.ok(spots.has(c) && freeSpot(map, c), `${p.kind} at ${p.x}, ${p.y}, ${p.z}`);
+    assert.ok(d >= SPREAD.near && d <= SPREAD.reach, `${d} m away`);
+  }
+  const car = [...spots].find((c) => !nav.indoors(c) && !freeSpot(map, c));
+  assert.ok(car !== undefined, 'some ground is under something');
+});
+
+test('they do not run out of time, only out of reach, and others take their place', () => {
+  const { room, player, found } = mapRoom();
+  room.pickups.spread(0);
+  const first = found().map((p) => p.id);
+  for (let t = 0; t < 3 * lifeOf('gun-smg'); t += 1) room.pickups.update(1);
+  assert.deepEqual(found().map((p) => p.id), first);
+  player.pos.x += 1000;
+  room.pickups.update(TICK);
+  assert.equal(found().length, 0);
+});
+
+test('one that was taken is replaced after a while', () => {
+  const { room, found } = mapRoom();
+  room.pickups.spread(0);
+  room.pickups.list.shift();
+  room.pickups.spread(SPREAD.every / 2);
+  assert.equal(found().length, SPREAD.each - 1);
+  room.pickups.spread(SPREAD.every);
+  assert.equal(found().length, SPREAD.each);
+  room.pickups.clear();
+  room.pickups.spread(0);
+  assert.equal(found().length, SPREAD.each, 'a new game is filled at once');
+});
+
+test('a gun lying on the map does not keep zombies from leaving it', () => {
+  const { room, player } = mapRoom();
+  player.guns = GUNS.filter((k) => k !== 'smg');
+  room.pickups.drop('gun-smg', player.pos.x + 30, player.pos.z, undefined, true);
+  assert.equal(room.pickups.anyGun(true), undefined);
+  assert.equal(room.pickups.anyGun(), 'gun-smg');
 });

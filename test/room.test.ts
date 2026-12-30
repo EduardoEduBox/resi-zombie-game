@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import { DROP_SHARE } from '../src/sim/pickups.ts';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { ServerPlayer, Untrusted } from '../server/player.ts';
@@ -171,7 +172,7 @@ test('zombies drop every kind of ammunition about equally often', () => {
   player.guns = [...GUNS];
   const z = room.horde.spawn('bloater', player.pos.x + 5, player.pos.z, 1), count: Partial<Record<PickupKind, number>> = {};
   const each = 1000;
-  for (let i = 0; i < each * GUNS.length; i++) room.pickups.lootFrom(z, player);
+  for (let i = 0; i < each * GUNS.length / DROP_SHARE; i++) room.pickups.lootFrom(z, player);
   for (const { kind } of room.pickups.list) if (kind !== 'vest' && kind !== 'battery') count[kind] = (count[kind] ?? 0) + 1;
   assert.deepEqual(Object.keys(count).sort(), [...GUNS].sort());
   for (const kind of GUNS) assert.ok(Math.abs((count[kind] ?? 0) - each) < 150, JSON.stringify(count));
@@ -347,6 +348,7 @@ test('a harpy takes off, swoops, and can be shot out of the air', () => {
 function bossRoom(distance: number) {
   const { room, people: [{ player, all, events }] } = setup();
   room.waves.update = () => {};
+  room.pickups.spread = () => {};
   room.tick();
   const { nav } = room.world;
   for (let a = 0; a < 6.3; a += 0.1) {
