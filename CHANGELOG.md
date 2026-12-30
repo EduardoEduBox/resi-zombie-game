@@ -7,6 +7,13 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.34.0
+
+- The right button aims the pistol and the SMG again, as it does with the rifle and sniper.
+- X turns bursts on or off with the pistol, and launches a grenade with the SMG. On a touch screen it is a button beside the aim button.
+- The weapons are always at the bottom of the screen, one slot for each with its number key, a padlock until it is found, and the
+  rounds left for it. The one in hand is lit. The mouse wheel changes weapon.
+
 ## 0.33.0
 
 - Zombies move in a new way. Walkers have four walks of their own, some of them with spasms. Leapers run on all fours, Bloaters

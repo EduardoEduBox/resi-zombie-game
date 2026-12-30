@@ -8,9 +8,9 @@ import type { Horde, Zombie } from './zombies.ts';
 export type GunKind = 'pistol' | 'shotgun' | 'smg' | 'sniper' | 'rifle';
 /** What a player can have in hand. */
 export type WeaponKind = 'knife' | GunKind;
-/** A second trigger, under the right button of a gun, with rounds of its own. See SECONDARY. */
+/** A second trigger, under X, with rounds of its own. See SECONDARY. */
 export type SecondaryKind = 'launcher';
-/** Other ways for a gun to fire the rounds it has, also under the right button: 'burst' switches to several for one click and back, 'double' fires two at once. */
+/** Other ways for a gun to fire the rounds it has: 'burst' switches to several for one click and back, under X; 'double' fires two at once, under the right button. */
 export type FireMode = 'burst' | 'double';
 /** What goes off with a blast: thrown by hand, or fired from the launcher under a gun. */
 export type BlastKind = 'grenade' | 'launcher';
@@ -43,16 +43,18 @@ export interface WeaponDef {
   kick: number;
   push: number;
   range: number;
-  /** What the right button does: aim along the sights, fire another way, or pull a second trigger. */
-  secondary: 'aim' | FireMode | SecondaryKind;
+  /** What the right button does: aim along the sights, or fire two shells at once. */
+  secondary: 'aim' | 'double';
+  /** What X does: turn bursts on or off, or pull a second trigger. */
+  x?: 'burst' | SecondaryKind;
   /** Has a telescopic sight, and is only accurate through it. */
   scope?: boolean;
 }
 
 export const WEAPONS: Record<GunKind, WeaponDef> = {
-  pistol: { name: 'Pistola', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'burst' },
+  pistol: { name: 'Pistola', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'aim', x: 'burst' },
   shotgun: { name: 'Escopeta', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'double' },
-  smg: { name: 'Submetralhadora', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'launcher' },
+  smg: { name: 'Submetralhadora', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'aim', x: 'launcher' },
   sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
   rifle: { name: 'Fuzil 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
 };
@@ -150,10 +152,12 @@ export const SECONDARY: Record<SecondaryKind, SecondaryDef> = {
 export const isSecondary = (kind: PickupKind | SupplyKind): kind is SecondaryKind => Object.hasOwn(SECONDARY, kind);
 /** What the right button does with a weapon. Null for the knife, which has its two blows. */
 export const rightOf = (kind: WeaponKind | null) => (kind && kind !== 'knife' ? WEAPONS[kind].secondary : null);
-/** The second trigger of a weapon, if it has one with rounds of its own. */
+/** What X does with a weapon: bursts or a second trigger. Null for the knife, and for a gun with neither. */
+export const xOf = (kind: WeaponKind | null) => (kind && kind !== 'knife' ? WEAPONS[kind].x ?? null : null);
+/** The second trigger of a weapon, under X, if it has one with rounds of its own. */
 export function secondaryOf(kind: WeaponKind | null): SecondaryKind | null {
-  const what = rightOf(kind);
-  return what === 'aim' || what === 'burst' || what === 'double' ? null : what;
+  const what = xOf(kind);
+  return what === 'burst' ? null : what;
 }
 /** Rounds for every second trigger, as a game starts. */
 export const noRounds = (): Record<SecondaryKind, number> => ({ launcher: 0 });

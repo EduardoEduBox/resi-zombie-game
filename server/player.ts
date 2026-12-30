@@ -142,7 +142,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
     const d = WEAPONS[w], two = both === true, { rounds, rate } = costOf(w, two), { time } = this.room, ready = this.readyAt[w] ?? 0;
     if (two && d.secondary !== 'double') return null;
-    const early = d.secondary === 'burst' ? BURST : 0; // the rounds of a burst come faster than single ones, and pay with the pause after them
+    const early = d.x === 'burst' ? BURST : 0; // the rounds of a burst come faster than single ones, and pay with the pause after them
     if (this.cool < -early || time < ready - BURST || this.ammo[w] < rounds) return null;
     const origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...towards);
     if (origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;

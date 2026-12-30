@@ -65,8 +65,8 @@ export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
 type GameState = 'loading' | 'menu' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
-/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, fires it another way or pulls its second trigger, which is `second`, or stabs with the knife. */
-export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; second: boolean; stab: boolean }
+/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun or fires it two shells at once, which is `second`; X turns bursts on or off or pulls a second trigger, which is `xKey`; with the knife, the right button stabs. */
+export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; second: boolean; xKey: boolean; stab: boolean }
 
 /** A game as it is drawn, wherever its rules run. */
 interface LiveView {
@@ -531,13 +531,13 @@ export class Game implements Host, LiveView {
   }
 
   readInput(): Input {
-    if (this.player.helpless) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, second: false, stab: false };
+    if (this.player.helpless) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, second: false, xKey: false, stab: false };
     const { keys: k, stick } = this.input, on = (...c: string[]) => c.some((x) => k.has(x));
     return {
       x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + stick.x,
       z: (on('KeyS', 'ArrowDown') ? 1 : 0) - (on('KeyW', 'ArrowUp') ? 1 : 0) + stick.z,
       jump: on('Space'), roll: on('AltLeft'), sprint: on('ShiftLeft', 'ShiftRight'), fire: this.input.fire,
-      aim: this.weapons.aiming, second: this.input.aim && !!this.weapons.gun && !this.weapons.aims, stab: this.input.aim && !this.weapons.gun,
+      aim: this.weapons.aiming, second: this.input.aim && !!this.weapons.gun && !this.weapons.aims, xKey: on('KeyX'), stab: this.input.aim && !this.weapons.gun,
     };
   }
 

@@ -5,7 +5,7 @@ import type { FireMode, KillerKind } from './sim/weapons.ts';
 const KEEP = 6, LIFE = 5500; // lines, and ms each stays
 /** A viewBox and a path. */
 type Icon = [string, string];
-// Side views of the weapons, pointing right. What the right button fires stands upright: a round, or as many as it takes.
+// Side views of the weapons, pointing right. What the right button or X fires stands upright: a round, or as many as it takes.
 export const ICONS: Record<KillerKind | FireMode, Icon> = {
   knife: ['0 0 36 16', 'M0 6h11V4h3v2h15l7 3-6 2H14v1h-3v-2H0z'],
   pistol: ['0 0 26 16', 'M1 2h22v5H12l-1 3H8l-2 6H1l2-8H1z'],

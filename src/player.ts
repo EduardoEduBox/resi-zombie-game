@@ -10,7 +10,7 @@ import type { HostPlayer } from './sim/host.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
 import { ROLL } from './sim/roll.ts';
 import type { Point } from './sim/util.ts';
-import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSecondary, describeSupply, gunIn, isGunDrop, isSecondary, rightOf, type PickupKind, type SupplyKind } from './sim/weapons.ts';
+import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSecondary, describeSupply, gunIn, isGunDrop, isSecondary, secondaryOf, type PickupKind, type SupplyKind } from './sim/weapons.ts';
 
 const RADIUS = 0.38, EYE = 1.62;
 const WALK = 4.7, SPRINT = 7.4, AIM = 2.9;
@@ -254,7 +254,7 @@ export class Player implements HostPlayer, SurvivorPose {
     }
     this.rollHeld = !!ctl.roll;
     const rolling = this.roll > 0;
-    const wantSprint = ctl.sprint && ctl.z < 0 && !ctl.aim && !ctl.fire && !(ctl.second && rightOf(this.game.weapons.gun) !== 'burst') && !ctl.stab; // changing how a gun fires takes no time
+    const wantSprint = ctl.sprint && ctl.z < 0 && !ctl.aim && !ctl.fire && !ctl.second && !(ctl.xKey && secondaryOf(this.game.weapons.gun)) && !ctl.stab; // changing how a gun fires takes no time
     this.sprinting = !rolling && wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
     if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting ? -0.17 : 0.22), 0, 1);
 

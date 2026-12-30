@@ -1562,6 +1562,17 @@ h3 {
   bottom: calc(var(--b) + 164 * var(--u));
 }
 
+/* Beside the aim button, for the bursts of a pistol or the grenades of an SMG; hidden for the others */
+#x {
+  --d: calc(44 * var(--u));
+  right: calc(var(--r) + 62 * var(--u));
+  bottom: calc(var(--b) + 170 * var(--u));
+}
+
+#touch:not(.x) #x {
+  display: none;
+}
+
 #fire {
   --d: calc(60 * var(--u));
   right: var(--r);

@@ -21,14 +21,14 @@ real file (`./util.ts`). `npm run typecheck` reports anything else.
 For multiplayer on your own machine, run `npm run server` in a second terminal. Then choose
 Play Multiplayer in the menu, pick a nickname and create a room.
 
-Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the rifle and sniper,
-turn burst fire on or off with the pistol, fire two shells at once with the shotgun, or launch a grenade with the SMG
+Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the pistol, SMG, rifle and sniper,
+fire two shells at once with the shotgun, X turn burst fire on or off with the pistol or launch a grenade with the SMG
 (with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 
 On a phone or tablet, held sideways, the same keys are buttons on the screen: a stick to walk, sprint (hold to run
-ahead, tap to keep it on for the stick), aim (tap to turn on or off; with the pistol a tap turns burst fire on or off, with the shotgun it fires two shells, with the SMG it launches a grenade), fire, jump, roll, grenade, reload, flashlight, view,
+ahead, tap to keep it on for the stick), aim (tap to turn on or off; with the shotgun it fires two shells), X (with the pistol a tap turns burst fire on or off, with the SMG it launches a grenade), fire, jump, roll, grenade, reload, flashlight, view,
 scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks around, and so does one that slides off the fire
 button. "Tap here to start now" begins the next wave.
 
@@ -46,7 +46,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
 | The football on the court: kicks, bounce, how soon it comes back | `BALL` in `src/sim/ball.ts` |
 | Grenades: how many you get and can carry, throw, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
-| What the right button does with each gun: aim, burst fire, two shells at once, or a second trigger | `secondary` in `WEAPONS`, `src/sim/weapons.ts` |
+| What the right button does with each gun: aim, or two shells at once; what X does: burst fire or a second trigger | `secondary` and `x` in `WEAPONS`, `src/sim/weapons.ts` |
 | Bursts: rounds and pace. Two shells at once: the wait after them, and the kick | `SALVO` and `DOUBLE` in `src/sim/weapons.ts` |
 | Grenade launcher: how many rounds you can carry, pace, flight | `SECONDARY` and `LAUNCHER` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |
