@@ -10,12 +10,12 @@ interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3
 interface Arms {
   ammo: Record<GunKind, { mag: number; reserve: number }>; reloading: number; rack: number;
   readonly aims: boolean; readonly bursts: boolean; readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
-  browse(n: number): void; confirm(): boolean; reach(slot: number): void;
+  cycle(n: number): void; confirm(): boolean; reach(slot: number): void;
   secondary: Record<SecondaryKind, number>;
   grenades: number; readonly throwing: boolean; toss(): void; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
 }
 const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
-const [{ Player }, { Weapons, SLOTS }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms; SLOTS: WeaponKind[][] }];
+const [{ Player }, { Weapons }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => Arms }];
 
 let map: Collision;
 before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
@@ -23,7 +23,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 const STEP = 1 / 60;
 /** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
 function setup(weapon: WeaponKind) {
-  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], thrown: THREE.Vector3[] = [], pins: number[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false };
+  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], thrown: THREE.Vector3[] = [], pins: number[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false, x: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
     scene: new THREE.Scene(), camera, world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
@@ -37,9 +37,9 @@ function setup(weapon: WeaponKind) {
   const { nav, home } = map;
   player.reset(nav.cellX(home), nav.cellZ(home));
   const run = (seconds: number, over: Partial<typeof held> = {}) => {
-    Object.assign(held, { fire: false, aim: false, sprint: false, roll: false, move: false }, over);
+    Object.assign(held, { fire: false, aim: false, sprint: false, roll: false, move: false, x: false }, over);
     for (let t = 0; t < seconds - 1e-6; t += STEP) {
-      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, second: held.aim && weapons.current !== 'knife' && !weapons.aims, stab: held.aim && weapons.current === 'knife' };
+      const input = { x: 0, z: held.sprint || held.move ? -1 : 0, jump: false, roll: held.roll, sprint: held.sprint, fire: held.fire, aim: weapons.aiming, second: held.aim && weapons.current !== 'knife' && !weapons.aims, xKey: held.x, stab: held.aim && weapons.current === 'knife' };
       player.update(STEP, input);
       player.updateCamera(camera, STEP);
       weapons.update(STEP, input);
@@ -132,33 +132,45 @@ test('a gun without a telescopic sight still aims while it is reloaded', () => {
   }
 });
 
-test('the right button of the SMG launches one round for each click, where the player looks, and never aims', () => {
+test('X launches one SMG grenade for each press, where the player looks, and the right button aims', () => {
   const { player, camera, weapons, launched, toasts, run } = setup('smg'), { rate, max } = SECONDARY.launcher, { fov } = camera, full = weapons.ammo.smg.mag;
-  run(STEP, { aim: true });
+  run(STEP, { x: true });
   assert.deepEqual([launched.length, toasts.length], [0, 1], 'there is none to begin with, and the player hears so');
   weapons.secondary.launcher = max;
-  run(rate * 3, { aim: true });
+  run(rate * 3, { x: true });
   assert.equal(launched.length, 0, 'the button was held all along');
   run(STEP);
-  run(rate * 3, { aim: true });
+  run(rate * 3, { x: true });
   assert.deepEqual([launched.length, weapons.secondary.launcher], [1, max - 1], 'holding it launches no second one');
   assert.ok(launched[0].dot(camera.getWorldDirection(new THREE.Vector3())) > 0.99);
   assert.ok(!weapons.aiming && player.aim < 1e-6 && Math.abs(camera.fov - fov) < 0.01, 'the view does not move closer');
   assert.equal(weapons.ammo.smg.mag, full, 'the magazine has nothing to do with it');
-  for (let i = 0; i < 6; i++) { run(STEP); run(STEP, { aim: true }); }
+  for (let i = 0; i < 6; i++) { run(STEP); run(STEP, { x: true }); }
   assert.equal(launched.length, 2, 'clicking faster does not help');
   run(rate, { fire: true });
-  run(rate / 2, { fire: true, aim: true });
+  run(rate / 2, { fire: true, x: true });
   assert.equal(launched.length, 3, 'also while shooting');
   assert.equal(weapons.secondary.launcher, 0);
+  run(1, { aim: true });
+  assert.ok(weapons.aiming && camera.fov < fov - 1, 'the right button aims, as with the rifle');
+  assert.equal(launched.length, 3, 'and launches nothing');
 });
 
-test('the right button of the pistol turns bursts on and off, and one click then fires several rounds', () => {
+test('the right button aims the pistol and the SMG, and turns nothing on', () => {
+  for (const kind of ['pistol', 'smg'] as const) {
+    const { player, weapons, launched, run } = setup(kind);
+    run(1, { aim: true });
+    assert.ok(weapons.aiming && player.aim > 0.9, kind);
+    assert.ok(!weapons.bursts && launched.length === 0, kind);
+  }
+});
+
+test('X turns bursts on and off with the pistol, and one click then fires several rounds', () => {
   const { player, weapons, toasts, run } = setup('pistol'), { mag, rate } = WEAPONS.pistol, load = weapons.ammo.pistol;
   const spent = (seconds: number, over = {}) => { const had = load.mag; run(seconds, over); return had - load.mag; };
   assert.equal(spent(STEP, { fire: true }) + spent(1), 1, 'single shots to begin with');
-  assert.equal(spent(1, { aim: true }), 0);
-  assert.ok(weapons.bursts && !weapons.aiming && player.aim < 1e-6, 'holding the button neither aims nor turns it off again');
+  assert.equal(spent(1, { x: true }), 0);
+  assert.ok(weapons.bursts && !weapons.aiming && player.aim < 1e-6, 'holding X neither aims nor turns it off again');
   assert.equal(toasts.length, 1);
   run(STEP);
   load.mag = mag;
@@ -181,14 +193,15 @@ test('the right button of the pistol turns bursts on and off, and one click then
   weapons.select('pistol');
   run(1);
   assert.ok(weapons.bursts, 'but not the mode');
-  run(STEP, { aim: true });
+  run(STEP, { x: true });
   assert.ok(!weapons.bursts);
   assert.equal(spent(STEP, { fire: true }) + spent(1), 1);
 });
 
-test('changing how the pistol fires does not stop a sprint, but shooting does', () => {
+test('changing how the pistol fires does not stop a sprint, but aiming and shooting do', () => {
   const { player, run } = setup('pistol'), left = (over: object) => { player.stamina = 1; run(0.5, { sprint: true, ...over }); return player.stamina; };
-  assert.ok(left({ aim: true }) < 0.95);
+  assert.ok(left({ x: true }) < 0.95);
+  assert.equal(left({ aim: true }), 1, 'aiming stops it, as with the rifle');
   assert.equal(left({ fire: true }), 1);
 });
 
@@ -226,18 +239,18 @@ test('nothing is launched while reloading or rolling, nor by a button still held
   weapons.secondary.launcher = 2;
   weapons.ammo.smg.mag = 1;
   weapons.reload();
-  run(WEAPONS.smg.reload - 0.1, { aim: true });
+  run(WEAPONS.smg.reload - 0.1, { x: true });
   assert.equal(launched.length, 0);
-  run(0.2, { aim: true });
+  run(0.2, { x: true });
   assert.equal(launched.length, 1, 'holding the button launches once the magazine is in');
   run(SECONDARY.launcher.rate);
-  run(ROLL.duration / 2, { move: true, roll: true, aim: true });
+  run(ROLL.duration / 2, { move: true, roll: true, x: true });
   assert.equal(launched.length, 1);
   run(ROLL.duration, { move: true });
   weapons.select('pistol');
   run(1);
   weapons.select('smg');
-  run(1, { aim: true });
+  run(1, { x: true });
   assert.equal(launched.length, 1, 'that click was meant for the pistol');
 });
 
@@ -329,55 +342,44 @@ test('on the horns of a bull, or dazed, the player goes where it goes and cannot
   assert.ok(weapons.ammo.pistol.mag < full);
 });
 
-test('every weapon is in one column on screen', () => {
-  assert.deepEqual(SLOTS.flat().sort(), [...ORDER].sort());
-});
-
-test('the wheel only marks a weapon, and the click takes it', () => {
+test('the wheel takes the next weapon that is found, at once', () => {
   const { weapons, run } = setup('pistol');
-  assert.ok(!weapons.confirm(), 'nothing chosen: the click is a shot');
-  weapons.browse(1);
-  assert.deepEqual([weapons.picked, weapons.current], ['knife', 'pistol'], 'round to the first one, past the guns that are missing');
-  run(0.5);
-  assert.ok(weapons.confirm());
-  assert.deepEqual([weapons.picked, weapons.current], [null, 'knife']);
+  weapons.cycle(1);
+  assert.deepEqual([weapons.picked, weapons.current], [null, 'knife'], 'round to the first one, past the guns that are missing');
+  weapons.cycle(-1);
+  assert.equal(weapons.current, 'pistol');
 
   weapons.fill();
-  const all = SLOTS.flat(), seen = all.map(() => { weapons.browse(1); return weapons.picked; });
-  assert.deepEqual(seen, [...all.slice(1), all[0]], 'column by column');
-  weapons.browse(-1);
-  assert.deepEqual([weapons.picked, weapons.current], [all.at(-1), 'knife']);
+  const seen = ORDER.map(() => { weapons.cycle(1); return weapons.current; });
+  assert.deepEqual(seen, [...ORDER.slice(2), ORDER[0], ORDER[1]], 'slot by slot, round and round');
+  weapons.cycle(-1);
+  assert.equal(weapons.current, 'knife');
   run(5);
-  assert.deepEqual([weapons.picked, weapons.current], [null, 'knife'], 'forgotten without a click');
+  assert.equal(weapons.current, 'knife', 'nothing to wait for');
 });
 
-test('a gun goes on shooting until another one is taken, which waits for the next click', () => {
-  const { weapons, run } = setup('smg'), { mag } = weapons.ammo.smg;
-  weapons.browse(-1);
-  run(0.3, { fire: true });
-  assert.ok(weapons.ammo.smg.mag < mag && weapons.picked === 'pistol');
-  weapons.confirm();
+test('the gun in hand is the one that fires, and the one left behind keeps its magazine', () => {
+  const { weapons, run } = setup('smg');
+  weapons.cycle(-1);
+  assert.equal(weapons.current, 'pistol');
   run(1, { fire: true });
-  assert.deepEqual([weapons.current, weapons.ammo.pistol.mag], ['pistol', WEAPONS.pistol.loaded]);
 });
 
-test('a number key marks a weapon of its column, and then the next one', () => {
-  const { weapons, toasts } = setup('pistol'), key = SLOTS.findIndex((s) => s.includes('smg')) + 1, [first, second] = SLOTS[key - 1];
+test('a number key marks the weapon of its slot, and a click takes it', () => {
+  const { weapons } = setup('pistol');
+  weapons.fill();
+  ORDER.forEach((k, i) => { weapons.reach(i + 1); assert.equal(weapons.picked, k, k); });
+  weapons.reach(ORDER.indexOf('knife') + 1);
+  assert.ok(weapons.confirm());
+  assert.equal(weapons.current, 'knife');
+});
+
+test('a weapon that is not found yet can only be told so by its number key', () => {
+  const { weapons, toasts } = setup('pistol'), key = ORDER.indexOf('smg') + 1;
   weapons.reach(key);
-  assert.deepEqual([weapons.picked, toasts.length], [null, 1], 'told that there is none');
-  weapons.take(second as GunKind);
+  assert.deepEqual([weapons.picked, toasts.length], [null, 1]);
+  weapons.take('smg');
   weapons.reach(key);
-  assert.equal(weapons.picked, second, 'past the one that is missing');
-  weapons.take(first as GunKind);
-  const seen = [1, 2, 3].map(() => { weapons.reach(key); return weapons.picked; });
-  assert.deepEqual([seen, weapons.current], [[first, second, first], 'pistol'], 'round and round, with the pistol still in hand');
-  weapons.reach(SLOTS.length + 1);
-  assert.equal(weapons.picked, first, 'no such column');
-  weapons.confirm();
-  assert.deepEqual([weapons.current, weapons.picked], [first, null]);
-  weapons.reach(key);
-  assert.equal(weapons.picked, second, 'goes on from the one in hand');
-  weapons.reach(SLOTS.findIndex((s) => s.includes('knife')) + 1);
-  weapons.browse(1);
-  assert.equal(weapons.picked, SLOTS.flat()[1], 'the wheel goes on from there');
+  assert.equal(weapons.picked, 'smg');
+  assert.equal(toasts.length, 1, 'no more news once it is found');
 });

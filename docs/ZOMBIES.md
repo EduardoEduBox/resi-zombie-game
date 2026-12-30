@@ -12,7 +12,7 @@ The names in the code differ from the ones players see.
 | `walker` | Walker | 1 | `claw` up close | Keep moving |
 | `runner` | Leaper | 2 | `crouch`, then `leap`; `scratch` up close | Step aside as it jumps, not while it crouches |
 | `bloater` | Bloater | 3 | `vomit` acid that leaves a puddle; `slam` up close | Leave the acid, jump the slam |
-| `flyer` | Harpy | 4 | `poise` with a shriek, then `swoop` | Step aside just after the dive starts |
+| `flyer` | Harpy | 5 | `poise` with a shriek, then `swoop` | Step aside just after the dive starts |
 | `brute` | Brute | 4, then every 4th | `throw` a rock; `punch` or `smash` that launches people; `taunt` from afar hurts nobody | Sidestep the rock, sprint away from the punch |
 | `bull` | Bull | 8, then every 4th | `brace`, then `charge`; `stomp` up close | Sidestep the charge, get away or jump as it rears up, stay out of the buildings |
 

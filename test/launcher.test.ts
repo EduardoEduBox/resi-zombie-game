@@ -16,6 +16,7 @@ const { drop, max, rate } = SECONDARY.launcher;
 function setup({ rounds = max, guns = ['gun-smg'] as PickupKind[] } = {}) {
   const room = new Room({ code: 'TEST7', map }), inbox: ServerMessage[] = [];
   room.waves.update = () => {};
+  room.pickups.spread = () => {};
   const player = room.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   for (const g of guns) player.collect(g);
   player.secondary.launcher = rounds;

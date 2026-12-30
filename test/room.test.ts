@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import { DROP_SHARE } from '../src/sim/pickups.ts';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { ServerPlayer, Untrusted } from '../server/player.ts';
@@ -12,6 +13,7 @@ import { ROLL } from '../src/sim/roll.ts';
 import { seeded, type Point } from '../src/sim/util.ts';
 import type { Zombie } from '../src/sim/zombies.ts';
 import { FOG } from '../src/sim/fog.ts';
+import { RAIN } from '../src/sim/rain.ts';
 
 let map: Collision;
 before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
@@ -91,6 +93,7 @@ test('the first wave starts by itself after the countdown and hunts the players'
 test('when everyone is down the scores stay up, then a new game begins', () => {
   const { room, people: [a, b] } = setup(['Ana', 'Bia']);
   room.fog.start(0);
+  room.rain.start(0);
   a.player.damage(200, null);
   assert.equal(room.over, false, 'one player is still standing');
   b.player.damage(200, null);
@@ -102,6 +105,7 @@ test('when everyone is down the scores stay up, then a new game begins', () => {
   assert.equal(a.all('roster')[0].began, 0);
   assert.equal(a.all('roster').at(-1)?.began, room.began);
   assert.equal(a.all('roster').at(-1)?.fog, null);
+  assert.equal(a.all('roster').at(-1)?.rain, null);
   assert.ok(room.began > 10, 'the new game begins with a new day');
 });
 
@@ -120,6 +124,21 @@ test('fog starts for everyone and the room sends it to players who join later', 
   room.join('Cris', (m) => { if (typeof m === 'string') messages.push(JSON.parse(m)); });
   room.tick();
   assert.deepEqual(messages.find((m) => m.t === 'roster')?.fog, fog);
+});
+
+test('rain starts without a message and the room sends it to players who join later', () => {
+  const { room, people: [a, b] } = setup(['Ana', 'Bia']);
+  room.time = RAIN.first + 1;
+  const random = Math.random;
+  try { Math.random = () => 0; room.tick(); } finally { Math.random = random; }
+  const rain = room.rain.event;
+  assert.ok(rain);
+  assert.deepEqual(a.all('roster').at(-1)?.rain, rain);
+  assert.deepEqual(b.all('roster').at(-1)?.rain, rain);
+  const messages: ServerMessage[] = [];
+  room.join('Cris', (m) => { if (typeof m === 'string') messages.push(JSON.parse(m)); });
+  room.tick();
+  assert.deepEqual(messages.find((m) => m.t === 'roster')?.rain, rain);
 });
 
 test('the fallen return when the wave is cleared', () => {
@@ -153,7 +172,7 @@ test('zombies drop every kind of ammunition about equally often', () => {
   player.guns = [...GUNS];
   const z = room.horde.spawn('bloater', player.pos.x + 5, player.pos.z, 1), count: Partial<Record<PickupKind, number>> = {};
   const each = 1000;
-  for (let i = 0; i < each * GUNS.length; i++) room.pickups.lootFrom(z, player);
+  for (let i = 0; i < each * GUNS.length / DROP_SHARE; i++) room.pickups.lootFrom(z, player);
   for (const { kind } of room.pickups.list) if (kind !== 'vest' && kind !== 'battery') count[kind] = (count[kind] ?? 0) + 1;
   assert.deepEqual(Object.keys(count).sort(), [...GUNS].sort());
   for (const kind of GUNS) assert.ok(Math.abs((count[kind] ?? 0) - each) < 150, JSON.stringify(count));
@@ -329,6 +348,7 @@ test('a harpy takes off, swoops, and can be shot out of the air', () => {
 function bossRoom(distance: number) {
   const { room, people: [{ player, all, events }] } = setup();
   room.waves.update = () => {};
+  room.pickups.spread = () => {};
   room.tick();
   const { nav } = room.world;
   for (let a = 0; a < 6.3; a += 0.1) {

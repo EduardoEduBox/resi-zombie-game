@@ -7,6 +7,20 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.34.0
+
+- Supplies lie around on the map, now and then even a gun: on the ground and in the halls, never on roofs, cars or trees. They stay
+  until everyone is far away, and others turn up.
+- Zombies leave something behind half as often. What bosses shake loose is as before, except for their guns.
+- Fog is much rarer, and lasts from one to two and a half minutes.
+- Harpies first turn up in wave 5, when they are announced, and no longer in wave 4.
+- The minimap only shows zombies and supplies that are in sight: none behind walls or cars.
+- The right button aims the pistol and the SMG again, as it does with the rifle and sniper.
+- X turns bursts on or off with the pistol, and launches a grenade with the SMG. On a touch screen it is a button beside the aim button.
+- The weapons are always at the bottom of the screen, one slot for each with its number key, a padlock until it is found, and the
+  rounds left for it. The one in hand is lit. The mouse wheel changes weapon.
+- In each game a different third of the street lamps work, a third blink out for a few seconds at a time, and the rest stay dark. Some broken ones spark.
+
 ## 0.33.0
 
 - Zombies move in a new way. Walkers have four walks of their own, some of them with spasms. Leapers run on all fours, Bloaters

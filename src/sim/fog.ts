@@ -1,6 +1,6 @@
 import { clamp } from './util.ts';
 
-export const FOG = { first: 300, cooldown: 180, min: 120, max: 240, meanWait: 180, sweep: 30, fade: 20 };
+export const FOG = { first: 300, cooldown: 300, min: 60, max: 150, meanWait: 600, sweep: 30, fade: 20 };
 
 /** Times are seconds since the current game began. */
 export interface FogEvent { start: number; duration: number; direction: 1 | -1 }

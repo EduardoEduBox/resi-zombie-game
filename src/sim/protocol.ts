@@ -3,12 +3,13 @@
 
 import type { GameEvent } from './host.ts';
 import type { FogEvent } from './fog.ts';
+import type { RainEvent } from './rain.ts';
 import { LAPS, STATES, TYPE_NAMES, traits, type ZombieState } from './types.ts';
 import type { Point, Triple } from './util.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 19;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 20;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -82,7 +83,7 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { t: 'rooms'; list: RoomSummary[] }
-  | { t: 'joined'; code: string; you: number; pickups: ({ id: number; k: PickupKind; t: number } & Point)[] }
+  | { t: 'joined'; code: string; you: number; pickups: ({ id: number; k: PickupKind; t: number; stays?: boolean } & Point)[] }
   | { t: 'error'; why: Refusal }
   | { t: 'kicked'; why: KickReason }
   | { t: 'place'; why: PlaceReason; seq: number; p: Triple }
@@ -91,7 +92,7 @@ export type ServerMessage =
   | { t: 'mark'; head: boolean; kill: boolean }
   | { t: 'got'; k: PickupKind | SupplyKind }
   | { t: 'ev'; at: number; ev: GameEvent[] }
-  | { t: 'roster'; list: Score[]; /** ms the server's slowest step came too late. */ late: number; /** When this game began, on the server's clock: it gives the time of day. */ began: number; fog: FogEvent | null };
+  | { t: 'roster'; list: Score[]; /** ms the server's slowest step came too late. */ late: number; /** When this game began, on the server's clock: it gives the time of day. */ began: number; fog: FogEvent | null; rain: RainEvent | null };
 
 /** One of the server's messages by its name. */
 export type Message<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;

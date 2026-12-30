@@ -587,7 +587,7 @@ h3 {
   top: 22px;
   left: 28px;
   display: grid;
-  min-width: 108px; /* the weapons beside it stay where they are until the score gets long */
+  min-width: 108px;
 }
 
 .scorebox span {
@@ -601,87 +601,98 @@ h3 {
 }
 
 /*
- * Weapons beside the score, only while one is being chosen and never on a touch screen: a column for each number key. The one
- * with the chosen weapon shows what is in it, the others a square for each weapon. All of it shrinks in a narrow window, or it would reach the wave.
+ * The weapons at the bottom, always there: a slot for each, with its number key, a padlock until it is found, its picture and the
+ * rounds left for it. The one in hand is lit, and the one marked for a click has a frame. Scaled as the plates are.
  */
-#picker {
+#slots {
   position: absolute;
-  top: 0;
-  left: calc(100% + 1.2em);
+  left: 50%;
+  bottom: calc(26px / var(--plate-size));
+  translate: -50% 0;
+  zoom: var(--plate-size);
   display: flex;
-  align-items: flex-start;
-  gap: .3em;
-  width: max-content;
+  gap: 8px;
   padding: 0;
   list-style: none;
-  font-size: min(16px, 1.1vw);
-  line-height: 1;
   color: var(--hud);
   text-shadow: none;
 }
 
-#picker > li {
-  min-width: 2.4em;
-  padding: .45em;
-  border-radius: .5em;
+#slots li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 58px;
+  padding: 8px 4px 7px;
+  border: 2px solid #0000;
+  border-radius: 8px;
   background: var(--plate);
 }
 
-#picker > li:not(:has([data-k]:not([hidden]))) { /* nothing found for this key yet */
-  opacity: .5;
+#slots b {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: .7;
 }
 
-#picker b {
+/* Kept where it is when the gun is found, so the picture does not move */
+#slots i {
+  height: 15px;
+  visibility: hidden;
+}
+
+#slots .locked i {
+  visibility: visible;
+}
+
+#slots i svg,
+#slots li > svg {
   display: block;
-  font-size: 1.2em;
-}
-
-#picker ul {
-  padding: 0;
-  list-style: none;
-}
-
-#picker [data-k] {
-  width: .9em;
-  height: .9em;
-  margin-top: .35em;
-  background: currentColor;
-}
-
-#picker [data-k].dry {
-  color: #ff7a63;
-}
-
-#picker svg {
-  display: none;
-  width: 84%;
-  height: 2.1em;
   fill: currentColor;
 }
 
-#picker > li:has(.on) [data-k] {
-  display: grid;
-  place-items: center;
-  width: 9.5em;
-  height: 3em;
-  border-radius: .25em;
-  background: #0003;
+#slots i svg {
+  width: 15px;
+  height: 15px;
 }
 
-#picker > li:has(.on) svg {
-  display: block;
-  opacity: .75;
+#slots li > svg {
+  width: 84%;
+  height: 24px;
 }
 
-#picker > li [data-k].on {
+#slots small {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+#slots .locked > svg {
+  opacity: .35;
+}
+
+#slots li.on {
   background: #0006;
-  box-shadow: inset 0 0 0 .12em currentColor;
+  border-color: currentColor;
 }
 
-#picker > li .on svg {
-  opacity: 1;
+#slots li.on > svg {
   fill: #fff;
   filter: drop-shadow(0 0 .3em currentColor);
+}
+
+#slots li.pick {
+  outline: 2px dashed currentColor;
+  outline-offset: 3px;
+}
+
+#slots li.dry {
+  color: #ff7a63;
 }
 
 #map {
@@ -1551,6 +1562,17 @@ h3 {
   bottom: calc(var(--b) + 164 * var(--u));
 }
 
+/* Beside the aim button, for the bursts of a pistol or the grenades of an SMG; hidden for the others */
+#x {
+  --d: calc(44 * var(--u));
+  right: calc(var(--r) + 62 * var(--u));
+  bottom: calc(var(--b) + 170 * var(--u));
+}
+
+#touch:not(.x) #x {
+  display: none;
+}
+
 #fire {
   --d: calc(60 * var(--u));
   right: var(--r);
@@ -1732,7 +1754,7 @@ body:not([data-online]) #scores {
   gap: calc(6 * var(--u));
 }
 
-[data-touch] :is(.vitals, .loads) {
+[data-touch] :is(.vitals, .loads, #slots) {
   zoom: 1;
 }
 
@@ -1799,45 +1821,59 @@ body:not([data-online]) #scores {
   font-size: calc(12 * var(--u));
 }
 
-/* It grows to the right as guns are found, so knife, pistol and the reload button never move */
+/* Six slots, always there: the left edge stays right of the reload button, and the bar does not move when a gun is found */
 [data-touch] #slots {
-  position: absolute;
   left: calc(50% - 106 * var(--u));
   bottom: var(--b);
-  display: flex;
+  translate: none;
+  gap: calc(2 * var(--u));
   padding: calc(2 * var(--u));
   border-radius: calc(5 * var(--u));
   background: var(--glass);
-  list-style: none;
+  color: #e6d3a6;
 }
 
 [data-touch] #slots li {
-  display: flex;
-  align-items: center;
   justify-content: center;
+  gap: calc(2 * var(--u));
   width: calc(42 * var(--u));
-  height: calc(34 * var(--u));
-  border: calc(1.5 * var(--u)) solid #0000;
+  height: calc(48 * var(--u));
+  padding: 0;
+  border-width: calc(1.5 * var(--u));
   border-radius: calc(5 * var(--u));
+  background: none;
   pointer-events: auto;
 }
 
-[data-touch] #slots svg {
+[data-touch] #slots b {
+  display: none;
+}
+
+[data-touch] #slots li > svg {
   width: 78%;
   height: calc(15 * var(--u));
-  fill: #e6d3a6;
+}
+
+[data-touch] #slots i {
+  height: calc(10 * var(--u));
+}
+
+[data-touch] #slots i svg {
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+}
+
+[data-touch] #slots small {
+  font-size: calc(10 * var(--u));
 }
 
 [data-touch] #slots li.on {
   border-color: var(--gold);
 }
 
-[data-touch] #slots li.on svg {
+[data-touch] #slots li.on > svg {
   fill: var(--gold);
-}
-
-[data-touch] #slots li.dry svg {
-  opacity: .4;
+  filter: none;
 }
 
 [data-touch] #hurtDir {

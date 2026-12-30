@@ -6,6 +6,7 @@ import type { Game } from './main.ts';
 import type { Net } from './net.ts';
 import type { GameEvent } from './sim/host.ts';
 import type { FogEvent } from './sim/fog.ts';
+import type { RainEvent } from './sim/rain.ts';
 import { flyGrenade, type Grenade } from './sim/grenades.ts';
 import type { Drop } from './sim/pickups.ts';
 import { TICK, VIEW_DELAY, decodeSnapshot, encodeMove, type Message, type Score, type Snapshot } from './sim/protocol.ts';
@@ -43,6 +44,7 @@ export class Online {
   viewTime = 0;
   began = 0; // when this game began, on the server's clock
   fog: FogEvent | null = null;
+  rain: RainEvent | null = null;
   seq = 0;
   sendT = 0;
   reportedRolling = false;
@@ -78,10 +80,11 @@ export class Online {
   }
 
   /** Once a second: scores and pings, when the game began, and how late the server's slowest step was. */
-  scores({ list, late = 0, began = 0, fog = null }: Message<'roster'>) {
+  scores({ list, late = 0, began = 0, fog = null, rain = null }: Message<'roster'>) {
     this.roster = list;
     this.began = began;
     this.fog = fog;
+    this.rain = rain;
     this.#watch('late', late);
   }
 
@@ -151,7 +154,7 @@ export class Online {
       case 'joined': hud.feed.note(`${ev.name} joined`); break;
       case 'left': hud.feed.note(`${ev.name} left`); break;
       case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); audio.title('fallen'); break;
-      case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0 }); break;
+      case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0, stays: !!ev.s }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
       case 'toss': {
         this.grenades.list.push({ id: ev.id, kind: ev.k, pos: new THREE.Vector3(...ev.p), v: new THREE.Vector3(...ev.v), t: 0 });

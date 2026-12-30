@@ -15,6 +15,7 @@ const VOICES = {
   gallop: 'galope', snort: 'bufo', crack: 'estalo', snarl: 'rosnado', tear: 'arranca', tread: 'pisada', retch: 'ansia', belly: 'barriga', joint: 'juntas', dig: 'levantar',
   wave: 'titulo-onda', won: 'titulo-vencida', bossTitle: 'titulo-chefe', fallen: 'titulo-caiu', fog: 'titulo-nevoa', coward: 'titulo-covardia',
   splash: 'respingo', swipe: 'golpe', slam: 'pancada', pain: 'gemido', blow: 'dano', crash: 'pedra',
+  thunder: 'trovao', farThunder: 'trovao-longe',
   ammo: 'municao', med: 'vida', gear: 'equipar', step: 'passo', hit: 'acerto', head: 'cabeca', knife: 'faca',
   magOut: 'pente-tira', magIn: 'pente-poe', pull: 'ferrolho-puxa', release: 'ferrolho-solta', shell: 'cartucho', back: 'bomba-tras', forward: 'bomba-frente',
 } as const;
@@ -34,6 +35,7 @@ const VOICE_VOLUME: Record<Voice, number> = {
   gallop: 0.24, snort: 0.12, crack: 0.26, snarl: 0.16, tear: 0.32, tread: 0.17, retch: 0.26, belly: 0.08, joint: 0.08, dig: 0.14,
   wave: 0.3, won: 0.22, bossTitle: 0.42, fallen: 0.3, fog: 0.2, coward: 0.3,
   splash: 0.4, swipe: 0.32, slam: 0.8, pain: 0.26, blow: 0.13, crash: 0.6,
+  thunder: 1, farThunder: 0.9,
   ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.8, knife: 0.3,
   magOut: 0.24, magIn: 0.28, pull: 0.24, release: 0.28, shell: 0.26, back: 0.3, forward: 0.3,
 };
@@ -74,6 +76,9 @@ export class Audio {
   voices: Partial<Record<Voice, AudioBuffer[]>> = {};
   #last: Partial<Record<Voice, number>> = {};
   #talking = 0;
+  #rainGain!: GainNode;
+  /** Thunder that has not died away yet. */
+  #thunders: AudioBufferSourceNode[] = [];
   /** Noises of the gun in hand that may not have begun yet, and when they do. */
   #due: [AudioBufferSourceNode, number][] = [];
   // The listener's place and direction.
@@ -95,6 +100,7 @@ export class Audio {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.#ambience();
+    this.#rainLoop();
     this.#music();
     for (const [voice, name] of Object.entries(VOICES) as [Voice, string][]) {
       const list = Object.keys(cries).filter((f) => new RegExp(`/${name}\\d+\\.mp3$`).test(f)).map((f) => cries[f]);
@@ -147,6 +153,40 @@ export class Audio {
       o.type = 'triangle'; o.frequency.value = hz; og.gain.value = v;
       o.connect(og).connect(this.master); o.start();
     }
+  }
+
+  /** Rain on the roofs and the ground: a hiss that swells with it, and drops that tick now and then. */
+  #rainLoop() {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise; src.loop = true;
+    const body = ctx.createBiquadFilter(); body.type = 'lowpass'; body.frequency.value = 520;
+    const hiss = ctx.createBiquadFilter(); hiss.type = 'highpass'; hiss.frequency.value = 1900;
+    this.#rainGain = ctx.createGain(); this.#rainGain.gain.value = 0;
+    src.connect(body).connect(this.#rainGain);
+    src.connect(hiss).connect(this.#rainGain);
+    this.#rainGain.connect(this.master);
+    src.start();
+  }
+  /** How hard it rains now, from 0 to 1. Called at every frame; the drops come at random. */
+  rain(level: number) {
+    if (!this.#ready('rain')) return;
+    this.#rainGain.gain.setTargetAtTime(level * 0.09, this.ctx!.currentTime, 0.6);
+    if (Math.random() < level * 0.2) this.#hiss(this.#out(null, 0.04 + Math.random() * 0.06), { dur: 0.03 + Math.random() * 0.03, type: 'bandpass', from: 2500 + Math.random() * 4000, to: 1500, q: 3 });
+    if (Math.random() < level * 0.03) this.#tone(this.#out(null, 0.05), { dur: 0.12, type: 'sine', from: 1400 + Math.random() * 1600, to: 700, vol: 0.5 });
+  }
+  /** Thunder, `after` seconds from the lightning. `far` from 0, a crack close by, to 1, a rumble from far away. */
+  thunder(after: number, far: number) {
+    if (!this.#ready('thunder', 1)) return;
+    const s = this.#play(far < 0.55 ? 'thunder' : 'farThunder', null, 1, 30, after, 1 - 0.5 * far);
+    if (!s) return;
+    this.#thunders.push(s);
+    s.onended = () => { this.#thunders = this.#thunders.filter((t) => t !== s); };
+  }
+  /** Thunder outlasts the game it was struck in: a pause holds it, and it must not go on in the menu. */
+  hushThunder() {
+    for (const s of this.#thunders) s.stop();
+    this.#thunders = [];
   }
 
   /** Output node with distance attenuation and stereo placement. */

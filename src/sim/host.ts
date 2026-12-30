@@ -80,7 +80,7 @@ export type SimEvent =
   | { e: 'toss'; id: number; k: BlastKind; p: Triple; v: Triple; by?: number }
   | { e: 'splat' | 'crash' | 'boom'; id: number; p: Triple }
   | { e: 'puddle'; p: Triple; r: number; life: number }
-  | { e: 'drop'; id: number; k: PickupKind; p: Triple }
+  | { e: 'drop'; id: number; k: PickupKind; p: Triple; /** It lies there until everyone is far away. */ s?: 1 }
   | { e: 'gone'; id: number }
   | { e: 'fog' }
   | { e: 'ball'; p: Triple; /** How hard it was hit, in m/s. */ s: number }

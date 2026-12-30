@@ -12,14 +12,15 @@ pistol, and that is in hand (`FIRST`). The others have to be found, see below. `
 
 ## Changing weapon
 
-With a mouse the weapons are in columns beside the score (`#picker`), one for each of the keys 1 to 4: knife, pistol, SMG and
-shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT` in `src/weapons.ts` says which one is where.
+The weapons are at the bottom of the screen (`#slots`), always there: one slot for each weapon in `ORDER`, and its number key,
+1 to 6: knife, pistol, shotgun, SMG, sniper and rifle. Every slot shows the rounds left for its gun, and a padlock over the ones
+not found yet. The one in hand is lit. A touch screen has the same bar, with buttons instead of keys.
 
-- The column with the chosen weapon shows what the player has of it, the others a square for each weapon. Red is out of ammo.
-- The wheel goes through all weapons (`browse`), a number key through those of its column (`reach`). Both only mark one (`picked`).
-- The next left click takes it (`confirm`), is not a shot, and hides the columns. Without a click they go away after `BROWSE`
-  seconds. Until then the weapon in hand works as before, apart from that click.
-- A touch screen has a row of buttons instead (`#slots`), one for each weapon in `ORDER`.
+- A slot whose gun is not found yet is faded. Its number key only says that the player has no such gun.
+- The wheel takes the next gun that is found at once (`cycle`), as on a touch screen.
+- A number key only marks its weapon (`reach`, `picked`). The next left click takes it (`confirm`), is not a shot, and removes
+  the frame. Without a click the frame goes away after `BROWSE` seconds. Until then the weapon in hand works as before, apart from that click.
+- A touch button takes its weapon at once (`select`).
 - Grenades are not among them: they have their own key, and a picture with their number right of health and armor (`#grenades`).
   A touch screen shows both on the button instead.
 
@@ -33,7 +34,7 @@ shotgun, rifle and sniper. They only show while a weapon is being chosen. `SLOT`
 - Headshots multiply damage by the zombie's `headMult` and give 1.5 times the score.
 - Only weapons with several pellets lose damage over distance.
 - Moving, jumping and holding the trigger widen the spread. Aiming narrows it.
-- Not every gun aims: `secondary` in `WEAPONS` says what the right button does, see [the right button](#the-right-button).
+- Not every gun aims: `secondary` in `WEAPONS` says what the right button does, and `x` what X does, see [the right button and X](#the-right-button-and-x).
 - Each gun waits for its own `rate`, also while another one is in hand (`Weapons.waits`, `ServerPlayer.readyAt`), so changing weapon
   neither shortens a slow shot nor holds up the next gun for longer than `CHANGE`.
 - A weapon with `scope` is only accurate through its sight, which shows first person and zooms in (`Weapons.scoped`).
@@ -63,23 +64,24 @@ strong. The right button does not aim meanwhile (`Weapons.aiming`). Holding a bu
 - The motions in `src/knife.ts` go from 0 to 1 until the blow lands and on to 2 afterwards, so they follow `KNIFE`.
   `flow` moves through their keys without stopping at each, other than `around` for reloads. A slash goes from left to right.
 
-## The right button
+## The right button and X
 
-`secondary` in `WEAPONS` is what the right button does with a gun. **Changing it is that one word**, and only a gun with `'aim'` aims;
-`SIGHT` in `src/weapons.ts` still says where each gun is held while aiming.
+`secondary` in `WEAPONS` is what the right button does with a gun, and `x` what the X key does. **Changing either is that one word**,
+and only a gun with `'aim'` aims; `SIGHT` in `src/weapons.ts` still says where each gun is held while aiming.
 
-| `secondary` | Gun | What it does |
+| Field | Gun | What it does |
 | --- | --- | --- |
-| `'aim'` | rifle, sniper | aims along the sights |
-| `'burst'` | pistol | turns bursts on or off (`SALVO`). While they are on, one left click fires several rounds |
-| `'double'` | shotgun | fires two shells at once (`DOUBLE`) |
-| `'launcher'` | SMG | pulls [the second trigger](#the-second-trigger) |
+| `secondary: 'aim'` | pistol, SMG, rifle, sniper | aims along the sights |
+| `secondary: 'double'` | shotgun | fires two shells at once (`DOUBLE`) |
+| `x: 'burst'` | pistol | turns bursts on or off (`SALVO`). While they are on, one left click fires several rounds |
+| `x: 'launcher'` | SMG | pulls [the second trigger](#the-second-trigger) |
 
-The second and third are a `FireMode`. They fire the rounds the gun has anyway, so they need no drops.
+`'burst'` and `'double'` are a `FireMode`. They fire the rounds the gun has anyway, so they need no drops. The right button is
+`input.second` and X is `input.xKey`; a touch screen has a button for each.
 
 - A burst is no faster than single shots in the long run: the pause after it is as long as its rounds would have taken one by one.
   Reloading, changing weapon, throwing a grenade and rolling end it. With fewer rounds in the magazine it fires those.
-- The mode stays when the gun is put away, and is gone after a new game. The HUD shows it right of the ammo, and the aim button of
+- The mode stays when the gun is put away, and is gone after a new game. The HUD shows it right of the ammo, and the X button of
   a touch screen has a ring around it.
 - Two shells are one shot with twice the pellets, each as strong as ever. `costOf` says what a shot takes. With one shell in the gun it is a normal shot.
 - Online, bursts are single `shot`s, and `takeShot` lets the pistol run `BURST` seconds further ahead of its pace. Two shells are one `shot`
@@ -87,7 +89,7 @@ The second and third are a `FireMode`. They fire the rounds the gun has anyway, 
 
 ## The second trigger
 
-A `SecondaryKind` is a second trigger with rounds of its own. The SMG has the only one so far, `launcher`.
+A `SecondaryKind` is a second trigger, under X, with rounds of its own. The SMG has the only one so far, `launcher`.
 
 - `SECONDARY` has everything that is the same for all of them: how many rounds a drop gives, the most one can carry, the pace, and
   `pull`, which is what it does. Single player and the server call the same `pull`.
@@ -99,7 +101,7 @@ A `SecondaryKind` is a second trigger with rounds of its own. The SMG has the on
 - Rounds count per kind and not per gun (`Weapons.secondary`, `ServerPlayer.secondary`), so two guns with the same second trigger share them.
 - The HUD shows them right of the ammo while such a gun is in hand, also when none are left (`#second` in `index.html`).
 - Online the page sends `second` with the gun it was; `ServerPlayer.takeSecond` checks it.
-- On a touch screen the aim button turns into this trigger, as it does for a `FireMode`. It is let go with the finger, where aiming stays on (`Weapons.aims`).
+- On a touch screen the X button is this trigger, as it is for bursts. The aim button still aims (`Weapons.aims`).
 
 The launcher (`LAUNCHER`) lets a round fly that goes off at the first zombie, wall or ground it touches. Flight and blast are in
 `src/sim/grenades.ts` with those of the grenade, and the blast is the same: it follows `GRENADE`. It flies from the eye, so that it goes
@@ -144,13 +146,25 @@ Zombies rarely leave a gun behind (`gun-shotgun` and so on, a `GunDrop`; the bar
   Single player, the server and the messages on screen all read it.
 - A drop is a medkit or ammo for **one** gun that someone in the game has (`anyAmmo`); in single player each is equally
   likely. Whoever lacks that gun leaves it on the ground. Clearing a wave gives everyone ammo for all the guns they have.
-- `lootFrom` in `src/sim/pickups.ts` has the drop chances. Medkits get likelier when the killer is badly
-  hurt. Bloaters always drop ammo, or a gun instead. Brutes drop one of each ammo in use, a medkit and a battery, and more
+- `lootFrom` in `src/sim/pickups.ts` has the drop chances. Only `DROP_SHARE` of the zombies that are not bosses leave
+  anything at all, so every chance there counts that much. Medkits get likelier when the killer is badly
+  hurt. Bloaters that do drop something drop ammo, or a gun instead. Brutes drop one of each ammo in use, a medkit and a battery, and more
   ammo during the fight, see [ZOMBIES.md](ZOMBIES.md).
 - `wants` in `src/sim/pickups.ts` says whether a drop is of use to a player. `src/pickups.ts` draws each kind with its own model and ring colour.
 
 The browser counts magazine and reserve separately. The server counts only the total per weapon
 (`ServerPlayer.ammo`) and does not follow reloading.
+
+## Lying on the map
+
+Apart from what zombies leave behind, supplies lie around on the map, now and then a gun (`Pickups.spread`, `#anyFind`
+for how often each kind turns up). Both hosts call it; not in `npm run map`, `guns` or `bull`.
+
+- `SPREAD` in `src/sim/loot.ts` has how many lie around a player, how soon another turns up and how far is too far.
+- They turn up anywhere one can walk to from the car park without climbing or jumping down, also in the halls
+  (`groundSpots`), and only with room above them and nothing much lower around (`freeSpot`). So never on roofs, cars or trees.
+- They do not run out of time (`Drop.stays`). One goes only when everyone alive is more than `forget` metres away.
+- The minimap shows them only within its range, and does not pin them to its rim. Like zombies, they have to be in sight.
 
 ## Grenades
 
@@ -206,12 +220,11 @@ there by itself. Rooms on the server are not affected, and it only exists during
 
 The type checker finds the places marked with ✓ once `GunKind` has the new name.
 
-1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓ (with its `secondary`), `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
-   the type checker does **not** notice. `GUNS` decides, through `ORDER`, the buttons on a touch screen. Also `FOUND` if zombies drop it,
+1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓ (with its `secondary` and `x`), `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
+   the type checker does **not** notice. `GUNS` decides, through `ORDER`, the slots of the bar. Also `FOUND` if zombies drop it,
    or `START` (and out of `FoundKind`) if everyone has it.
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.
-3. `src/weapons.ts`: `SLOT` ✓, its number key and column. `src/main.ts`: `[1-6]` in the key handler, one for each button on a
-   touch screen. `index.html`: the list of controls.
+3. `src/sim/weapons.ts`: its place in `ORDER` is its number key and slot. `src/main.ts`: `[1-6]` in the key handler. `index.html`: the list of controls.
 4. `src/guns.ts`: its shape in `PARTS` ✓, about as detailed as the others: 1000 to 1500 triangles. `slab` cuts a flat piece along its
    outline from the side, `hull` draws a cross-section out along the gun. The eye gets inside while aiming, so whatever is that far back
    is in pieces, each with an end to look at. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.

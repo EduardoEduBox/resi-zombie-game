@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { VEST, soak } from '../src/sim/pickups.ts';
+import { DROP_SHARE, VEST, soak } from '../src/sim/pickups.ts';
 import type { Message, ServerMessage } from '../src/sim/protocol.ts';
 
 let map: Collision;
@@ -12,6 +12,7 @@ before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url
 function setup() {
   const room = new Room({ code: 'TEST3', map }), inbox: ServerMessage[] = [];
   room.waves.update = () => {};
+  room.pickups.spread = () => {};
   const player = room.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const hurt = () => inbox.filter((m): m is Message<'hurt'> => m.t === 'hurt').at(-1);
   const drop = () => { room.pickups.drop('vest', player.pos.x, player.pos.z); room.tick(); };
@@ -57,7 +58,7 @@ test('a full vest leaves the next one on the ground, and it does not survive its
 test('zombies drop vests now and then', () => {
   const { room, player } = setup();
   const z = room.horde.spawn('walker', player.pos.x + 5, player.pos.z, 1);
-  for (let i = 0; i < 1000; i++) room.pickups.lootFrom(z, player);
+  for (let i = 0; i < 1000 / DROP_SHARE; i++) room.pickups.lootFrom(z, player);
   const n = room.pickups.list.filter((p) => p.kind === 'vest').length;
   assert.ok(n > 40 && n < 130, `${n} in 1000`);
 });

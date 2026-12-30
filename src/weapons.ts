@@ -3,7 +3,7 @@ import { makeArm, makeGun, makeGunSet, type GunSet } from './guns.ts';
 import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
-import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, noRounds, rightOf, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, noRounds, rightOf, secondaryOf, suppliesOf, xOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { BALL } from './sim/ball.ts';
 import { Shells } from './shells.ts';
 import { PIN, handsFull, makeThrower, poseHands } from './throw.ts';
@@ -26,9 +26,6 @@ const WORK: Record<GunKind, { p: Triple; r: Triple }> = {
   rifle: { p: [-0.08, 0.1, -0.1], r: [0.26, 0.35, -0.45] },
 };
 
-/** The number key of each weapon without a touch screen, which is also its column on screen. Those of one key are in this order. */
-const SLOT: Record<WeaponKind, 1 | 2 | 3 | 4> = { knife: 1, pistol: 2, smg: 3, shotgun: 3, rifle: 4, sniper: 4 };
-export const SLOTS = [1, 2, 3, 4].map((n) => (Object.keys(SLOT) as WeaponKind[]).filter((k) => SLOT[k] === n));
 const BROWSE = 2.5; // seconds that a chosen weapon waits for the click
 
 const _o = new THREE.Vector3(), _dir = new THREE.Vector3(), _base = new THREE.Vector3(), _aim = new THREE.Vector3(),
@@ -67,7 +64,7 @@ export class Weapons {
   cool = 0;       // seconds until the hands are ready for a shot or a blow
   waits = noWaits(); // and until each gun is, also while another one is in hand
   pace = 1;       // seconds that the pump or bolt takes after the last shot
-  burst = false;  // the pistol fires bursts, until the right button is clicked again
+  burst = false;  // the pistol fires bursts, until X is pressed again
   due = 0;        // rounds of a burst still to come
   nextT = 0;      // seconds until the next one of them
   throwT = Infinity; // seconds since a throw began, which is over after GRENADE.rate
@@ -127,10 +124,10 @@ export class Weapons {
   get gun(): GunKind | null { return this.current === 'knife' ? null : this.current; }
   /** Has a telescopic sight. */
   get #scope() { return !!this.gun && !!WEAPONS[this.gun].scope; }
-  /** The right button aims what is in hand, instead of firing it another way, pulling a second trigger or stabbing. */
+  /** The right button aims what is in hand, instead of firing two shells or stabbing. */
   get aims() { return rightOf(this.gun) === 'aim'; }
   /** One click fires a burst with what is in hand. */
-  get bursts() { return this.burst && rightOf(this.gun) === 'burst'; }
+  get bursts() { return this.burst && xOf(this.gun) === 'burst'; }
   /** A telescopic sight is of no use while drawing, reloading or working the bolt. Holding the button aims again afterwards. */
   get aiming() { return this.aims && !this.throwing && !this.game.player.roll && !this.game.player.helpless && this.game.input.aim && (!this.#scope || (this.raise >= 1 && this.reloading <= 0 && this.rack >= 1)); }
   /** Both hands are needed for a grenade, so nothing else can be done with them. */
@@ -172,22 +169,19 @@ export class Weapons {
     const own = list.filter((k) => this.has(k));
     return own[(own.indexOf(from) + n + own.length) % own.length];
   }
+  /** The wheel: the next weapon that is found, in hand at once. */
   cycle(n: number) { this.select(this.#after(ORDER, this.current, n)!); }
-  /** Shows the columns with this one chosen, without changing what is in hand. */
+  /** Marks this one on the bar, without changing what is in hand. */
   #pick(k: WeaponKind) {
     this.picked = k;
     this.pickT = BROWSE;
     this.game.audio.click(0, 2600, 0.08);
   }
-  /** The wheel goes through all columns. */
-  browse(n: number) { this.#pick(this.#after(SLOTS.flat(), this.picked ?? this.current, n)!); }
-  /** A number key chooses the first weapon of its column, and the next one when pressed again. */
+  /** A number key marks the weapon of its slot. One that is not found yet can only be told so. */
   reach(slot: number) {
-    const list = SLOTS[slot - 1];
-    if (!list) return;
-    const k = this.#after(list, this.picked ?? this.current, 1);
-    if (k) this.#pick(k);
-    else this.game.hud.toast(`Você ainda não tem: ${list.map((g) => WEAPONS[g as GunKind].name).join(' ou ')}`); // everyone has the knife
+    const k = ORDER[slot - 1];
+    if (this.has(k)) this.#pick(k);
+    else this.game.hud.toast(`Você ainda não tem: ${WEAPONS[k as GunKind].name}`); // the knife is always there
   }
   /** The click that takes what was chosen. False if there is nothing to take, so that it is a shot. */
   confirm() {
@@ -272,7 +266,7 @@ export class Weapons {
     this.kick *= Math.exp(-dt * 13);
     this.flashT -= dt;
     if (!input.fire && !input.stab) this.latch = false;
-    if (!input.second) this.secondLatch = false;
+    if (!input.second && !input.xKey) this.secondLatch = false;
     if (this.gun) this.#handle(this.gun, dt, input);
     else this.#wield(dt, input);
     this.#pose(dt);
@@ -321,9 +315,9 @@ export class Weapons {
     }
     if (this.throwing) return;
     if (!p.alive || p.roll || p.helpless) { this.due = 0; return; }
-    const ready = () => this.cool <= 0 && this.waits[gun] <= 0, right = input.second && !this.secondLatch, second = secondaryOf(gun);
-    if (right && d.secondary === 'burst') this.#switch();
-    if (right && second && ready() && this.secondCool <= 0 && this.reloading <= 0) this.#pull(gun, second); // first, or a held trigger would never leave it a turn
+    const ready = () => this.cool <= 0 && this.waits[gun] <= 0, right = input.second && !this.secondLatch, x = input.xKey && !this.secondLatch, second = secondaryOf(gun);
+    if (x && d.x === 'burst') this.#switch();
+    if (x && second && ready() && this.secondCool <= 0 && this.reloading <= 0) this.#pull(gun, second); // first, or a held trigger would never leave it a turn
     if (this.due > 0 && this.nextT <= 0) { this.due--; this.nextT = SALVO.gap; this.#fire(gun); }
 
     const both = right && d.secondary === 'double', click = both || !this.latch;

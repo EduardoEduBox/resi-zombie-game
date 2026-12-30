@@ -4,7 +4,8 @@ The whole map is `condo.glb`: a scan of a real condo in which the car park and t
 rebuilt in low poly. **Nothing about the place is written into the game code**, except for two parts that are
 built in code: the blocks of flats, which can be entered (see [BUILDING.md](BUILDING.md)), and the entrance (see below). Collision, paths, spawn points and the minimap are computed from its
 triangles at load time, so another export works as long as it keeps position and scale. The minimap follows the
-player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector.
+player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector. Of the zombies and
+supplies in it, it only shows those in line of sight of the camera; teammates always show.
 
 - `src/sim/collision.ts`: scale and origin (`MAP_SCALE`, `MAP_OFFSET`), rays and lines of sight.
 - `src/sim/nav.ts`: a grid of half-metre cells with ground height, walls and walking costs.
@@ -62,7 +63,8 @@ Between the car park and the buildings west of it, around x -28, z -14. It belon
 `npm run guns` is for trying weapons, see [WEAPONS.md](WEAPONS.md).
 
 `npm run map` starts the game without zombies: single player has no waves, and rooftops and the woods cost no
-health. A fog event starts after 10 seconds for testing. Rooms on the server are not affected. It only exists
+health. It is night and there is no fog, so that the lamps and the map can be seen, and it rains from the start.
+Buttons in the corner turn the rain and the fog on or off, and the night into day. Rooms on the server are not affected. It only exists
 during development (`mapOnly` in `src/main.ts`).
 
 `ferramentas/` has the scripts that rebuilt the map (`cenario.ts`, which needs the original file named in its

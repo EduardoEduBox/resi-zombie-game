@@ -6,7 +6,7 @@ Low-poly, wave-based zombie shooter in three.js, set in the condo from `condo.gl
 
     npm install
     npm start        # opens the game in the browser
-    npm run map      # the same without zombies, to look around the map
+    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day
     npm run bull     # nothing but a Bull, to try that boss
     npm run guns     # no zombies, but every weapon with full ammo, to try them
     npm run build    # static build in dist/
@@ -21,14 +21,14 @@ real file (`./util.ts`). `npm run typecheck` reports anything else.
 For multiplayer on your own machine, run `npm run server` in a second terminal. Then choose
 Play Multiplayer in the menu, pick a nickname and create a room.
 
-Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the rifle and sniper,
-turn burst fire on or off with the pistol, fire two shells at once with the shotgun, or launch a grenade with the SMG
-(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 4 to choose a weapon (the same key again for its next one) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
+Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the pistol, SMG, rifle and sniper,
+fire two shells at once with the shotgun, X turn burst fire on or off with the pistol or launch a grenade with the SMG
+(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 
 On a phone or tablet, held sideways, the same keys are buttons on the screen: a stick to walk, sprint (hold to run
-ahead, tap to keep it on for the stick), aim (tap to turn on or off; with the pistol a tap turns burst fire on or off, with the shotgun it fires two shells, with the SMG it launches a grenade), fire, jump, roll, grenade, reload, flashlight, view,
+ahead, tap to keep it on for the stick), aim (tap to turn on or off; with the shotgun it fires two shells), X (with the pistol a tap turns burst fire on or off, with the SMG it launches a grenade), fire, jump, roll, grenade, reload, flashlight, view,
 scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks around, and so does one that slides off the fire
 button. "Tap here to start now" begins the next wave.
 
@@ -46,13 +46,14 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
 | The football on the court: kicks, bounce, how soon it comes back | `BALL` in `src/sim/ball.ts` |
 | Grenades: how many you get and can carry, throw, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
-| What the right button does with each gun: aim, burst fire, two shells at once, or a second trigger | `secondary` in `WEAPONS`, `src/sim/weapons.ts` |
+| What the right button does with each gun: aim, or two shells at once; what X does: burst fire or a second trigger | `secondary` and `x` in `WEAPONS`, `src/sim/weapons.ts` |
 | Bursts: rounds and pace. Two shells at once: the wait after them, and the kick | `SALVO` and `DOUBLE` in `src/sim/weapons.ts` |
 | Grenade launcher: how many rounds you can carry, pace, flight | `SECONDARY` and `LAUNCHER` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |
 | The flashlight's battery: cells, how long one lasts, how many a drop has | `BATTERY` in `src/sim/pickups.ts` |
 | How likely each zombie is to drop a gun | `arms` in `TYPES`, `src/sim/types.ts` |
-| How often zombies drop anything else | `lootFrom` in `src/sim/pickups.ts` |
+| How often zombies drop anything else | `lootFrom` and `DROP_SHARE` in `src/sim/pickups.ts` |
+| What lies around on the map: how much, how soon, how far | `SPREAD` in `src/sim/loot.ts`, the kinds in `#anyFind` in `src/sim/pickups.ts` |
 | Zombie health, speed, score | `TYPES` in `src/sim/types.ts` |
 | Zombie attacks | the `switch` in `Zombie.update`, `src/sim/zombies.ts` |
 | Boss waves: how often, which bosses, which bring a horde | `BOSS_EVERY`, `Waves.bosses` and `WITH_HORDE` in `src/sim/waves.ts` |
@@ -65,6 +66,7 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Wave size and mix, also per number of players | `Waves.roster` and `Waves.start` in `src/sim/waves.ts` |
 | Minutes of day, sunset, night and dawn, and which one a game begins with | `MINUTES` and `START` in `src/sim/daytime.ts` |
 | Fog delay, chance, duration, cooldown and movement | `FOG` in `src/sim/fog.ts` |
+| Which street lamps work, flicker or stay dark in each game, and which spark | `breakLamps` in `src/sim/lamps.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
 | Size of the health, armor, flashlight and ammo plates | `--plate-size` in `src/style.css` |
 | Size and place of the buttons on a touch screen | the `Touch screens` part of `src/style.css`, in `--u` |
