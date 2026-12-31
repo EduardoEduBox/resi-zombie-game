@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { $ } from './dom.ts';
+import { $, TOUCH } from './dom.ts';
 import type { Glow } from './hall.ts';
 import type { Game } from './main.ts';
 import { makeSurvivor } from './survivor.ts';
@@ -182,6 +182,7 @@ export class StoryView {
   use() {
     const { game, offer } = this;
     if (!game.player.alive || game.player.helpless) return;
+    if (game.online?.help()) return; // a friend on the ground comes first
     if (!offer) {
       if (this.#door < 0) return;
       if (game.online) game.online.use(undefined, true); else game.doors.use(game.player);
@@ -278,8 +279,9 @@ export class StoryView {
     }
     this.#bolt.visible = this.#boltT < BOLT && (this.#boltT < 0.16 || Math.sin(this.#boltT * 70) > 0);
 
-    this.offer = player.alive && !player.helpless ? offerFor(s, player.pos, id) : null;
-    this.#door = player.alive && !player.helpless && !this.offer ? doorFor(world, player.pos) : -1;
+    const friend = online?.friend ?? null; // comes before everything else
+    this.offer = player.alive && !player.helpless && !friend ? offerFor(s, player.pos, id) : null;
+    this.#door = player.alive && !player.helpless && !this.offer && !friend ? doorFor(world, player.pos) : -1;
     weapons.burdened = carries(s, id);
     weapons.extended = s.prize;
     if (weapons.burdened && weapons.gun && weapons.gun !== 'pistol') weapons.select('pistol');
@@ -306,8 +308,9 @@ export class StoryView {
     this.#type(said, dt);
     const { goal, offer } = this, meters = goal ? Math.round(Math.hypot(goal.x - player.pos.x, goal.z - player.pos.z)) : 0, mission = (onMission(s) && !watching(s)) || s.phase === 'outage';
     this.task = mission ? this.#task(s, id, meters > 4 ? ` (${meters} m)` : '') : '';
-    $('prompt').hidden = !offer && this.#door < 0;
-    if (offer) this.#text('promptText', describe(offer));
+    $('prompt').hidden = !offer && this.#door < 0 && (!friend || (!!online?.helping && !TOUCH)); // it would cover the two, but a finger is on it
+    if (friend) this.#text('promptText', `Segure para levantar ${friend.name}`);
+    else if (offer) this.#text('promptText', describe(offer));
     else if (this.#door >= 0) this.#text('promptText', `${world.doors[this.#door] ? 'Fechar' : 'Abrir'} a porta do ${numberOf(this.#door)}`);
     $('fuses').hidden = s.phase !== 'search';
     if (s.phase === 'search') s.fuses.forEach((f, i) => { const el = $('fuses').children[i] as HTMLElement; el.dataset.is = f.is; });

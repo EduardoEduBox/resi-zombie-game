@@ -111,7 +111,9 @@ export type RoomEvent =
   | { e: 'shot'; by: number; w: GunKind; to: Triple[]; /** Two shells at once. */ two?: boolean }
   | { e: 'cut'; by: number; b: Blow }
   | { e: 'held'; id: number; by: number }
-  | { e: 'down'; id: number; name: string }
+  /** Knocked out, and out of the fight because nobody came in time. */
+  | { e: 'down' | 'out'; id: number; name: string }
+  | { e: 'saved'; id: number; name: string; /** The friend who helped them up. */ by: number; who: string }
   | { e: 'over'; n: number };
 
 export type GameEvent = SimEvent | RoomEvent;

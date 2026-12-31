@@ -43,8 +43,8 @@ always 0 does not need it, such as `torch`: old pages just do not show it.
 ## A game
 
 - The first wave starts `FIRST_BREAK` after the room opens, so friends have time to join.
-- Whoever goes down watches a teammate and returns when the wave is cleared. When everyone is down the
-  scores stay up for a moment, and a new game starts in the same room.
+- Whoever runs out of health is knocked out first, see below. Once out of the fight they watch a teammate and return when
+  the wave is cleared. When nobody is left standing the scores stay up for a moment, and a new game starts in the same room.
 - Whoever does nothing for `IDLE_LIMIT` is removed. This also lets the instance switch off when someone
   leaves the game open. An empty room closes after `EMPTY_FOR`.
 - `/health` reports `idle`, the seconds since somebody last played. The instance switches itself off on it
@@ -52,6 +52,20 @@ always 0 does not need it, such as `torch`: old pages just do not show it.
   just tries to reach a server that is already running, to list its rooms.
 - Every room is in the list, and the list is the only way in. Empty ones are listed until they close, so that
   someone who lost their connection finds the way back.
+
+## Knocked out
+
+`KNOCKOUT` in `src/sim/knockout.ts` has the numbers. Only rooms have this: alone there is no friend to come.
+
+- `down` counts the seconds that are left. `alive` is already false meanwhile, which is why zombies leave them alone and nothing
+  hurts them. The server still takes their `move`, but `slack` grows only as fast as one crawls.
+- A friend who holds E sends `help` with the player's id, and `help` with 0 on letting go. The server counts the seconds, and begins
+  again after every break: letting go, moving away, being knocked out or dazed. The countdown waits while someone helps.
+- Then the server sends `up`, and `saved` to everyone. They get up where they lay with their guns, and are safe until they stand.
+- When the time is up the event `out` comes, and they fall as a ragdoll. When the last one standing goes down the game is over
+  at once, also for those who are knocked out.
+- Snapshots carry `down`, `saved` (how far the help has got) and `helps` (whom they are helping), so that every page draws the same.
+  The poses and the way from one to the next are in `src/stance.ts`.
 
 ## Time of day
 

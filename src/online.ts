@@ -9,6 +9,7 @@ import type { GameEvent } from './sim/host.ts';
 import type { FogEvent } from './sim/fog.ts';
 import type { RainEvent } from './sim/rain.ts';
 import { flyGrenade, type Grenade } from './sim/grenades.ts';
+import { KNOCKOUT, besideFriend } from './sim/knockout.ts';
 import type { Drop } from './sim/pickups.ts';
 import { onMission, type StoryState } from './sim/story.ts';
 import { TICK, VIEW_DELAY, decodeSnapshot, encodeMove, type Message, type Score, type Snapshot } from './sim/protocol.ts';
@@ -18,8 +19,9 @@ import type { WaveStatus } from './sim/waves.ts';
 import type { Cut, GunKind, Shot } from './sim/weapons.ts';
 
 const RECENT = 30_000; // ms of connection history shown in the score table
+const ANSWER = 1.5; // seconds the server has to say that this player is helping a friend
 const GRIEVE = 2.2; // seconds looking at one's own body before following a teammate
-const _muzzle = new THREE.Vector3(), _to = new THREE.Vector3(), _eye = new THREE.Vector3(), _back = new THREE.Vector3();
+const _muzzle = new THREE.Vector3(), _to = new THREE.Vector3(), _eye = new THREE.Vector3(), _back = new THREE.Vector3(), _chest = new THREE.Vector3();
 
 const round = (v: THREE.Vector3) => v.toArray().map((n) => Math.round(n * 1e4) / 1e4) as Triple;
 
@@ -53,6 +55,11 @@ export class Online {
   sendT = 0;
   reportedRolling = false;
   watching: Teammate | null = null;
+  /** The friend E is for: knocked out, close by, and nobody else is helping them. */
+  friend: Teammate | null = null;
+  /** The one this player is helping up, for as long as E is held. */
+  helping: Teammate | null = null;
+  helpT = 0; // seconds since then
   heard?: number; // when the last snapshot came, in ms
   ahead?: number; // how far the server's clock is ahead of this one, in seconds
   drawn?: number; // when the last frame was drawn, in seconds
@@ -81,7 +88,12 @@ export class Online {
     this.past.push(snap);
     const w = this.waves, me = snap.players.find((p) => p.id === this.id);
     w.n = snap.wave; w.phase = snap.phase; w.timer = snap.timer; w.remaining = snap.remaining;
-    if (me?.alive && this.game.player.alive) this.game.player.hp = me.hp;
+    const { player } = this.game;
+    if (!me) return;
+    if (me.alive && player.alive) player.hp = me.hp;
+    if (me.alive || player.alive) return;
+    if (player.down && !me.down && snap.phase !== 'over') this.game.hud.banner('Fora de combate', this.#back);
+    player.down = me.down; player.saved = me.saved;
   }
 
   /** Once a second: scores and pings, when the game began, and how late the server's slowest step was. */
@@ -119,15 +131,28 @@ export class Online {
     if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); game.storyView.reset(); }
   }
 
-  hurt({ n, hp, armor, from, knock, lift }: Message<'hurt'>) {
+  /** When whoever is out of the fight returns to it. */
+  get #back() { return onMission(this.story.state) ? 'Você volta na próxima etapa da missão' : this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : ''; }
+
+  hurt({ n, hp, armor, from, knock, lift, down }: Message<'hurt'>) {
     const { player, hud } = this.game;
     if (!player.alive) return;
     player.hp = hp;
     player.armor = armor;
     player.feel(n, from && { x: from[0], y: from[1], z: from[2] }, knock, lift);
     if (player.alive) return;
-    hud.banner('Você caiu', onMission(this.story.state) ? 'Você volta na próxima etapa da missão' : this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
+    this.#stopHelping();
+    player.fall(down);
+    hud.banner('Você caiu', down ? `Rasteje até um amigo: ele tem ${Math.round(down)} segundos para levantar você` : this.#back);
     this.game.audio.title('fallen');
+  }
+
+  up({ hp, by }: Message<'up'>) {
+    const { player, weapons, hud, audio } = this.game;
+    player.getUp(hp);
+    weapons.restock();
+    hud.toast(`${by} levantou você`);
+    audio.pickup('med');
   }
 
   tell({ s }: Message<'story'>) { this.story.state = s; }
@@ -161,6 +186,11 @@ export class Online {
       case 'kill': hud.feed.kill(ev, { color: textColorOf(ev.by), mine: ev.by === this.id }); break;
       case 'held': if (ev.id === this.id && game.player.alive) game.player.seize(ev.by); break;
       case 'down': hud.feed.note(ev.id === this.id ? 'Você caiu' : `${ev.name} caiu`, 'bad'); break;
+      case 'out': hud.feed.note(ev.id === this.id ? 'Você está fora de combate' : `${ev.name} está fora de combate`, 'bad'); break;
+      case 'saved':
+        hud.feed.note(`${ev.who} levantou ${ev.name}`);
+        if (ev.by === this.id) { hud.toast(`Você levantou ${ev.name}`); audio.pickup('med'); }
+        break;
       case 'joined': hud.feed.note(`${ev.name} entrou`); break;
       case 'left': hud.feed.note(`${ev.name} saiu`); break;
       case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); audio.title('fallen'); break;
@@ -211,6 +241,48 @@ export class Online {
       mate.update(s, dt, game.camera);
     }
     for (const [id, mate] of this.team) if (!here.has(id)) { mate.dispose(); this.team.delete(id); }
+    this.#lookForFriend(dt);
+  }
+
+  /** Where the chest of someone on the ground is, to kneel beside. */
+  chestOf(id: number): THREE.Vector3 | null {
+    const who = id === this.id ? this.game.player : this.team.get(id);
+    return who ? who.posture.chest(who.pos, new THREE.Vector3()) : null;
+  }
+
+  /** Goes on helping while E is held, and looks for somebody who needs it. */
+  #lookForFriend(dt: number) {
+    const { player: p, input, world } = this.game, { helping } = this;
+    if (helping) {
+      this.helpT += dt;
+      const me = this.past.last?.players.find((s) => s.id === this.id), refused = this.helpT > ANSWER && me?.helps !== helping.id;
+      if (!input.keys.has('KeyE') || !p.alive || p.stunned || !helping.down || refused || this.team.get(helping.id) !== helping) this.#stopHelping();
+    }
+    this.friend = this.helping;
+    if (this.friend || !p.alive || p.helpless || p.roll > 0) return;
+    const taken = new Set([...this.team.values()].map((m) => m.helps)), far = (m: Teammate) => m.pos.distanceToSquared(p.pos);
+    this.friend = [...this.team.values()].filter((m) => m.down > 0 && !taken.has(m.id) && besideFriend(p.pos, m.pos) && world.hasLineOfSight(p.eye, _chest.copy(m.pos).setY(m.pos.y + 0.5))).sort((a, b) => far(a) - far(b))[0] ?? null;
+  }
+  /** E was pressed. @returns whether it was for a friend */
+  help() {
+    if (!this.friend || this.helping) return !!this.helping;
+    this.helping = this.friend;
+    this.helpT = 0;
+    this.net.send({ t: 'help', id: this.helping.id });
+    return true;
+  }
+  #stopHelping() {
+    if (!this.helping) return;
+    this.helping = null;
+    this.net.send({ t: 'help', id: 0 });
+  }
+  /** What there is to say about being knocked out or helping, and how far it has got. */
+  get rescue(): { text: string; left: number } | null {
+    const { player: p } = this.game, { helping } = this;
+    if (helping) return { text: `Levantando ${helping.name}`, left: helping.saved };
+    if (p.alive || !p.down) return null;
+    const by = [...this.team.values()].find((m) => m.helps === this.id);
+    return p.saved > 0 ? { text: by ? `${by.name} está levantando você` : 'Estão levantando você', left: p.saved } : { text: `Nocauteado: ${Math.ceil(p.down)} s para um amigo levantar você`, left: p.down / KNOCKOUT.lasts };
   }
 
   /** Reports the player's position, as often as the server steps. */
@@ -219,8 +291,8 @@ export class Online {
     const { player: p, weapons } = this.game, rolling = p.roll > 0;
     if (this.sendT > 0 && rolling === this.reportedRolling) return;
     this.sendT = rolling !== this.reportedRolling ? TICK : Math.max(this.sendT + TICK, 0);
-    if (p.alive && p.held < 0) { // on the horns of a bull, the server knows better
-      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery, torch: p.torch }));
+    if ((p.alive || p.down) && p.held < 0) { // on the horns of a bull, the server knows better
+      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: p.alive && weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery, torch: p.torch }));
       this.reportedRolling = rolling;
     }
   }
@@ -241,7 +313,7 @@ export class Online {
 
   /** While down, look over the shoulder of someone who is not. */
   spectate(camera: THREE.Camera) {
-    if (this.game.player.deadT < GRIEVE) return;
+    if (this.game.player.down || this.game.player.deadT < GRIEVE) return;
     const standing = [...this.team.values()].filter((m) => m.alive);
     if (!standing.length) return;
     const mate = standing.find((m) => m === this.watching) ?? (this.watching = standing[0]);
