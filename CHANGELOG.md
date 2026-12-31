@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.38.1
+
+- The blocks have the letters of the real condo, D to Z. The fuses of the mission Apagão are in Bloco V, next to the sports court, which used to be called Bloco 3.
+- Flat numbers begin with 001 instead of 101: 001 to 004 on the ground floor, 101 to 104 on the first floor, and so on up to 304.
+
 ## 0.38.0
 
 - In a room, everyone sees the flashlights of the others: the lamp on the chest, its beam in the dark, and the light it throws on the ground, walls and zombies.
