@@ -22,9 +22,7 @@ Balance numbers change often. The code is right and these files point to it; do 
 ## Commands
 
     npm start             # the game, with Vite
-    npm run map           # the same without zombies, to look around the map; buttons for rain, fog and day
-    npm run bull          # nothing but the Bull, to try that boss
-    npm run guns          # no zombies, but every weapon with full ammo, to try them
+    npm run sandbox       # to try things: no menu, no waves, every weapon; buttons and keys to call zombies, freeze them, fly around, and for rain, fog and day
     npm run blackout      # the mission Apagão, right from the start
     npm run server        # multiplayer server on :8080, in a second terminal; Vite forwards /ws to it
     npm run typecheck
@@ -44,6 +42,7 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `throw.ts` hands and arms while a grenade is thrown,
   `daylight.ts` sky and light, which only follow `src/sim/daytime.ts` and change no rules,
   `credits.ts` the contributors, asked from GitHub when the credits are opened,
+  `sandbox.ts` what `npm run sandbox` adds, never in a build,
   `land.ts` the ground, trees, cars and all else around the buildings, `entrance.ts` the gate, lodge and playground at the entrance of the condo, `court.ts` the sports court, the road beside it and the football,
   `facade.ts` and `hall.ts` the outside and inside of the buildings, `fittings.ts` awnings and air conditioners, `belongings.ts` what stands in the halls, `doors.ts` the doors of the flats, `weathering.ts` the stains on the outside.
   `windows.ts` the light in the windows as seen from outside, `flats.ts` the flats with their furniture, `story.ts` Diógenes, the generator, lightning and what is said in the mission,
@@ -54,7 +53,7 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   except for the stones of the car park, the rain, which falls there as plain blue blocks from a cloudy sky, and the flashlight of the nearest teammate, without its beam. Low graphics have a shader of their own as well: `look.lean`.
 - `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` makes the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides and the lights of teammates, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the land, its border and the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `story` the mission, `flats` the flats and what lies in them, `inside` their doors and windows, and that no two are alike, `shapes` how shapes are packed and thinned out, `roof` the ways onto it, climbing zombies, falls and lightning, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides and the lights of teammates, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the land, its border and the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `sandbox` frozen zombies, the spectator and where zombies are called to, `story` the mission, `flats` the flats and what lies in them, `inside` their doors and windows, and that no two are alike, `shapes` how shapes are packed and thinned out, `roof` the ways onto it, climbing zombies, falls and lightning, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
 - `ferramentas/`: tools that measure the map, and `animacoes/` that records how zombies move, written in Portuguese.
 

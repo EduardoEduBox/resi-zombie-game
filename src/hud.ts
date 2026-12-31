@@ -93,10 +93,11 @@ export class Hud {
   reset() { this.vig = 0; this.feed.clear(); this.el.team.replaceChildren(); this.el.board.hidden = this.el.lag.hidden = true; this.warn(''); for (const k of ['banner', 'toast', 'marker', 'hurtDir'] as const) this.el[k].classList.remove('on'); }
 
   update(dt: number) {
-    const { player, weapons, live: { waves, zombies }, score, online, mapOnly, bullOnly, gunsOnly } = this.game;
+    const { player, weapons, live: { waves, zombies }, score, online, sandbox } = this.game;
     const hp = Math.ceil(player.hp);
     this.#text('hp', String(hp));
     this.el.hud.classList.toggle('low', hp <= 30);
+    this.el.hud.classList.toggle('ghost', player.ghost);
     this.#text('armor', String(Math.ceil(player.armor)));
     this.el.stamina.style.transform = `scaleX(${player.stamina})`;
     this.el.torch.hidden = !player.torch;
@@ -106,8 +107,8 @@ export class Hud {
     const fight = waves.phase === 'fight';
     const over = waves.phase === 'over';
     const { task, goal } = this.game.storyView;
-    this.#text('wave', task && !over ? (onMission(this.game.live.story.state) ? 'Missão: Apagão' : 'Apagão') : mapOnly ? 'Teste do mapa' : bullOnly ? 'Teste do Touro' : gunsOnly ? 'Teste das armas' : over ? `Novo jogo em ${Math.ceil(waves.timer)}` : fight ? `Onda ${waves.n}` : `Onda ${waves.n + 1} em ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', task && !over ? task : mapOnly ? 'Sem zumbis' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar outro`) : gunsOnly ? `${START} para encher a munição` : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
+    this.#text('wave', task && !over ? (onMission(this.game.live.story.state) ? 'Missão: Apagão' : 'Apagão') : sandbox ? 'Sandbox' : over ? `Novo jogo em ${Math.ceil(waves.timer)}` : fight ? `Onda ${waves.n}` : `Onda ${waves.n + 1} em ${Math.max(0, Math.ceil(waves.timer))}`);
+    this.#text('waveNote', task && !over ? task : sandbox ? (player.ghost ? 'Espectador: voa por tudo, e nenhum zumbi ataca' : `${START} para encher a munição`) : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
     this.el.wave.parentElement!.classList.toggle('tap', this.cache.waveNote!.startsWith(START));
     this.goal = goal;
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
@@ -213,7 +214,7 @@ export class Hud {
   }
 
   #drawMap() {
-    const g = this.map, S = this.mapSize, { player, live: { zombies, pickups }, online, world, daylight, camera } = this.game;
+    const g = this.map, S = this.mapSize, { player, player: { focus }, live: { zombies, pickups }, online, world, daylight, camera } = this.game;
     const m = world.minimap, k = S / 2 / MAP_RADIUS, fog = this.game.fogAmount;
     const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
     const start = -Math.PI / 2 - halfFov, end = -Math.PI / 2 + halfFov;
@@ -228,25 +229,25 @@ export class Hud {
     g.translate(S / 2, S / 2);
     g.rotate(player.yaw);
     g.scale(k, k);
-    g.translate(-player.pos.x, -player.pos.z);
+    g.translate(-focus.x, -focus.z);
     g.globalAlpha = daylight.map;
     g.drawImage(m.canvas, m.x0, m.z0, m.span, m.span);
     g.globalAlpha = fog * 0.8;
     g.fillStyle = '#9ca7a9';
-    g.fillRect(player.pos.x - MAP_RADIUS, player.pos.z - MAP_RADIUS, MAP_RADIUS * 2, MAP_RADIUS * 2);
+    g.fillRect(focus.x - MAP_RADIUS, focus.z - MAP_RADIUS, MAP_RADIUS * 2, MAP_RADIUS * 2);
     g.globalAlpha = 1;
     const dot = (x: number, z: number, r: number, color: string) => {
       // Threats beyond the edge are pinned to the rim.
-      let dx = x - player.pos.x, dz = z - player.pos.z;
+      let dx = x - focus.x, dz = z - focus.z;
       const d = Math.hypot(dx, dz), max = MAP_RADIUS - 2;
       if (d > max) { dx *= max / d; dz *= max / d; r *= 0.7; }
-      g.fillStyle = color; g.beginPath(); g.arc(player.pos.x + dx, player.pos.z + dz, r, 0, 7); g.fill();
+      g.fillStyle = color; g.beginPath(); g.arc(focus.x + dx, focus.z + dz, r, 0, 7); g.fill();
       g.lineWidth = 0.35; g.strokeStyle = '#0b1018'; g.stroke();
     };
     // Walls and cars hide from the minimap what they hide from the screen.
     const seen = (x: number, y: number, z: number) => world.hasLineOfSight(camera.position, _to.set(x, y, z));
-    const visibility = (x: number, z: number) => 1 - Math.min(1, fog * 1.25) * Math.min(1, Math.max(0, (Math.hypot(x - player.pos.x, z - player.pos.z) - 8) / 25));
-    for (const p of pickups.list) { if (p.stays && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > MAP_RADIUS) continue; if (!seen(p.x, p.y + 0.4, p.z)) continue; g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a'); }
+    const visibility = (x: number, z: number) => 1 - Math.min(1, fog * 1.25) * Math.min(1, Math.max(0, (Math.hypot(x - focus.x, z - focus.z) - 8) / 25));
+    for (const p of pickups.list) { if (p.stays && Math.hypot(p.x - focus.x, p.z - focus.z) > MAP_RADIUS) continue; if (!seen(p.x, p.y + 0.4, p.z)) continue; g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a'); }
     g.globalAlpha = 1;
     if (online) for (const m of online.team.values()) if (m.alive) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
     if (this.goal) { const beat = 2.4 + Math.sin(this.game.time * 4) * 0.5; dot(this.goal.x, this.goal.z, beat + 0.9, '#1c1915'); dot(this.goal.x, this.goal.z, beat, '#ffd45a'); }

@@ -6,9 +6,7 @@ Low-poly, wave-based zombie shooter in three.js, set in a real condo that is bui
 
     npm install
     npm start        # opens the game in the browser
-    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day (the menu has "Explorar o mapa" for players)
-    npm run bull     # nothing but a Bull, to try that boss
-    npm run guns     # no zombies, but every weapon with full ammo, to try them
+    npm run sandbox  # to try things: no menu, no waves, every weapon, any zombie at the press of a button (the menu has "Explorar o mapa" for players)
     npm run build    # static build in dist/
     npm test         # game rules and multiplayer server
     npm run typecheck
@@ -33,6 +31,21 @@ scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks 
 button. "Tap here to start now" begins the next wave.
 
 Play online: <https://almeidiano.github.io/resi-zombie-game/>
+
+## The sandbox
+
+`npm run sandbox` goes straight into a game without waves, with every weapon and full ammo. Esc opens the settings together with these
+buttons, and each has a key that does the same while playing:
+
+| Key | What it does |
+| --- | --- |
+| J, K, L | Day or night, rain, fog |
+| T, Y, U, I, O, P | Calls a Walker, Leaper, Bloater, Harpy, Brute or Bull, in front of you |
+| C | Freezes all zombies, or lets them go on. They can still be shot |
+| N | Spectator: fly through everything, unseen by the zombies. WASD goes where you look, Space up, Left Alt down, Shift faster. N again comes down right there |
+| Enter | Fills up all ammo, grenades and rounds |
+
+Zombies hurt as usual, but falls, rooftops and the flashlight cost nothing. "Recomeçar" in the pause menu starts over.
 
 ## Where to tune things
 

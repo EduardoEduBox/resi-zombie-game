@@ -68,7 +68,7 @@ test('the rifle hits harder than the SMG, and is harder to hold down', () => {
   for (const seconds of [STEP, 1]) assert.ok(climb('rifle', seconds) > climb('smg', seconds) * 1.3, `after ${seconds} s`);
 });
 
-test('npm run guns gives every gun with all it can hold, also in the middle of a reload', () => {
+test('the sandbox gives every gun with all it can hold, also in the middle of a reload', () => {
   const { weapons, run } = setup('shotgun'), full = Object.fromEntries(GUNS.map((k) => [k, { mag: WEAPONS[k].mag, reserve: WEAPONS[k].max }]));
   weapons.ammo.shotgun.mag = 1;
   weapons.reload();

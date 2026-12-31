@@ -386,8 +386,29 @@ body:not([data-online]) .online,
   display: none !important;
 }
 
-#sky[hidden] {
-  display: none;
+/* A spectator has no body and no weapons */
+#hud.ghost :is(#slots, #grenades, .arms, .life),
+#hud.ghost #touch :is(#fire, #aim, #reload, #throw, #x, #view) {
+  display: none !important;
+}
+
+/* What can be changed while the map is free to roam, in rows of buttons */
+#tools {
+  display: grid;
+  gap: 12px;
+}
+
+#tools kbd {
+  margin-left: 10px;
+}
+
+body:not([data-touch]) #tools.many :is(.row, button) {
+  gap: 10px;
+  font-size: 16px;
+}
+
+body:not([data-touch]) #tools.many button {
+  padding: 7px 14px;
 }
 
 /* On every screen, so that a screenshot tells which version it shows. Small enough to fit below the ammo. */

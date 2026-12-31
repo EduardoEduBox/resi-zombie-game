@@ -11,7 +11,7 @@ Branch principal: `main`.
 1. Faça um fork deste repositório e clone o seu fork.
 2. Instale as dependências com `npm install`.
 3. Utilize um modelo de fronteira (Opus 5.6 ou GPT-6.3 Astra) para auxiliar no desenvolvimento e implementar suas alterações.
-4. Execute o jogo com `npm start` ou `npm run map` (mapa sem zumbis) ou `npm run guns` (sem zumbis, com todas as armas e munição cheia).
+4. Execute o jogo com `npm start` ou `npm run sandbox` (sem menu e sem ondas, com todas as armas e botões para chamar zumbis, congelá-los, voar pelo mapa e mudar o tempo).
 
 ## Testando suas alterações
 
