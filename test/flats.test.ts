@@ -5,7 +5,7 @@ import { loadMap } from '../server/map.ts';
 import { DOORWAYS, PLAN, SHELL, SITES, floorOf, frontDoor } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { BROKEN, DOORS, OPEN, SHUT, doorFor } from '../src/sim/doors.ts';
-import { FLATS, FLAT_SITE, GLASS, PER_STOREY, SPOTS, buildingOf, doorAt, doorOf, enterable, planOf, sideOf, standAt, storeyOf, windowsOf } from '../src/sim/flats.ts';
+import { FLATS, FLAT_SITE, GLASS, PER_STOREY, SPOTS, buildingOf, doorAt, doorOf, enterable, numberOf, planOf, sideOf, standAt, storeyOf, windowsOf } from '../src/sim/flats.ts';
 import type { Triple } from '../src/sim/util.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { Room } from '../server/room.ts';
@@ -28,6 +28,12 @@ test('two flats on every storey can be entered, the same ones for everybody, and
   for (const [b] of SITES.entries()) for (let k = 0; k < PLAN.storeys; k++) assert.equal(DOORWAYS.filter((d) => buildingOf(d) === b && storeyOf(d) === k).length, 2);
   assert.ok(new Set(DOORWAYS.map((d) => JSON.stringify(planOf(d).spots.map((p) => [p.a0.toFixed(1), p.v0.toFixed(1)])))).size > DOORWAYS.length * 0.95);
   assert.ok(new Set(DOORWAYS.map((d) => d % PER_STOREY)).size === PER_STOREY);
+});
+
+test('the ground floor begins with 001 and the storey over it with 101, in every building', () => {
+  const numbers = (b: number) => Array.from({ length: FLATS }, (_, f) => numberOf(doorOf(b, f)));
+  assert.deepEqual(numbers(0), ['001', '002', '003', '004', '101', '102', '103', '104', '201', '202', '203', '204', '301', '302', '303', '304']);
+  for (const [b] of SITES.entries()) assert.deepEqual(numbers(b), numbers(0));
 });
 
 test('everything in every flat that can be searched can be walked to, once the doors are open', () => {

@@ -7,7 +7,7 @@ import { ball, box, madeOf, merge, pipe, sharedMaterial, tube } from './lowpoly.
 import { GATE, SITES } from './sim/building.ts';
 import { COURT } from './sim/court.ts';
 import { doorFor } from './sim/doors.ts';
-import { FLAT_SITE, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
+import { FLAT_SITE, PER_STOREY, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
 import { GENERATOR_AT, SPOT_AT, STORY, carries, inGloom, offerFor, onMission, powered, watching, type Offer, type Phase, type StoryState } from './sim/story.ts';
 import { BOLT as STRIKE } from './sim/storm.ts';
 import { angleTo, clamp, type Point, type Triple } from './sim/util.ts';
@@ -15,16 +15,17 @@ import { angleTo, clamp, type Point, type Triple } from './sim/util.ts';
 // The mission as it is seen and heard: Diógenes, the generator, the lightning, the fuses, what he says and what there is to do.
 // All of it follows from the state that src/sim/story.ts keeps, here or on the server, and from how that changes.
 
+const BLOCK = `Bloco ${SITES[FLAT_SITE].name}`;
 const COLORS = ['#d8362b', '#2f7fd6', '#e3b322'];
 /** What he says: how many seconds into a part of the mission, and what. The last line stays for a while. */
 const LINES: Partial<Record<Phase, [at: number, text: string][]>> = {
   call: [[1.5, 'Alô, alguém na escuta? Aqui é o Diógenes, da portaria! Um raio acertou o gerador da quadra!'], [7.5, 'Vem até a entrada do residencial, que eu explico.']],
   talk: [[0, 'Ainda bem que você veio! Viu o clarão? O raio caiu bem no gerador da quadra.'], [5, 'Sem luz, essas coisas ficam piores. Eu sei consertar, mas a minha perna está ruim.'], [10.5, 'Vou andando até lá, devagar. Não me deixe sozinho no caminho!'], [15, 'Se eu cair, me ajude a levantar. Vamos!']],
-  look: [[0, 'Deixa eu ver… Queimou tudo. Os três fusíveis já eram.'], [4, 'Tem fusível guardado nos apartamentos do Bloco 3, mas escada eu não subo.'], [7.8, 'Procure nas gavetas, nos armários, até na geladeira. E cuidado com o que tem lá dentro!'], [11.8, 'Eu apago o lampião e fico escondido aqui do lado do gerador. Assim eles não me acham.']],
+  look: [[0, 'Deixa eu ver… Queimou tudo. Os três fusíveis já eram.'], [4, `Tem fusível guardado nos apartamentos do ${BLOCK}, mas escada eu não subo.`], [7.8, 'Procure nas gavetas, nos armários, até na geladeira. E cuidado com o que tem lá dentro!'], [11.8, 'Eu apago o lampião e fico escondido aqui do lado do gerador. Assim eles não me acham.']],
 };
 const TYPING = 28; // letters in a second
 const STAGES = ['É isso! Agora preciso de um minuto e meio. Segurem eles!', 'Estou quase na metade! Tem coisa voando e coisa inchada vindo aí!', 'Está tudo escuro! Alguma coisa grande está vindo!'];
-const NTH = ['primeiro', 'segundo', 'terceiro', 'quarto'];
+const NTH = ['térreo', 'primeiro andar', 'segundo andar', 'terceiro andar'];
 /** What E does, as the prompt says it. */
 const SEARCH: Record<SpotKind, string> = { rack: 'Abrir a gaveta do rack', shelf: 'Abrir a estante', drawers: 'Abrir a gaveta da cozinha', fridge: 'Abrir a geladeira', nightstand: 'Abrir o criado-mudo', wardrobe: 'Abrir o guarda-roupa', dresser: 'Abrir a cômoda', sink: 'Abrir o armário do banheiro', closet: 'Abrir o armário' };
 const describe = (o: Offer) => (o.do === 'talk' ? 'Falar com o Diógenes' : o.do === 'lift' ? 'Levantar o Diógenes' : o.do === 'give' ? 'Entregar o fusível' : o.do === 'restart' ? 'Reiniciar o gerador' : o.do === 'search' ? SEARCH[spotOf(o.n).kind] : 'Pegar o fusível');
@@ -222,7 +223,7 @@ export class StoryView {
     if (now.hint && now.hint !== was.hint) {
       audio.radio();
       const { storey, flat } = s.hint!;
-      this.say(flat === undefined ? `Lembrei! Tem fusível no ${NTH[storey]} andar, em algum apartamento de ${storey + 1}01 a ${storey + 1}04.` : `É no apartamento ${numberOf(flat)}! Tenho quase certeza.`, 7);
+      this.say(flat === undefined ? `Lembrei! Tem fusível no ${NTH[storey]}, em algum apartamento de ${numberOf(storey * PER_STOREY)} a ${numberOf(storey * PER_STOREY + PER_STOREY - 1)}.` : `É no apartamento ${numberOf(flat)}! Tenho quase certeza.`, 7);
     }
     if (now.down && !was.down) { audio.radio(); this.say('Ai! Caí! Alguém me levanta!', 6); }
     if (!now.down && was.down && now.phase !== 'idle') this.say('Obrigado! Vamos, vamos!', 3);
@@ -239,7 +240,7 @@ export class StoryView {
       case 'walk': if (s.foes && !s.man.walks) return `Acabe com os infectados na quadra: ${s.foes}`;
         return s.man.walks ? 'Escolte o Diógenes até o gerador da quadra' : `O Diógenes espera por você${far}`;
       case 'look': return 'O Diógenes olha o gerador';
-      case 'search': return carries(s, id) ? `Leve o fusível ao gerador${far}. Só dá para usar a pistola` : `Procure os fusíveis no Bloco 3 (${placed} de ${STORY.fuses}). Apartamentos: ${listOf(s.flats.map(numberOf).sort((a, b) => a - b).map(String))}`;
+      case 'search': return carries(s, id) ? `Leve o fusível ao gerador${far}. Só dá para usar a pistola` : `Procure os fusíveis no ${BLOCK} (${placed} de ${STORY.fuses}). Apartamentos: ${listOf(s.flats.map(numberOf).sort())}`;
       case 'repair': return `Defenda o Diógenes: ${Math.ceil(STORY.repair - s.work)} s`;
       case 'outage': return `Sem luz: aperte o botão do gerador${far}`;
       default: return '';

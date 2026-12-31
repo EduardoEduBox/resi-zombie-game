@@ -5,6 +5,7 @@ import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import { OPENINGS, PLAN, SHELL, SITES, TOWER, WINDOWS, floorOf, riseOf } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
+import { FLAT_SITE } from '../src/sim/flats.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
 import type { Triple } from '../src/sim/util.ts';
@@ -148,6 +149,14 @@ test('every kind of zombie that fits climbs the stairs, comes down again, and go
     assert.ok(t < Infinity, `a ${type} never got from ${from.map((n) => n.toFixed(1))} to ${to.map((n) => n.toFixed(1))}`);
     assert.equal(through, 0, `a ${type} went through something`);
   }
+});
+
+test('every block has the letter it has in the real condo', () => {
+  // As on the picture from the air: rows from north to south, each from the car park outwards.
+  const rows = (west: boolean) => SITES.filter((s) => s.x < 0 === west).map((s) => s.name).join('');
+  assert.equal(rows(false), 'LMGDNHEOIFPJQ');
+  assert.equal(rows(true), 'RUZVWSXTY');
+  assert.equal(SITES[FLAT_SITE].name, 'V'); // next to the sports court
 });
 
 const flat = ([x, y, z]: Triple): [number, number, number] => [x, z, y];

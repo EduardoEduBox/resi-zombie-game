@@ -22,8 +22,8 @@ export const storeyOf = (flat: number) => Math.floor((flat % FLATS) / PER_STOREY
 export const sideOf = (flat: number) => (flat % 2 ? 1 : -1);
 export const isFront = (flat: number) => flat % PER_STOREY < 2;
 export const doorAt = (flat: number) => (isFront(flat) ? DOOR.front : DOOR.back);
-/** What is written on the door: 101 is on the ground floor. */
-export const numberOf = (flat: number) => (storeyOf(flat) + 1) * 100 + (flat % PER_STOREY) + 1;
+/** What is written on the door: 001 is on the ground floor, 101 on the first. */
+export const numberOf = (flat: number) => `${storeyOf(flat)}0${(flat % PER_STOREY) + 1}`;
 /** A door has a number of its own among those of all buildings. What is above takes these numbers as well. */
 export const doorOf = (building: number, flat: number) => building * FLATS + flat;
 export const buildingOf = (door: number) => Math.floor(door / FLATS);

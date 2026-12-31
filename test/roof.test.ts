@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import { Room } from '../server/room.ts';
-import { GATE, LEDGE, LEDGES, SHELL, SITES, TANKS, TOWER, ledgeAt, type Ledge } from '../src/sim/building.ts';
+import { GATE, LEDGE, LEDGES, SHELL, SITES, TANKS, TOWER, ledgeAt, type Ledge, type Site } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { FALL, hurtOf } from '../src/sim/fall.ts';
 import { STAIRS, TERRACE, WALL_U, landAt } from '../src/sim/land.ts';
@@ -28,7 +28,7 @@ const on = (l: Ledge): Triple => [l.s * (hw + l.d / 2), l.y + (l.kind === 'sheet
 const WAYS = LEDGES.map((list) => list.reduce<Ledge[][]>((ways, l, i) => { if (!i || l.row > list[i - 1].row) ways.push([]); ways.at(-1)!.push(l); return ways; }, []));
 
 /** The player of the browser without a browser. */
-function walker(at: Triple, { y: ground, toLocal, toWorld } = SITES[0]) {
+function walker(at: Triple, { y: ground, toLocal, toWorld }: Site = SITES[0]) {
   const none = () => {}, any = new Proxy({}, { get: () => none });
   const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: any, stains: any, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, gun: null, burdened: false }, hud: any, audio: any, onPlayerDeath: none, live: { zombies: [] } };
   const player = new Player(game), [x, y, z] = toWorld(...at);

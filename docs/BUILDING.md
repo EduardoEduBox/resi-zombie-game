@@ -18,6 +18,8 @@ is the way it is, and what is still open.
 `BLOCKS` in `src/sim/building.ts` lists them, first those east of the car park, then those west of it, each from north to
 south. There are 2 single buildings, 4 pairs and 4 rows of three.
 
+- Every building has the letter of the real condo, D to Z, from a picture from the air that the owner labelled: `names` in `BLOCKS`, and `name` in `SITES`.
+  Players read it only in texts: the owner did not want signs on the buildings.
 - In a row every building stands exactly behind the one before (`BEHIND`) and half a building to its side (`BESIDE`). The
   owner joined them by eye in two models, and the roofs of the scan gave the same numbers.
 - `side` is 1 where the next one stands out to the right, as in those models, and -1 where the scan has it mirrored: the
@@ -119,6 +121,8 @@ What the photos show, as seen by someone who walks in:
 | First | White tiles with dark joints, ochre from the landing above on | Left: two dark red doors, black mat. Right: grey door with a dark frame, mustard door, teal mat. Window with bars and a pot of red flowers, small dark vent low on the wall |
 | Second | Yellow plaster | White doors. Right: wreath and red tinsel, red mat, teal mat with a maroon edge. Extinguisher under an open window. **The doors on the left are a guess**, no photo shows them |
 | Third | Yellow plaster, window wall in tiles that look like wood | White doors. Left: two wreaths, orange and striped mats. Right: a dark pouch on the front door, red mat. Two tilting panes, round lamp, broken hatch in the ceiling, blue towel on the parapet, bare plaster over the landing |
+
+Flats are numbered by storey (`numberOf`): 001 to 004 on the ground floor, 101 to 104 on the first, up to 304.
 
 All doors have a barred gate in front. Floors and steps are dark grey granite with light risers.
 
