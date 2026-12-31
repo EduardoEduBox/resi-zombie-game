@@ -16,7 +16,7 @@ Do these steps without asking for permission. Only the merge belongs to the owne
 4. Run `npm run typecheck`, `npm test` and `npm run build && npm run build:server`. Fix what fails.
 5. Push, then open the pull request to `main` with `gh pr create`. If the branch already has an open
    one, update its description instead. The title is like the commit's. The description says what
-   changed, which checks ran and what was not tried.
+   changed, which checks ran and what was not tried. If the pull request is different for the main author (https://github.com/almeidiano), create a pull request across forks so that he can review it.
 6. Give the owner the link and ask for a review. Never merge it.
 
 If the owner asks for changes during the review, commit and push them to the same branch.
