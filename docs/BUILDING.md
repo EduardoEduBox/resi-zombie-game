@@ -1,7 +1,7 @@
 # The buildings one can enter
 
 All 22 blocks of flats of the condo are the same low-poly building, with a hall and stairs on all four storeys,
-modelled on a real one. They took the place of the blocks in the scan. This file is a handover: what was built, why it
+modelled on a real one. They stand where a scan of the condo had the blocks. This file is a handover: what was built, why it
 is the way it is, and what is still open.
 
 | Phase | What | State |
@@ -9,7 +9,9 @@ is the way it is, and what is still open.
 | 1 | Outside, ground floor, first floor, placed on the map | done |
 | 2 | Second and third floor, all stairs | done |
 | 3 | The same building in place of every block of the scan | done |
-| 4 | Finishing: see [What is left](#what-is-left) | open |
+| 4 | A way onto the roof, a way down the walls outside, and walls that zombies climb | done |
+| 5 | Two flats to enter on every storey of every building, with doors, windows and furniture that differ | done |
+| 6 | Finishing: see [What is left](#what-is-left) | open |
 
 ## The blocks of the condo
 
@@ -27,28 +29,39 @@ south. There are 2 single buildings, 4 pairs and 4 rows of three.
 
 | File | What |
 | --- | --- |
-| `src/sim/building.ts` | Every measure, what is solid, where one can walk, and the cut in the scan. No drawing |
+| `src/sim/building.ts` | Every measure, what is solid and where one can walk. No drawing |
+| `src/sim/flats.ts` | The flats: which can be entered, rooms, furniture, windows, and what can be searched |
+| `src/sim/doors.ts` | Their front doors: E opens and shuts them, zombies beat them down (`DOORS`) |
 | `src/facade.ts` | Draws the outside, the balcony and the ground around it, and holds its colours |
 | `src/weathering.ts` | The stains, cracks and peeling plaster of the outside: one texture, made while the game loads |
-| `src/hall.ts` | Draws the inside from reusable pieces, and holds the light of all halls (`Halls`) |
+| `src/fittings.ts` | Awnings, air conditioners, window bars and pots on the outside, other ones on every building |
+| `src/hall.ts` | Draws the halls from reusable pieces, and holds the light of all of them (`Halls`) |
+| `src/flats.ts`, `src/doors.ts` | Draw the flats around the player, and the doors |
+| `src/belongings.ts` | What people left in the halls: plants, bicycles, gas bottles, shoes, pictures |
+| `src/windows.ts` | The light in the windows as seen from outside |
 | `src/sim/nav.ts` | The navigation grid, with cells of their own for each storey |
 | `src/sim/collision.ts`, `src/world.ts` | Put the building into the map, for the rules and for the eye |
 | `src/survivor.ts`, `src/player.ts` | `TALL`, and the lower jump indoors (`#spring`) |
-| `test/building.test.ts` | Walks, jumps, looks for holes and sends every zombie up and down, and visits all buildings |
+| `test/building.test.ts`, `flats.test.ts`, `inside.test.ts` | Walk, jump, look for holes and send every zombie up and down, visit all buildings, and beat down doors |
 
 Change a number in `PLAN` or above it, and walls, stairs, collision, paths and most objects follow.
 
 ## Rules from the owner
 
 - **The outside is approved. Do not change it without asking.** Compared with the approved model only the wall at
-  the end of the front slot differs, where the gate and the balcony are.
+  the end of the front slot differs, where the gate and the balcony are. Later the owner asked for a door in the tower
+  on the roof, and for things on the walls to climb down on. The only way up is inside: steel stairs outside were taken away again.
+- Inside the flats may be a little larger than in reality, or zombies make them feel cramped. The outside keeps its size: the walls are thinner instead.
+- No two buildings, halls or flats may look alike, and nothing may be symmetrical.
 - The photos and scans in `referencias/` are a model to build from. The game never loads them, and they are
   **not in the repository and must not be added**: it is public, and they are private. `.gitignore` has them.
   What matters about them is written down below.
 - Low poly, flat colours, shapes built in code. Form and proportion come from the scans, colours from the photos. Only the
   outside has a texture: its colours and its wear follow a picture of the same model that the owner chose. It is not in
   the repository either.
-- Doors of flats and of the store room never open. The gate always stands open.
+- Two flats on every storey can be entered (`enterable`). The others are locked, with a grille in front of the door, and are kept for missions to come. The
+  door of the store room never opens. The gate always stands open.
+- One can look out of the windows of a flat, and into them. While it rains, the rain is seen out there and never inside (`DRY` in `src/rain.ts`).
 - Nothing of the inside may come through the outside.
 - At the end of each phase: run the game, take pictures, compare them with the photos, show them, and wait.
 
@@ -90,8 +103,13 @@ of `SITES` is one building: where it stands, how it is turned, and `toWorld` and
 
 Someone who walks in has four doors, two on each side, and the stairs at the back. The way up begins on the
 **right**, turns on the landing, and arrives on the **left** of the next storey. On the ground floor the store room
-is under the stairs, on the left. On the third floor a parapet closes the right side and follows the last flight
-down, in place of a wall.
+is under the stairs, on the left. From the third floor two longer flights lead on into the tower
+on the roof, where a parapet closes the right side and follows the last flight down, in place of a wall.
+
+The ways down outside are in `LEDGES`: air conditioners, slabs and awnings, drawn by lot for each building and drawn on the walls by
+`src/fittings.ts` exactly where they are solid. From one to the next is less than a fall that hurts and more than a jump, and yellow
+paint on the parapet shows where they begin. After `LEDGE.holds` seconds one falls off, as the horde cannot get there. Three water tanks (`TANKS`) and the tower
+(`TOWER`) stand up there.
 
 What the photos show, as seen by someone who walks in:
 
@@ -106,11 +124,6 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
 
 ## How it works
 
-- **The scan is cut, not edited.** `clearLots` takes everything on the lots (`LOTS`) out of the triangles of
-  `condo.glb` at load time, in the browser and on the server, and `lotTriangles` puts the buildings there. A lot is a few
-  rectangles, one for each building of a row. `measureEdges` follows their edges so that the ground meets the scan without
-  a gap. Both sides have to end up with the same triangles.
-- `SHREDS` and `LITTER` throw away what is left of old walls and cut trees and would hang in the air.
 - **Solid is not what is drawn.** Collision is made of a few flat shapes. Under the feet the steps are a slope.
 - **Storeys in the navigation.** Outdoors a point has one ground. In a building every storey has cells of its own
   (0.25 m, in line with the walls), appended to the same arrays, building after building. `joints` connect them at the top of each staircase
@@ -119,6 +132,11 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
     tells which storey is meant. Without it they mean the lowest one, which is wrong for anything that may be upstairs.
   - `floorBelow(point)` is for something in the air or on a wall, such as a hit.
   - `canWalk` is `canStand` without stepping over an edge.
+- **The roofs** are houses of their own in `HOUSES`, with `part` set. `nav.onTop` tells them from the inside.
+  Hall and roof overlap by one cell at the door of the tower, or there was a gap between them. The roof has no cells
+  under the tower: they hid the last steps from zombies that came down.
+- **Walls to climb** (`CLIMBS`) connect a cell on the ground with one on the roof, at a high cost, so that stairs are taken when they
+  are near. They are left out of the field (`nav.roofs`) while nobody is up there. The Bull has none.
 - **Light:** one point light for the lamps of all buildings. It moves to the lamp nearest to the player, as every light
   costs time in every pixel of the game.
 - **The outside is paint and wear.** A face has its colour, as everywhere, and `FINISH` in `src/facade.ts` says what a
@@ -127,9 +145,13 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
   both, and each begins somewhere else on the texture, or all would have the same stains.
 - The colours are not those of the picture: the light of the game makes dark ones darker and red ones redder. They were
   chosen so that a sunny afternoon in the game shows what the picture shows. Compare pictures, not numbers.
-- **All buildings share their shapes.** The inside is drawn only from closer than `SIGHT`. From further away dark plates
-  (`shutShape`) close the gate and the windows of the hall, or one would look into nothing.
-- Zombies are born only outside. Being in the building is not a refuge, so it costs no health.
+- **What is drawn when.** From far away dark plates close the gate and the windows of the hall, which are part of the shape of the outside. Closer than
+  `Halls.sight`, and only from where one can see in, they are cut out of it (`Cuts`) and the hall is drawn. Flats are made one at a time, when the player gets
+  closer than `reach`, and forgotten later. Both distances depend on the graphics.
+- **Doors.** `Collision.doors` says how each one is, for walking, shots and looks alike. A shut one costs a zombie `BEATEN` on its way, so it goes around if that is
+  shorter, and beats the door down if somebody is behind it. In a room the server sends the doors that are not shut.
+- **Everything about a flat follows from its number:** `planOf` gives the rooms and the furniture, always the same ones, so that nothing has to be sent.
+- Zombies are born only outside. Being in the building or on its roof is not a refuge, so it costs no health.
 - `PROTOCOL` went up once for this branch, as old pages would not have the building.
 
 ## Mistakes already made
@@ -161,7 +183,5 @@ zombies got stuck, a handful of fixed ones had not shown it.
 
 - **Kitchen and bathroom windows** on both sides of the slot. The real building has them. A first try from the photos
   was taken out because it did not look right. The owner will measure them first.
-- **Speed on a real graphics card.** So far only triangles and draw calls were counted, not frames per second. If
-  the insides turn out to matter, lower `SIGHT` or split them by storey.
 - **A real multiplayer game** in the buildings, with several players on different storeys.
 - The foot of a Brute may show in the ceiling of the storey below.

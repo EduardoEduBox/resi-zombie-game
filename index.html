@@ -19,6 +19,8 @@
     <div class="top" data-key="Enter">
       <strong id="wave"></strong>
       <span id="waveNote"></span>
+      <p id="fuses" aria-label="Fusíveis" hidden><i></i><i></i><i></i></p>
+      <div id="work" class="bar" aria-label="Conserto do gerador" hidden><i></i></div>
       <ul id="bosses" aria-label="Vida dos chefes"></ul>
     </div>
     <div class="scorebox"><span>Pontos</span><strong id="score">0</strong></div>
@@ -69,6 +71,8 @@
     <div id="scope" hidden><i></i><i></i><b></b></div>
     <div id="banner"><strong id="bannerTitle"></strong><span id="bannerNote"></span></div>
     <div id="toast" role="status"></div>
+    <div id="speech" role="status" hidden><b>Diógenes</b><span id="speechText"></span></div>
+    <div id="prompt" data-key="KeyE" hidden><kbd>E</kbd><span id="promptText"></span></div>
     <div id="warn"></div>
     <div id="lag" role="status" hidden>Sem resposta do servidor</div>
     <div id="board" hidden>
@@ -89,6 +93,7 @@
     <nav>
       <button type="button" class="item" id="play">Jogar sozinho</button>
       <button type="button" class="item" id="multi">Jogar online</button>
+      <button type="button" class="item" id="explore">Explorar o mapa</button>
       <button type="button" class="item" data-go="options">Opções</button>
       <button type="button" class="item" data-go="controls">Controles</button>
       <button type="button" class="item" data-go="credits">Créditos</button>
@@ -124,6 +129,7 @@
       <div><dt><kbd>Shift</kbd></dt><dd>Correr</dd></div>
       <div><dt><kbd>Alt esquerdo</kbd> + direção</dt><dd>Rolar (gasta 40% da energia)</dd></div>
       <div><dt><kbd>Espaço</kbd></dt><dd>Pular</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>Falar, abrir gavetas e armários, entregar e apertar botões na missão</dd></div>
       <div><dt><kbd>V</kbd></dt><dd>Primeira / terceira pessoa</dd></div>
       <div><dt><kbd>Botão esquerdo</kbd></dt><dd>Atirar ou golpear com a faca</dd></div>
       <div><dt><kbd>Botão direito</kbd></dt><dd>Mirar com a pistola, o fuzil, a submetralhadora e a sniper. Escopeta: dois cartuchos de uma vez. Faca: estocada (gasta energia)</dd></div>
@@ -175,6 +181,7 @@
     <h2 class="online">Sala <span id="pauseCode"></span></h2>
     <p class="online">O jogo continua enquanto este menu está aberto.</p>
     <div class="row"><button id="resume" class="primary">Continuar</button><button id="quit"></button></div>
+    <div class="row" id="sky" hidden></div>
     <form class="settings" onsubmit="return false">
       <label><span>Sensibilidade <span class="mouse">do mouse</span><span class="thumb">do olhar</span></span><input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
       <label><span>Campo de visão <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>

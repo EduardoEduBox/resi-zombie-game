@@ -16,7 +16,7 @@ import { FOG } from '../src/sim/fog.ts';
 import { RAIN } from '../src/sim/rain.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 /** A room without a network: messages end up in `inbox`, decoded unless they are snapshots. */
 function setup(names = ['Ana']) {
@@ -341,7 +341,7 @@ test('a harpy takes off, swoops, and can be shot out of the air', () => {
   z.pos.set(nav.cellX(nav.blocked.indexOf(1, nav.blocked.length >> 1)), 9, nav.cellZ(nav.blocked.indexOf(1, nav.blocked.length >> 1)));
   for (let i = 0; i < 100 && !room.pickups.list.length; i++) room.pickups.lootFrom(z, player);
   const [loot] = room.pickups.list;
-  assert.ok(nav.playable(nav.index(loot.x, loot.z)), 'what it drops can be reached');
+  assert.ok(nav.playable(nav.index(loot.x, loot.z, loot.y)), 'what it drops can be reached');
 });
 
 /** A room with nothing in it but a brute at this distance, in plain view of the player. */

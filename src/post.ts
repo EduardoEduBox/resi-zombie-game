@@ -70,9 +70,11 @@ const FINISH = /* glsl */`
   uniform sampler2D tex, shade, bloom, wide; uniform lowp sampler3D lut;
   uniform vec2 size, shadeSize; uniform vec4 lens; uniform mat3 turned; uniform float blur, hurt, time, rough;
   uniform sampler2D depth; uniform vec3 shift; uniform vec4 own; uniform vec3 up;
+  #ifdef SHADED
   vec3 at(vec2 uv) { float d = texture2D(depth, uv).r * 2.0 - 1.0, z = 2.0 * lens.z * lens.w / (lens.w + lens.z - d * (lens.w - lens.z)); return vec3((uv * 2.0 - 1.0) * lens.xy * z, -z); }
   /** The gun in the hand, or the player seen from behind: they go along with the camera. */
   bool still(vec3 p) { if (own.w < 0.5) return p.z > -0.9; vec3 d = p - own.xyz; float h = dot(d, up); return h > 0.06 && h < 2.1 && length(d - up * h) < 0.75; }
+  #endif
   vec3 aces(vec3 c) {
     c = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (c / 0.6);
     c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
@@ -87,6 +89,7 @@ const FINISH = /* glsl */`
       for (int i = 0; i < 4; i++) { vec2 q = texture2D(shade, uv + (vec2(i % 2, i / 2) * 2.0 - 1.0) * shadeSize).rg; float k = 0.001 + max(0.0, 1.0 - abs(q.g - z) * 340.0 / (0.25 + z * 14.0)); a += q.r * k; w += k; }
       a /= w;
     #endif
+    #ifdef SHADED // low graphics have no time for this either
     // The picture of the last moment lies elsewhere when the camera turns.
     if (blur > 0.0) {
       vec3 p = at(uv), was = turned * p + shift;
@@ -99,6 +102,7 @@ const FINISH = /* glsl */`
         c /= n;
       }
     }
+    #endif
     float split = (0.0012 + hurt * 0.012) * out2 * 4.0;
     if (split > 0.0009) { c.r = mix(c.r, texture2D(tex, uv + mid * split * 2.0).r, 0.85); c.b = mix(c.b, texture2D(tex, uv - mid * split * 2.0).b, 0.85); }
     #ifdef SHADED
@@ -110,7 +114,8 @@ const FINISH = /* glsl */`
     c = max(0.662002687 * r1 + 0.68412206 * r2 - 0.323583601 * sqrt(r2) - 0.022541147 * c, 0.0); // the curve of a screen, without the slow pow()
     c = texture(lut, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
     c *= 1.0 - smoothstep(0.12, 0.62, out2) * 0.55;
-    float grain = fract(sin(dot(gl_FragCoord.xy + fract(time) * 71.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    vec2 seed = fract((gl_FragCoord.xy + fract(time) * 71.0) * vec2(0.1031, 0.1137)); seed += dot(seed, seed.yx + 33.33);
+    float grain = fract((seed.x + seed.y) * seed.x) - 0.5;
     gl_FragColor = vec4(c + grain * mix(1.0 / 255.0, 0.035 - 0.02 * dot(c, vec3(0.33)), rough), 1.0) /* a trace always stays: it hides steps between dark colours */;
   }
 `;
@@ -202,6 +207,8 @@ export class Picture {
   /** From 0 to 1, how much the last blow still hurts. */
   hurt = 0;
   scale = 1;
+  /** How many pixels of the screen there are for one of the page, before any of this. */
+  ratio = 1;
   #level = 0;
   #best = 0; // the sharpest of SCALES it may use
   #size = new THREE.Vector2(1, 1);
@@ -255,7 +262,10 @@ export class Picture {
     renderer.toneMapping = look.plain ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     renderer.toneMappingExposure = look.plain ? 1.2 : 1;
     this.gather.shaded = on;
-    this.#best = level > 1 ? 0 : on ? 1 : 2;
+    // Half the memory to fill and to read for each pixel, with steps between dark colours that only show on a calm picture.
+    const { texture } = this.composer.renderTarget2, small = level < 2 && renderer.extensions.has('EXT_color_buffer_float'), type = small ? THREE.UnsignedInt101111Type : THREE.HalfFloatType;
+    if (texture.type !== type) { this.composer.renderTarget2.dispose(); texture.type = type; texture.format = small ? THREE.RGBFormat : THREE.RGBAFormat; }
+    this.#best = level > 1 ? 0 : on || look.plain ? 1 : 2;
     this.#use(this.#best); // resize() comes next
     const m = this.finish.quad.material as THREE.ShaderMaterial;
     if (on === 'SHADED' in m.defines) return;
@@ -269,6 +279,12 @@ export class Picture {
     const built = this.renderer.compileAsync(this.scene, this.camera);
     this.renderer.setRenderTarget(null);
     await built;
+    if (!this.renderer.shadowMap.enabled) return;
+    // Those for the shadows are not among them. Without this the first lamp one comes by would stop the game for a moment.
+    this.scene.traverseVisible((o) => { const { shadow } = o as THREE.PointLight; if (shadow) shadow.needsUpdate = true; });
+    this.renderer.setRenderTarget(this.composer.readBuffer);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
   }
 
   /** In pixels of the screen. */
@@ -285,11 +301,15 @@ export class Picture {
     this.smooth.enabled = level === 0;
     this.rough.enabled = level > 0;
   }
-  setScale(k: number) { this.scale = k; this.setSize(this.#size.x, this.#size.y); }
+  setScale(k: number) {
+    this.scale = k;
+    if (look.plain) this.renderer.setPixelRatio(this.ratio * k); // it draws straight to the screen, so that has fewer pixels then
+    this.setSize(this.#size.x, this.#size.y);
+  }
 
   /** Draws fewer pixels when frames take too long, and more again once there is time to spare. */
   pace(ms: number) {
-    if (look.plain || ms <= 0 || ms > 200) return; // the page was in the background
+    if (ms <= 0 || ms > 200) return; // the page was in the background
     this.#count++;
     this.#sum += ms;
     if (ms > GOAL * 1.18) this.#slow++;

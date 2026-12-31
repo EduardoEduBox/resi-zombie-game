@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { ledgeAt } from '../src/sim/building.ts';
+import { Drop } from '../src/sim/fall.ts';
 import type { HostPlayer } from '../src/sim/host.ts';
-import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, magOf, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { BATTERY, VEST, charge, soak } from '../src/sim/pickups.ts';
+import { carries } from '../src/sim/story.ts';
 import { clamp, type Point, type Triple } from '../src/sim/util.ts';
 import { TICK, type CutMessage, type KickReason, type Move, type PlaceReason, type PlayerState, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage } from '../src/sim/protocol.ts';
 import type { Room } from './room.ts';
@@ -39,6 +42,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   pitch = 0;
   weapon: WeaponKind = FIRST;
   onGround = true;
+  drop = new Drop();
   sprinting = false;
   aiming = false;
   reloading = false;
@@ -104,6 +108,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   place(pos: THREE.Vector3, why: PlaceReason) {
     this.pos.copy(pos);
     this.last.copy(pos);
+    this.drop.reset();
     this.eye.copy(pos).setY(pos.y + EYE);
     this.vel.set(0, 0, 0);
     this.seq = (this.seq + 1) & 0xff;
@@ -135,11 +140,16 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.slack -= step;
     this.pos.copy(m.pos);
     this.eye.copy(m.pos).setY(m.pos.y + EYE);
+    const hurt = this.drop.update(m.pos.y, m.onGround);
+    if (hurt) this.damage(hurt, null);
   }
+
+  /** Whoever carries a fuse has one hand left, which is enough for the pistol. */
+  #free(w: GunKind) { return w === FIRST || !carries(this.room.story.state, this.id); }
 
   /** Checks a shot against rate of fire, ammunition and position; null when it is not allowed. */
   takeShot({ w, o, d: towards, s, seed, at, two: both }: Untrusted<ShotMessage>): (Shot & { at: number }) | null {
-    if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
+    if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !this.#free(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
     const d = WEAPONS[w], two = both === true, { rounds, rate } = costOf(w, two), { time } = this.room, ready = this.readyAt[w] ?? 0;
     if (two && d.secondary !== 'double') return null;
     const early = d.x === 'burst' ? BURST : 0; // the rounds of a burst come faster than single ones, and pay with the pause after them
@@ -177,7 +187,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   /** Checks a pull of a gun's second trigger; null when it is not allowed. */
   takeSecond({ w, o, d }: Untrusted<SecondMessage>) {
-    if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !this.guns.includes(w) || !isTriple(o) || !isTriple(d)) return null;
+    if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !this.#free(w) || !this.guns.includes(w) || !isTriple(o) || !isTriple(d)) return null;
     const kind = secondaryOf(w), origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...d);
     if (!kind || this.secondary[kind] <= 0 || this.secondCool > 0 || origin.distanceTo(this.eye) > 3 || dir.lengthSq() < 0.5) return null;
     this.secondary[kind]--;
@@ -204,6 +214,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   }
   release() {
     this.held = -1;
+    this.drop.reset();
     this.slack = Math.max(this.slack, 8); // the page lets go a moment later, somewhere else
   }
 
@@ -221,7 +232,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     else if (kind === 'vest') this.armor = Math.min(VEST.max, this.armor + VEST.gain);
     else if (kind === 'battery') this.battery = charge(this); // until the page reports it
     else if (isGunDrop(kind)) this.#take(gunIn(kind));
-    else for (const [k, n] of suppliesOf(kind, this.guns)) this.ammo[k] = Math.min(this.ammo[k] + n, WEAPONS[k].max + WEAPONS[k].mag);
+    else for (const [k, n] of suppliesOf(kind, this.guns)) this.ammo[k] = Math.min(this.ammo[k] + n, WEAPONS[k].max + magOf(k, this.room.story.state.prize));
     if (kind === 'wave') this.#addGrenades(GRENADE.wave);
     this.send({ t: 'got', k: kind });
   }
@@ -243,9 +254,9 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     if (this.held >= 0) this.eye.copy(this.pos).setY(this.pos.y + EYE);
     this.idle += TICK;
 
-    // Rooftops and the woods cannot be reached by the horde, so they are not a refuge.
+    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge. Nor is what hangs on the walls, which the page lets them fall off before this hurts.
     const { nav } = this.room.world, c = nav.index(this.pos.x, this.pos.z, this.pos.y);
-    const refuge = !nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0;
+    const refuge = (!nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0) || (this.onGround && !!ledgeAt(this.pos));
     this.outside = refuge && this.held < 0 ? this.outside + TICK : 0;
     if (this.outside > 5) { this.outside -= 0.5; this.damage(6, null); }
   }

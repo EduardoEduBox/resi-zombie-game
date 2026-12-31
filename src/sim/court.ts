@@ -6,6 +6,8 @@ import { seeded } from './util.ts';
 // src/court.ts draws it, and the ball in src/sim/ball.ts bounces off the nets and goals, which nothing else touches.
 
 export const COURT = { u0: 39.2, u1: 54.8, v0: -89.2, v1: -56.8, /** the ground around it, and its own top */ ground: -0.44, y: -0.36 };
+/** The generator of the condo, in the corner behind a goal, where it is in nobody's way. `h` is above the court. */
+export const GENERATOR = { u0: 39.5, u1: 40.6, v0: -88.5, v1: -86.2, h: 1.55 };
 export const MIDDLE: P2 = [(COURT.u0 + COURT.u1) / 2, (COURT.v0 + COURT.v1) / 2];
 /** The lines painted on it are this far from its edge. */
 export const INSET = 1;

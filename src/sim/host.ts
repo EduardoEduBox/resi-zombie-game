@@ -2,9 +2,11 @@ import type { Vector3 } from 'three';
 import type { Acid } from './acid.ts';
 import type { Ball } from './ball.ts';
 import type { Collision } from './collision.ts';
+import type { DoorState, Doors } from './doors.ts';
 import type { Grenades } from './grenades.ts';
 import type { Pickups } from './pickups.ts';
 import type { Rocks } from './rocks.ts';
+import type { Story } from './story.ts';
 import type { ZombieType } from './types.ts';
 import type { Point, Triple } from './util.ts';
 import type { Waves } from './waves.ts';
@@ -49,6 +51,8 @@ export interface HostPlayer {
 export interface Host {
   readonly world: Collision;
   readonly time: number;
+  /** Seconds since this game began. */
+  readonly clock: number;
   readonly players: HostPlayer[];
   readonly horde: Horde;
   readonly waves: Waves;
@@ -57,11 +61,16 @@ export interface Host {
   readonly rocks: Rocks;
   readonly grenades: Grenades;
   readonly ball: Ball;
+  readonly story: Story;
+  readonly doors: Doors;
   /** Seconds between a blow landing on screen and it hurting. */
   readonly strikeDelay: number;
   /** Tells whoever draws the game what just happened. */
   emit(event: GameEvent): void;
+  /** With 0 a part of the mission is over instead: the same help, without points. */
   onWaveCleared(n: number): void;
+  /** Points for something other than a kill. */
+  reward(to: HostPlayer, points: number): void;
   /** A grenade hurt zombies, and killed these. */
   onBlast(by: HostPlayer, kills: Wound[], w: BlastKind): void;
 }
@@ -83,6 +92,11 @@ export type SimEvent =
   | { e: 'drop'; id: number; k: PickupKind; p: Triple; /** It lies there until everyone is far away. */ s?: 1 }
   | { e: 'gone'; id: number }
   | { e: 'fog' }
+  /** The air crackles where lightning is about to strike a roof, and then it does. */
+  | { e: 'static' | 'bolt'; p: Triple }
+  /** The front door of a flat: what it is now, or how much of it a blow has left, from 0 to 1 when it gives way. */
+  | { e: 'door'; n: number; s: DoorState; p: Triple }
+  | { e: 'bang'; n: number; d: number; p: Triple }
   | { e: 'ball'; p: Triple; /** How hard it was hit, in m/s. */ s: number }
   | { e: 'goal'; p: Triple; /** Who touched the ball last; nobody if it was a zombie. */ by?: number }
   | { e: 'wave'; n: number; count: number; /** Which ones is up to Waves.bosses(n). */ bosses: number }

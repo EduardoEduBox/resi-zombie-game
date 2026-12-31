@@ -203,6 +203,106 @@ export class Faces {
   }
 }
 
+// ---------- what is drawn of a large shape
+
+/** The sizes that triangles are sorted by, from large to small. */
+const LEAST = [0.6, 0.42, 0.3, 0.21, 0.15, 0.1, 0.07, 0.05, 0.035, 0];
+/** Set by the quality of the graphics. coarse: how many pixels wide something has to be to be drawn; cast: how large to throw a shadow, in metres. */
+export const detail = { coarse: 1, cast: 0.07 };
+/** How wide a pixel is a metre away, on a small screen. */
+const PIXEL = 0.0021;
+
+/** The same numbers in less room: as bytes if they are all from -1 to 1, or else as short floats. */
+function tight(list: ArrayLike<number>, size: number, short = false) {
+  let low = 0, high = 0;
+  for (let i = 0; i < list.length; i++) { const v = list[i]; if (v < low) low = v; else if (v > high) high = v; }
+  if (short || low < -1 || high > 1) return 'Float16Array' in globalThis ? new THREE.Float16BufferAttribute(list as number[], size) : new THREE.Float32BufferAttribute(list as number[], size); // older browsers have none
+  const signed = low < 0, k = signed ? 127 : 255, out = signed ? new Int8Array(list.length) : new Uint8Array(list.length);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(list[i] * k);
+  return new THREE.BufferAttribute(out, size, true);
+}
+
+/**
+ * Makes a finished shape lighter to draw: corners that two triangles share are kept once, numbers take less room, and large
+ * triangles come first, so that from far away the small ones can be left out by sparse().
+ * @param parts the corners of parts for Cuts, which are changed to where they are now. They always stay.
+ */
+export function lean(g: THREE.BufferGeometry, parts?: Map<number, [from: number, count: number]>): THREE.BufferGeometry {
+  const lists = Object.entries(g.attributes).map(([name, a]) => ({ name, size: a.itemSize, list: a.array as Float32Array })).filter(({ name, list }) => name !== 'edge' || list.some((v) => v !== 0)); // most shapes have no edges
+  const p = g.attributes.position.array as Float32Array, n = p.length / 9, bucket = new Int8Array(n), fours = new Uint8Array(n), part = parts && new Int16Array(n).fill(-1), counts = new Uint32Array(LEAST.length + 1);
+  if (parts) for (const [k, [from, count]] of parts) part!.fill(k, from / 3, (from + count) / 3);
+  const told = lists.filter(({ name }) => name !== 'normal'), same = (a: number, b: number) => { for (const { size, list } of told) for (let i = 0; i < size; i++) if (list[a * size + i] !== list[b * size + i]) return false; return true; };
+  let corners = 0;
+  for (let t = 0; t < n; t++) {
+    const v = t * 3, o = v * 3, four = t + 1 < n && (!part || part[t] === part[t + 1]) && same(v, v + 3) && same(v + 2, v + 4);
+    const ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2], cx = bx - ax, cy = by - ay, cz = bz - az;
+    const long = Math.sqrt(Math.max(ax * ax + ay * ay + az * az, bx * bx + by * by + bz * bz, cx * cx + cy * cy + cz * cz)) || 1e-6, wide = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / long, size = Math.sqrt(wide * Math.min(long, 1)); // a thin wire counts for more than its width
+    let k = 0;
+    if (!part || part[t] < 0) while (size < LEAST[k]) k++; else k = -1;
+    bucket[t] = k; fours[t] = +four;
+    counts[k + 1] += four ? 6 : 3; corners += four ? 4 : 3;
+    if (four) { t++; bucket[t] = 99; }
+  }
+  // Where each size begins, in the order and among the corners.
+  const starts = new Uint32Array(counts.length), index = corners > 65535 ? new Uint32Array(counts.reduce((a, b) => a + b, 0)) : new Uint16Array(counts.reduce((a, b) => a + b, 0)), from = new Uint32Array(corners);
+  for (let k = 1; k < counts.length; k++) starts[k] = starts[k - 1] + counts[k - 1];
+  const ends = Array.from(starts, (s, k) => s + counts[k]).slice(1), now = new Map<number, [number, number]>();
+  let corner = 0;
+  for (let k = -1; k < LEAST.length; k++) {
+    let at = starts[k + 1];
+    if (!counts[k + 1]) continue;
+    for (let t = 0; t < n; t++) {
+      if (bucket[t] !== k) continue;
+      const v = t * 3, c = corner;
+      if (k < 0) { const r = now.get(part![t]); if (r) r[1] += fours[t] ? 4 : 3; else now.set(part![t], [c, fours[t] ? 4 : 3]); }
+      from[corner++] = v; from[corner++] = v + 1; from[corner++] = v + 2;
+      index[at++] = c; index[at++] = c + 1; index[at++] = c + 2;
+      if (fours[t]) { from[corner++] = v + 5; index[at++] = c; index[at++] = c + 2; index[at++] = c + 3; }
+    }
+  }
+  if (parts) for (const [k, r] of now) parts.set(k, r);
+  const out = new THREE.BufferGeometry();
+  for (const { name, size, list } of lists) {
+    const to = new Float32Array(corners * size);
+    for (let i = 0; i < corners; i++) for (let j = 0; j < size; j++) to[i * size + j] = list[from[i] * size + j];
+    out.setAttribute(name, name === 'position' || name === 'uv' ? new THREE.BufferAttribute(to, size) : tight(to, size, name === 'surf' || name === 'edge'));
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.userData.ends = ends;
+  return out;
+}
+
+/** How much of a shape from lean() has to be drawn, for things of at least that size. */
+const upTo = ({ userData: { ends } }: THREE.BufferGeometry, least: number) => (ends as number[])[LEAST.findIndex((l) => l <= least)];
+/** Lets a mesh be drawn in part: see(mesh, metres) says how much of it. Several may share a shape. */
+export function sparse<T extends THREE.Mesh>(mesh: T): T {
+  const { geometry: g } = mesh;
+  mesh.onBeforeRender = () => g.setDrawRange(0, mesh.userData.shown ?? Infinity);
+  mesh.onBeforeShadow = () => g.setDrawRange(0, upTo(g, detail.cast));
+  return mesh;
+}
+/** @param away how far the closest part of it is from the eye */
+export const see = (mesh: THREE.Mesh, away: number) => { mesh.userData.shown = upTo(mesh.geometry, away * PIXEL * detail.coarse); };
+
+/** Parts of a shape that can be left out for a while: they are folded up into a point. */
+export class Cuts {
+  shape: THREE.BufferGeometry;
+  #parts: Map<number, [from: number, count: number]>;
+  #kept = new Map<number, Float32Array>();
+
+  /** @param parts for each part its first corner and how many it has */
+  constructor(shape: THREE.BufferGeometry, parts: Map<number, [number, number]>) { this.shape = shape; this.#parts = parts; }
+
+  out(part: number, gone: boolean) {
+    const at = this.shape.attributes.position as THREE.BufferAttribute, list = at.array as Float32Array, range = this.#parts.get(part), kept = this.#kept.get(part);
+    if (!range || gone === !!kept) return;
+    const [from, count] = [range[0] * 3, range[1] * 3];
+    if (kept) { list.set(kept, from); this.#kept.delete(part); } else { this.#kept.set(part, list.slice(from, from + count)); list.fill(0, from, from + count); }
+    at.addUpdateRange(from, count);
+    at.needsUpdate = true;
+  }
+}
+
 /** For small things that move. */
 export const makeMaterial = () => surfaceMaterial({ detail: 1.6 });
 export const sharedMaterial = makeMaterial();

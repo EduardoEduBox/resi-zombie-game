@@ -7,6 +7,46 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.37.0
+
+- The whole condo is new: built from photos instead of the old scan from the air, without its molten walls and trees. The car park of
+  paving stones, the terrace with its wall of stones, ramps and stairs, gardens, round trees, parked cars, posts and cables. Walls, houses, woods and mist close it off.
+- The game loads much faster, as there is no map to download any more.
+- Every block looks different: awnings, air conditioners, bars and flower pots on the outside, and other plants, bicycles, pictures and
+  boxes in every hall.
+- All halls are open, and in every block two flats on each floor can be entered, with rooms a little larger than before and furniture, colours and
+  decoration of their own. The other two are locked.
+- Doors: E opens and shuts them. Zombies beat them down after a while.
+- One can look out of the windows of a flat, also while it rains.
+- The steel stairs outside the blocks are gone: the only way up to a roof is inside. The way down is over the walls, from one air conditioner,
+  slab or awning to the next, which is different on every block and begins where the parapet has yellow paint. None of them holds anyone for long.
+- The stairs from the car park to the terrace are walked up without having to jump at the top.
+- Shadows have softer edges and no longer tremble while the sun moves or one walks, the pattern of a door stays in place while it opens, and very low graphics show the stones of the car park.
+- The trail of a bullet stays at the muzzle of the gun, also while one runs.
+- New sounds for shots in the head, for the knife going in, for a hard fall and for a wave that is won. What Diógenes says is typed out letter by letter, to the keys of a typewriter.
+- Zombies also come for whoever stays on the upper storeys of a block, during the search for the fuses as well, and no longer fall off the side of the stairs to the terrace.
+- "Explorar o mapa" in the menu: walk around the condo by day or by night, without zombies, waves and weapons.
+- Low graphics are quicker than before, and the game no longer stutters at the first explosion or puddle of acid.
+- The highest graphics have finer, more realistic textures: sand with pebbles, hewn paving stones with moss, rough plaster that chips off, bark and leaves.
+
+## 0.36.0
+
+- The first mission, Apagão: rain sets in during the wave before the first night, then lightning strikes the generator before everyone's eyes and the condo goes dark. Meet Diógenes at the entrance,
+  bring him to the sports court, find three fuses in the flats of Bloco 3, and hold off a big wave while he repairs it. The reward is
+  an SMG with 64 rounds and points. It works alone and in a room.
+- Zombies climb over the low wall of the sports court, each in its own way, or take its gaps. Nobody walks through it any more.
+- All street lamps and floodlights are on from dusk, in the rain too, and light shines in some windows of blocks and houses, with curtains or a television here and there, until lightning strikes the generator.
+- Rain clouds no longer appear all at once: they move in from one side of the sky before the first drops, and leave after the last ones.
+- The white crosshair disappears while aiming with the sights of a gun.
+- The condo has a sound of its own: cicadas by day, and at night howling wind and iron clanking far away.
+- The music gets quieter while Diógenes speaks.
+- Later the power fails now and then at night, until it comes back or someone presses the button of the generator.
+- Flats can be entered for the first time, with living room, bedrooms, kitchen and bathroom, and drawers and cupboards to search. E uses things.
+- The stairs of all blocks lead on to the roof, and steel stairs lead there from outside.
+- Zombies slowly climb the walls to whoever is up there. The Bull does not.
+- Falling from high up hurts. From a roof it nearly kills.
+- Staying on a roof in the rain attracts lightning. The air crackles before it strikes.
+
 ## 0.35.0
 
 - It rains on very low graphics as well: many tiny blue drops that fall straight down, from a cloudy sky.

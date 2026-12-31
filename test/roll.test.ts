@@ -17,7 +17,7 @@ const { Player } = await import(file) as { Player: new (game: object) => Body };
 const onlineFile = '../src/online.ts';
 const { Online } = await import(onlineFile) as { Online: new (game: object, net: object, joined: object) => { sendT: number; report(dt: number): void } };
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 const STEP = 1 / 60;
 
 function setup() {
@@ -94,7 +94,7 @@ test('multiplayer reports the beginning and end of a roll before the next shot',
   const sent: ArrayBuffer[] = [], player = {
     alive: true, held: -1, onGround: true, sprinting: false, pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery: 0,
   };
-  const online = new Online({ player, weapons: { aiming: false, reloading: 0, current: 'pistol' } },
+  const online = new Online({ player, weapons: { aiming: false, reloading: 0, current: 'pistol' }, story: { state: {} } },
     { send: (data: ArrayBuffer) => sent.push(data) }, { code: 'TEST', you: 1, pickups: [] });
   online.sendT = 1;
   online.report(STEP);

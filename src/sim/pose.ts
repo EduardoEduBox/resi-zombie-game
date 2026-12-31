@@ -24,6 +24,11 @@ const WALKS: Record<Mover, [laps: number, characters: number]> = { walker: [6, 4
 /** How deep in the ground one lies that is about to claw its way out, more than a thin one. */
 const DEEP: Record<Mover, number> = { walker: 0.15, runner: 0.25, bloater: 0.85, brute: 0.8, bull: 2 };
 
+/** Getting over the low wall of the court: how many seconds it takes each, and by how much the feet are lifted. */
+export const VAULT: Record<ZombieType, { lasts: number; lift: number }> = {
+  walker: { lasts: 1.7, lift: 0.36 }, runner: { lasts: 0.62, lift: 0.8 }, bloater: { lasts: 2.3, lift: 0.4 }, flyer: { lasts: 0.8, lift: 0.95 }, brute: { lasts: 1.15, lift: 0.42 }, bull: { lasts: 1, lift: 0 }, // the Bull walks around
+};
+
 const base = makePose(), other = makePose(), held = makePose();
 
 /**
@@ -32,6 +37,7 @@ const base = makePose(), other = makePose(), held = makePose();
  */
 export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
   const { type: kind, t, state } = z;
+  if (kind === 'flyer' && state === 'vault') { poseZombie(rig, { ...z, state: 'chase' }, time); return; }
   if (kind === 'flyer') { makeshift(rig, z, time); if (state !== 'spawn' && state !== 'dead') flutter(rig, z, time); return; }
   if (state === 'dead') { straighten(rig); makeshift(rig, z, time); return; }
 
@@ -49,6 +55,10 @@ export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
   if (state === 'spawn') {
     sunk = (1 - ease(t, 0, 0.45)) * DEEP[kind];
     if (kind !== 'bull') { sample(held, kind, 'rise', t); act(1 - ease(t, 0.85, 1.08)); }
+  } else if (state === 'vault') {
+    const s = t / VAULT[kind].lasts;
+    straighten(rig); vault(rig, kind, s, z.id); read(rig, held); straighten(rig);
+    act(span(s, 0, 0.14, 0.84, 1));
   } else if (kind === 'walker') {
     if (state === 'claw') { sample(held, kind, `claw${own}` as 'claw0', t); act(span(t, 0, 0.1, 0.72, 0.95)); }
   } else if (kind === 'runner') {
@@ -78,6 +88,43 @@ export function poseZombie(rig: Rig, z: ZombiePose, time: number) {
     rig.armL.rotation.set(-2.6 + sw * 0.4, 0, 0.1); rig.armR.rotation.set(-2.6 - sw * 0.4, 0, -0.1); rig.legL.rotation.set(-0.9, 0, 0); rig.shinL.rotation.set(1.2, 0, 0);
   }
   if (rig.rock) carry(rig, rig.rock, state === 'throw' ? t : 0);
+}
+
+/** Over a low wall. @param s how much of it is done, from 0 to 1 @param id gives everyone a side, and walkers one of two ways */
+function vault(r: Rig, kind: Mover, s: number, id: number) {
+  const side = id & 1 ? 1 : -1, own = (((id * 37) % 11) / 11 - 0.5) * 0.3, near = side > 0 ? 'L' : 'R', far = side > 0 ? 'R' : 'L';
+  const arm = (w: 'L' | 'R', x: number, out: number, fore: number) => { r[`arm${w}`].rotation.set(x, 0, w === 'L' ? out : -out); r[`fore${w}`].rotation.set(fore, 0, 0); };
+  const leg = (w: 'L' | 'R', x: number, out: number, shin: number) => { r[`leg${w}`].rotation.set(x, 0, w === 'L' ? out : -out); r[`shin${w}`].rotation.set(shin, 0, 0); };
+  const plant = ease(s, 0, 0.2), on = span(s, 0.18, 0.42, 0.6, 0.86), past = ease(s, 0.5, 0.78), land = span(s, 0.68, 0.84, 0.88, 1), kick = Math.sin(s * 24 + id) * on;
+  if (kind === 'runner') { // bounds over it like an animal, off both hands
+    const tuck = span(s, 0.1, 0.35, 0.55, 0.85);
+    r.hips.rotation.set(0.75 * tuck + 0.35 * land, 0, side * 0.38 * tuck);
+    r.torso.rotation.set(0.5 + 0.3 * land, side * 0.25 * tuck, 0);
+    r.head.rotation.set(-0.95 * tuck - 0.4, -side * 0.2 * tuck, 0);
+    arm('L', -1.5 * plant + 1.9 * past, 0.25, -0.25); arm('R', -1.75 * plant + 1.5 * past, 0.4, -0.35);
+    leg(near, -1.9 * tuck - 0.5 * land, 0.5 * tuck, 2.1 * tuck + 0.8 * land); leg(far, -1.35 * tuck - 0.7 * land, 0.25 * tuck, 1.7 * tuck + 1 * land);
+  } else if (kind === 'brute') { // one fist on the wall, and the legs swing past it
+    r.hips.rotation.set(0.35 * on, side * 0.35 * on, side * 0.75 * on);
+    r.torso.rotation.set(0.6 + 0.2 * land, 0, -side * 0.3 * on);
+    r.head.rotation.set(-0.5, -side * 0.3 * on, 0);
+    arm(far, lerp(-0.7, 0.35, past) * plant - 0.2, 0.2, -0.08); arm(near, -0.7 - 0.9 * on, 0.55 + 0.5 * on, -0.6);
+    leg(near, -1.45 * on - 0.5 * land, 0.35 * on, 1.1 * on + 0.8 * land); leg(far, -1.1 * on - 0.3 * land, -0.1 * on, 1.35 * on + 0.6 * land);
+  } else if (kind === 'walker' && id % 3 === 0) { // one leg after the other, astride of it for a moment
+    const first = span(s, 0.12, 0.36, 0.5, 0.72), second = span(s, 0.45, 0.62, 0.7, 0.9);
+    r.hips.rotation.set(0.35 * on, side * 0.5 * on, -side * (0.25 + own) * on);
+    r.torso.rotation.set(0.35 + 0.4 * on, -side * 0.35 * on, 0.1);
+    r.head.rotation.set(-0.35 * on, 0, 0.25);
+    arm(near, -1.15 * plant + 0.6 * past, 0.25, -0.3); arm(far, -1.4 * plant + 1.1 * past, 0.35, -0.15 - 0.3 * on);
+    leg(near, -1.65 * first - 0.15 * land, 0.55 * first, 1.15 * first + 0.3 * land); leg(far, 0.45 * first - 0.9 * second, 0.35 * second, 0.35 * first + 1.75 * second);
+  } else { // flops onto it, kicks, and topples down the other side
+    const fat = kind === 'bloater', lean = fat ? 1.1 : 1.4;
+    r.hips.rotation.set(lean * on + 0.25 * land, 0, side * (fat ? 0.45 : 0.2 + own) * on);
+    r.torso.rotation.set(0.15 + 0.3 * past * on + 0.35 * land, side * 0.2 * on, 0);
+    r.head.rotation.set(-0.55 * on * (1 - past) + 0.3 * land, side * 0.2 * on, 0.15);
+    arm('L', -1.35 * plant - 0.75 * past * on + 0.5 * land, fat ? 0.5 : 0.2, -0.45 + 0.3 * past); arm('R', -1.1 * plant - 1.15 * past * on + 0.3 * land, fat ? 0.6 : 0.32, -0.25);
+    leg('L', kick * 0.35 - 0.45 * land, 0.12 * on, 0.35 * on + Math.max(0, -kick) * 0.7 + 0.8 * land); leg('R', -kick * 0.4 - 0.75 * land, 0.2 * on, 0.25 * on + Math.max(0, kick) * 0.8 + 1.1 * land);
+  }
+  r.hips.position.y -= r.dims.hip * 0.2 * land;
 }
 
 /** Takes back all that a movement did. */

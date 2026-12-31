@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Faces, madeOf, type Space } from './lowpoly.ts';
 import { bunch, tube, wire } from './entrance.ts';
+import { clumps, type Ball, type Leaves } from './land.ts';
 import { BALL } from './sim/ball.ts';
 import { BIKES, BLOSSOMS, CASUARINAS, COURT, GOAL, GOALS, INSET, MIDDLE, NET, NET_POSTS, ROAD_POLES, ROAD_SIDES, WALLS, WALL_H, type Casuarina } from './sim/court.ts';
 import type { Heights, P2 } from './sim/entrance.ts';
@@ -12,37 +13,33 @@ const POST = '#3f6b4c', GOAL_WHITE = '#d9d8d0', BARK = ['#75604f', '#836a55', '#
 const POLE = '#8f8c86', LIME = '#dcd9d0', LAMP = '#d8dadb', STEEL = '#8d9396', TYRE = '#232326', RED = '#b8432c', DARK = '#1f2124', SEAT = '#2a2528', YELLOW = '#c99a2b', ROPE = '#8b7a5c', GREEN = ['#3f5f2c', '#4a6d33', '#35522a'], PETAL = '#e9e7dc';
 const plain: Space = (u, y, v) => [u, y, v];
 
-/** A tree with thin grey-green needles that hang down in tufts. The trunk leans, forks and bends. */
-function casuarina(out: Faces, near: [Faces, Faces], far: Faces, g: Heights, { at: [u, v], r, h, lean }: Casuarina, random: () => number) {
+/** A tree whose grey-green leaves grow in clumps at the ends of its boughs. The trunk leans, forks and bends. */
+function casuarina(out: Faces, leaves: Leaves, g: Heights, { at: [u, v], r, h, lean }: Casuarina, random: () => number) {
   const y = g(u, v), shake = (k: number) => (random() - 0.5) * k, bark = () => BARK[Math.floor(random() * BARK.length)];
   // It stands on its roots.
   for (let i = 0; i < 5; i++) { const a = i * 1.257 + random(), d = r * (2.2 + random() * 1.3); tube(out, [u + Math.cos(a) * d, y - 0.06, v + Math.sin(a) * d], [u + Math.cos(a) * r * 0.4, y + 0.42, v + Math.sin(a) * r * 0.4], r * 0.25, r * 0.6, bark(), 5); }
-  const tuft = ([x, k, z]: Triple, size: number) => {
-    for (let i = 0; i < 17; i++) {
-      const a = i * 2.4 + random(), out0 = size * (0.15 + random() * 0.6), hang = size * (0.35 + random() * 0.85), from: Triple = [x + shake(size * 0.9), k + shake(size * 0.6), z + shake(size * 0.9)];
-      const c = Math.cos(a), s = Math.sin(a), w = 0.018 + random() * 0.022, mid: Triple = [from[0] + c * out0 * 0.7, from[1] + size * 0.12, from[2] + s * out0 * 0.7], tip: Triple = [from[0] + c * out0, from[1] - hang, from[2] + s * out0], color = NEEDLES[Math.floor(random() * NEEDLES.length)], shade = 0.8 + random() * 0.4;
-      near[i % 2].tri(from, [mid[0] - s * w, mid[1], mid[2] + c * w], [mid[0] + s * w, mid[1], mid[2] - c * w], color, shade);
-      near[i % 2].tri([mid[0] - s * w * 1.6, mid[1], mid[2] + c * w * 1.6], tip, [mid[0] + s * w * 1.6, mid[1], mid[2] - c * w * 1.6], color, shade * 0.92);
-      if (i % 2) far.tri([from[0] - s * w * 1.6, from[1], from[2] + c * w * 1.6], tip, [mid[0] + s * w * 3.4, mid[1], mid[2] - c * w * 3.4], color, shade * 0.95); // from afar one does for two
-    }
-  };
+  const balls: Ball[] = [];
   /** A bough that bends as it goes, and gives off thinner ones. */
   const bough = (from: Triple, way: Triple, long: number, thick: number, level: number) => {
     let p = from; const n = level ? 3 : 4;
     for (let i = 0; i < n; i++) {
       const to: Triple = [p[0] + (way[0] * long) / n + shake(long * 0.1), p[1] + (way[1] * long) / n + shake(long * 0.04), p[2] + (way[2] * long) / n + shake(long * 0.1)];
-      tube(out, p, to, thick * (1 - (i / n) * 0.55), thick * (1 - ((i + 1) / n) * 0.55), bark(), level > 1 ? 4 : 6);
-      if (level < 2 && (level || i > 0)) for (let k = 0; k < (level ? 1 : 2); k++) { const a = random() * 6.283; bough(to, [Math.cos(a) * 0.85 + way[0] * 0.4, 0.35 + random() * 0.4, Math.sin(a) * 0.85 + way[2] * 0.4], long * (0.4 + random() * 0.2), thick * 0.4, level + 1); }
-      if (level) tuft(to, 0.75 + random() * 0.55);
+      tube(out, p, to, thick * (1 - (i / n) * 0.55), thick * (1 - ((i + 1) / n) * 0.55), bark(), 6);
+      if (!level && i > 0) for (let k = 0; k < 2; k++) { const a = random() * 6.283; bough(to, [Math.cos(a) * 0.85 + way[0] * 0.4, 0.35 + random() * 0.4, Math.sin(a) * 0.85 + way[2] * 0.4], long * (0.4 + random() * 0.2), thick * 0.4, level + 1); }
       p = to;
     }
-    tuft(p, 1 + random() * 0.4);
+    balls.push([p[0], p[1], p[2], (level ? 1.05 : 1.6) + random() * 0.4]);
   };
   const fork: Triple = [u + lean[0] * 0.18, y + 1.7 + random() * 0.8, v + lean[1] * 0.18], up = h - (fork[1] - y);
   tube(out, [u, y + 0.1, v], [u + lean[0] * 0.05 + shake(0.08), y + 0.9, v + lean[1] * 0.05], r * 1.25, r, BARK[1], 8);
   tube(out, [u + lean[0] * 0.05, y + 0.85, v + lean[1] * 0.05], fork, r * 1.02, r * 0.86, BARK[0], 8);
   bough(fork, [lean[0] / up, 0.95, lean[1] / up], up, r * 0.72, 0);
   bough(fork, [-lean[0] * 0.35 + 0.25, 0.8, lean[1] * 0.5 - 0.3], up * 0.72, r * 0.55, 0);
+  const mid = [0, 1, 2].map((k) => balls.reduce((s, b) => s + b[k], 0) / balls.length);
+  clumps(leaves, balls.map(([x, k, z, size]): Ball => { // closer together than the ends of the boughs, so that they make one crown, but not so far that a bough sticks out
+    const d = [mid[0] - x, mid[1] - k, mid[2] - z], pull = Math.min(0.42, (size * 0.62) / Math.max(Math.hypot(...d), 0.01));
+    return [x + d[0] * pull, k + d[1] * pull, z + d[2] * pull, size];
+  }), 0.78, NEEDLES, random);
   if (random() < 0.45) tube(out, [u - 0.55, y - 0.1, v + 0.3], [u - 0.6, y + 0.38, v + 0.32], r * 0.62, r * 0.55, BARK[2], 7), tube(out, [u - 0.6, y + 0.38, v + 0.32], [u - 0.6, y + 0.42, v + 0.32], r * 0.55, 0.01, BARK[1], 7); // a stump of what grew beside it
 }
 
@@ -68,10 +65,10 @@ function bike(out: Faces, g: Heights, at: P2, turn: number, red: boolean) {
 
 /**
  * What stands on the court and beside the road, except for the walls and kerbs, which are bars of the entrance.
- * The attribute `part` is 0 and 1 for needles seen from close by, 3 for those that stand in for them, and 2 for all else.
+ * near: the leaves that are seen from close by. far: what stands in for them.
  */
 export const courtThings = (g: Heights) => madeOf('concrete', { paint: [POST, GOAL_WHITE, RED, LAMP, YELLOW], wood: BARK, leaf: [...NEEDLES, ...GREEN, PETAL], metal: [STEEL], rubber: [TYRE, SEAT], cloth: [ROPE] }, () => {
-  const out = new Faces(), near: [Faces, Faces] = [new Faces(), new Faces()], far = new Faces(), random = seeded(61), { u0, u1, v0, v1, y, ground } = COURT, shake = (k: number) => (random() - 0.5) * k;
+  const out = new Faces(), leaves = { near: new Faces(), far: new Faces() }, random = seeded(61), { u0, u1, v0, v1, y, ground } = COURT, shake = (k: number) => (random() - 0.5) * k;
   // The sides of the slab. Its top is courtFloor().
   for (const [a, b] of [[[u0, v1], [u1, v1]], [[u1, v1], [u1, v0]], [[u1, v0], [u0, v0]], [[u0, v0], [u0, v1]]]) out.quad([a[0], ground - 0.3, a[1]], [b[0], ground - 0.3, b[1]], [b[0], y, b[1]], [a[0], y, a[1]], SLAB);
 
@@ -89,7 +86,7 @@ export const courtThings = (g: Heights) => madeOf('concrete', { paint: [POST, GO
     rod([l - GOAL.r, y + GOAL.h, v], [r + GOAL.r, y + GOAL.h, v]); rod([l, y + 0.03, back], [r, y + 0.03, back], 0.025);
   }
 
-  for (const c of CASUARINAS) casuarina(out, near, far, g, c, random);
+  for (const c of CASUARINAS) casuarina(out, leaves, g, c, random);
   for (const { at, turn, red } of BIKES) bike(out, g, at, turn, !!red);
   for (const [u, v] of BLOSSOMS) {
     const b = g(u, v);
@@ -110,11 +107,7 @@ export const courtThings = (g: Heights) => madeOf('concrete', { paint: [POST, GO
     return [u, b + h, v];
   });
   for (let k = 1; k < tops.length; k++) for (const [d, down] of [[-0.7, 0.25], [0, 0.25], [0.7, 0.25], [-0.4, 1.1], [0.4, 1.1], [0.1, 1.9], [0, 2.2]]) wire(out, [tops[k - 1][0], tops[k - 1][1] - down, tops[k - 1][2] + d], [tops[k][0], tops[k][1] - down, tops[k][2] + d], 0.3 + down * 0.15 + random() * 0.15);
-  const all = new Faces(), part: number[] = [];
-  [...near, out, far].forEach((f, i) => { for (const k of ['pos', 'col', 'surf'] as const) for (const v of f[k]) all[k].push(v); for (let n = f.surf.length; n--;) part.push(i); });
-  const shape = all.geometry();
-  shape.setAttribute('part', new THREE.Float32BufferAttribute(part, 1));
-  return shape;
+  return { things: out.geometry(), near: leaves.near.geometry(), far: leaves.far.geometry() };
 });
 
 // ---------- the painted floor

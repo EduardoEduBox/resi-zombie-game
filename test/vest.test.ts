@@ -7,7 +7,7 @@ import { DROP_SHARE, VEST, soak } from '../src/sim/pickups.ts';
 import type { Message, ServerMessage } from '../src/sim/protocol.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 function setup() {
   const room = new Room({ code: 'TEST3', map }), inbox: ServerMessage[] = [];

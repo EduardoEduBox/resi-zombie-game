@@ -1,10 +1,11 @@
 import type { NavGrid } from './sim/nav.ts';
 import { GATE, SHELL, SITES } from './sim/building.ts';
+import { LANDINGS } from './sim/land.ts';
 import { LAMPS as AT_GATE } from './sim/entrance.ts';
 import type { Point } from './sim/util.ts';
 
-// Where the things stand that give light and smoke: street lamps, burning barrels, floodlights and manholes. The scan has
-// none of them. Their places are worked out from the map, so everybody in a room sees the same ones. The rules know
+// Where the things stand that give light and smoke: street lamps, burning barrels, floodlights and manholes.
+// Their places are worked out from the map, so everybody in a room sees the same ones. The rules know
 // nothing of them: they stand close to walls, where neither people nor zombies need to pass.
 
 /** Something against a wall, and which way is away from it. */
@@ -22,7 +23,7 @@ const mix = (c: number) => { const h = Math.imul(c ^ (c >>> 15), 0x2c1b3c6d); re
 
 export function placeProps(nav: NavGrid, start: { x: number; z: number }): Props {
   const { w, ground, ceiling, outdoors } = nav, edge: [Prop, number][] = [], open: [Point, number][] = [];
-  const free = (c: number) => c >= 0 && c < outdoors && nav.playable(c) && ceiling[c] - ground[c] < 0.35;
+  const free = (c: number) => c >= 0 && c < outdoors && nav.playable(c) && LANDINGS.every(([x, z]) => Math.hypot(nav.cellX(c) - x, nav.cellZ(c) - z) > 1.6) && ceiling[c] - ground[c] < 0.35;
   const clear = (c: number, step: number, n: number) => { for (let i = 1; i <= n; i++) if (!free(c + step * i)) return false; return true; };
   for (let c = 0; c < outdoors; c++) {
     if (!free(c)) continue;

@@ -28,11 +28,13 @@ export class Waves implements WaveStatus {
   bossScale = 1;
   maxAlive = 0;
   pace = 1;
+  /** No wave begins for now. */
+  held = false;
 
   /** @param firstBreak seconds before the first wave */
   constructor(host: Host, { firstBreak = 4 } = {}) { this.host = host; this.firstBreak = firstBreak; this.reset(); }
 
-  reset() { this.n = 0; this.phase = 'break'; this.timer = this.firstBreak; this.queue = []; this.spawnT = 0; }
+  reset() { this.n = 0; this.phase = 'break'; this.timer = this.firstBreak; this.queue = []; this.spawnT = 0; this.held = false; }
 
   get remaining() { return this.phase === 'fight' ? this.queue.length + this.host.horde.aliveCount : 0; }
 
@@ -73,11 +75,12 @@ export class Waves implements WaveStatus {
   }
 
   /** Single player only: the server has no message that leads here. */
-  skip() { if (this.phase === 'break') this.timer = Math.min(this.timer, 0.01); }
+  skip() { if (this.phase === 'break' && !this.held) this.timer = Math.min(this.timer, 0.01); }
 
   update(dt: number) {
     const { horde } = this.host;
     if (this.phase === 'break') {
+      if (this.held) return;
       this.timer -= dt;
       if (this.timer <= 0) this.start();
       return;
@@ -101,19 +104,24 @@ export class Waves implements WaveStatus {
     const { world, players } = this.host, nav = world.nav;
     const alive = players.filter((p) => p.alive);
     const watch = alive.length ? alive : players;
-    let fallback: THREE.Vector3 | null = null;
+    let fallback: THREE.Vector3 | null = null, far: THREE.Vector3 | null = null, least = Infinity;
     for (let i = 0; i < 160; i++) {
       const c = nav.spawnCells[Math.floor(Math.random() * nav.spawnCells.length)];
       const x = nav.cellX(c), z = nav.cellZ(c);
       const path = nav.pathDistance(x, z);
-      if (path < 20 || path > 60) continue;
+      if (path < 20 || path >= Math.max(60, least)) continue;
       const straight = Math.min(...watch.map((p) => Math.hypot(x - p.pos.x, z - p.pos.z)));
       if (straight < 15) continue;
       _a.set(x, nav.ground[c] + 1.2, z);
-      if (!watch.some((p) => world.hasLineOfSight(p.eye, _a))) return _a;
+      if (!watch.some((p) => world.hasLineOfSight(p.eye, _a))) {
+        if (path <= 60) return _a;
+        far = _a.clone(); least = path; // from the upper storeys the stairs alone take most of the way
+        continue;
+      }
+      if (path > 60) continue;
       if (!fallback && straight > 24) fallback = _a.clone();
       if (i > 70 && fallback) break;
     }
-    return fallback;
+    return fallback ?? far;
   }
 }

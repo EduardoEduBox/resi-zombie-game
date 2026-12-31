@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, test } from 'node:test';
 import * as THREE from 'three';
-import { decodeSnapshot } from '../src/sim/protocol.ts';
+import { COST_PER_METRE } from '../src/sim/nav.ts';
+import { TICK, decodeSnapshot } from '../src/sim/protocol.ts';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import { BALL, type Ball } from '../src/sim/ball.ts';
@@ -11,7 +12,7 @@ import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent } from '../src/sim/host.ts';
 
 let map: Collision, room: Room, ball: Ball, heard: GameEvent[];
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 beforeEach(() => { room = new Room({ code: 'BALLS', map }); ({ ball } = room); heard = []; room.emit = (e) => { heard.push(e); }; });
 const at = (u: number, y: number, v: number) => new THREE.Vector3(...GATE.site.toWorld(u, y, v)), way = (u: number, y: number, v: number) => at(u, y, v).sub(at(0, 0, 0));
 const local = () => GATE.site.toLocal(ball.pos.x, ball.pos.z);
@@ -127,4 +128,42 @@ test('everybody in a room is told where it is', () => {
   for (let i = 0; i < 20; i++) room.tick();
   assert.ok(seen && ball.pos.distanceTo(new THREE.Vector3(seen.x, seen.y, seen.z)) < 0.01);
   assert.ok(Math.hypot(local()[0] - MIDDLE[0], local()[1] - MIDDLE[1]) > 1);
+});
+
+test('the horde gets over the low wall or goes through its gaps, and nobody walks through it', () => {
+  const { nav } = room.world, [A, B] = WALLS[7], u0 = A[0], v = (A[1] + B[1]) / 2;
+  const p = room.join('Ana', () => {});
+  p.damage = () => {}; p.kick = () => {};
+  room.waves.timer = 1e9; room.rain.last = 1e9;
+  p.place(at(u0 + 7, COURT.y, v), 'fix');
+  nav.updateField([p.pos]);
+  for (const type of ['walker', 'runner', 'bloater', 'brute'] as const) {
+    room.horde.clear();
+    const start = at(u0 - 4, 0, v), z = room.horde.spawn(type, start.x, start.z, 1) ?? room.horde.list[0];
+    let over = 0, high = -Infinity, inside = false;
+    for (let t = 0; t < 14 && !inside; t += TICK) {
+      p.idle = 0;
+      const before = GATE.site.toLocal(z.pos.x, z.pos.z)[0];
+      room.tick();
+      const now = GATE.site.toLocal(z.pos.x, z.pos.z)[0];
+      if (z.state === 'vault') { over++; high = Math.max(high, z.pos.y); }
+      if (before < u0 && now >= u0) assert.ok(z.state === 'vault' || z.state === 'leap', `${type} crosses it in ${z.state}`);
+      inside = now > u0 + 1;
+    }
+    assert.ok(inside && over > 5 && high > COURT.y + 0.2, `${type}: ${over} ticks, up to ${high}`);
+    assert.ok(nav.canStand(z.pos.x, z.pos.z, z.pos.y));
+  }
+  const gap = at(u0 - 2, 0, -73.6), c = nav.index(gap.x, gap.z);
+  p.place(at(u0 + 2, COURT.y, -73.6), 'fix');
+  nav.updateField([p.pos]);
+  const here = nav.dist[c] / COST_PER_METRE;
+  nav.hops = false;
+  nav.updateField([p.pos]);
+  assert.equal(nav.dist[c] / COST_PER_METRE, here, 'straight through a gap');
+  nav.hops = true;
+  const slow = nav.fork();
+  slow.hops = false;
+  slow.updateField([at(u0 + 2, 0, v)]);
+  const out = at(u0 - 2, 0, v);
+  assert.ok(slow.pathDistance(out.x, out.z) > 9 && slow.pathDistance(out.x, out.z) < 60, 'others go around');
 });

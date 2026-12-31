@@ -9,7 +9,7 @@ import type { Triple } from '../src/sim/util.ts';
 import { ORDER, WEAPONS } from '../src/sim/weapons.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 /** A player and a walker that stands still in plain view. */
 function setup() {

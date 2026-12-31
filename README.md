@@ -1,12 +1,12 @@
 # Resi Game
 
-Low-poly, wave-based zombie shooter in three.js, set in the condo from `condo.glb`.
+Low-poly, wave-based zombie shooter in three.js, set in a real condo that is built in code.
 
 ![The main menu, with the condo by day behind it](docs/menu.jpg)
 
     npm install
     npm start        # opens the game in the browser
-    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day
+    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day (the menu has "Explorar o mapa" for players)
     npm run bull     # nothing but a Bull, to try that boss
     npm run guns     # no zombies, but every weapon with full ammo, to try them
     npm run build    # static build in dist/
@@ -63,10 +63,18 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Zombie and player looks | `src/characters.ts` |
 | Field of view before a player changes it, and how much aiming narrows it | `settings` in `src/main.ts`, `AIM_ZOOM` in `src/player.ts` |
 | How bodies fall: joints, gravity, how many at once | the constants and `LIMBS` in `src/ragdoll.ts`, `BLOW` in `src/zombies.ts` |
+| The mission Apagão: times, fuses, points, how rain and darkness come, how often the power fails later | `STORY`, `DUSK` and `OUTAGE` in `src/sim/story.ts` |
+| The doors of the flats: how much they take, and what each zombie does to them | `DOORS` in `src/sim/doors.ts` |
+| Which flats can be entered | `enterable` in `src/sim/flats.ts` |
+| Where the map ends, cars, plants, trees, poles | `BORDER`, `CARS`, `PLANTS`, `SHADES` and `LAND_POLES` in `src/sim/land.ts` |
+| How much each level of graphics shows, and how far | the table in `applyQuality`, `src/main.ts` |
+| How fast zombies climb walls | `SCALE` in `src/sim/zombies.ts` |
+| How much a fall hurts | `FALL` in `src/sim/fall.ts` |
+| Lightning on roofs: wait, warning, reach, damage | `BOLT` in `src/sim/storm.ts` |
 | Wave size and mix, also per number of players | `Waves.roster` and `Waves.start` in `src/sim/waves.ts` |
 | Minutes of day, sunset, night and dawn, and which one a game begins with | `MINUTES` and `START` in `src/sim/daytime.ts` |
 | Fog delay, chance, duration, cooldown and movement | `FOG` in `src/sim/fog.ts` |
-| Which street lamps work, flicker or stay dark in each game, and which spark | `breakLamps` in `src/sim/lamps.ts` |
+| Which street lamps work, flicker or stay dark once lightning has struck the generator, and which spark | `breakLamps` in `src/sim/lamps.ts` |
 | Colours of the sky, light, fog, flashlight strength and minimap brightness at each time of day | `DAY`, `SUNSET`, `DUSK`, `NIGHT` and `DAWN` in `src/daylight.ts` |
 | Size of the health, armor, flashlight and ammo plates | `--plate-size` in `src/style.css` |
 | Size and place of the buttons on a touch screen | the `Touch screens` part of `src/style.css`, in `--u` |
@@ -77,9 +85,8 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 How these parts work, and how to add a zombie or a weapon, is in [ZOMBIES](docs/ZOMBIES.md),
 [WEAPONS](docs/WEAPONS.md), [MULTIPLAYER](docs/MULTIPLAYER.md) and [MAP](docs/MAP.md).
 
-The map is only ever read from `condo.glb`. Collision, zombie pathfinding, spawn points and the
-minimap are computed from its triangles when the game loads, so a new export of the model
-works without changes as long as it keeps the same position and scale.
+The map has no model file: the land, the buildings, the flats and all that stands around are made from the measures in `src/sim/`.
+Collision, zombie pathfinding, spawn points and the minimap are computed from the same triangles when the game loads.
 
 ## Multiplayer
 

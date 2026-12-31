@@ -41,7 +41,7 @@ export const TYPES: Record<ZombieType, ZombieDef> = {
 };
 // Sent as 3 bits (types) and 5 bits (states), see protocol.ts.
 export const TYPE_NAMES = Object.keys(TYPES) as ZombieType[];
-export const STATES = ['spawn', 'chase', 'claw', 'scratch', 'crouch', 'leap', 'recover', 'vomit', 'slam', 'dead', 'poise', 'swoop', 'punch', 'throw', 'brace', 'charge', 'stomp', 'smash', 'taunt'] as const;
+export const STATES = ['spawn', 'chase', 'claw', 'scratch', 'crouch', 'leap', 'recover', 'vomit', 'slam', 'dead', 'poise', 'swoop', 'punch', 'throw', 'brace', 'charge', 'stomp', 'smash', 'taunt', 'vault'] as const;
 /** How many rounds of a zombie's legs are told apart, after which `phase` starts over: every walk repeats within that. */
 export const LAPS = 12;
 export type ZombieAction = (typeof STATES)[number];

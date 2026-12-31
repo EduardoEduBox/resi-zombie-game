@@ -4,11 +4,13 @@ import { Teammate, textColorOf } from './teammate.ts';
 import { Snapshots } from './sim/snapshots.ts';
 import type { Game } from './main.ts';
 import type { Net } from './net.ts';
+import { DOORWAYS } from './sim/building.ts';
 import type { GameEvent } from './sim/host.ts';
 import type { FogEvent } from './sim/fog.ts';
 import type { RainEvent } from './sim/rain.ts';
 import { flyGrenade, type Grenade } from './sim/grenades.ts';
 import type { Drop } from './sim/pickups.ts';
+import { onMission, type StoryState } from './sim/story.ts';
 import { TICK, VIEW_DELAY, decodeSnapshot, encodeMove, type Message, type Score, type Snapshot } from './sim/protocol.ts';
 import type { ZombieState } from './sim/types.ts';
 import type { Triple } from './sim/util.ts';
@@ -45,6 +47,8 @@ export class Online {
   began = 0; // when this game began, on the server's clock
   fog: FogEvent | null = null;
   rain: RainEvent | null = null;
+  /** The mission. The server sends it as soon as one has joined. */
+  story: { state: StoryState };
   seq = 0;
   sendT = 0;
   reportedRolling = false;
@@ -58,6 +62,7 @@ export class Online {
     this.net = net;
     this.code = code;
     this.id = you;
+    this.story = { state: structuredClone(game.story.state) }; // the one of a game that has just begun
     this.pickups = { list: pickups.map(({ k, ...p }) => ({ ...p, kind: k })) };
   }
 
@@ -111,7 +116,7 @@ export class Online {
     if (why === 'revive') { weapons.restock(); game.hud.toast('Você voltou à luta'); return; }
     weapons.reset();
     player.torch = false; // a new game begins by day
-    if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); }
+    if (why === 'restart') { this.queue = []; this.past.clear(); this.pickups.list = []; this.grenades.list = []; game.fx.clear(); game.storyView.reset(); }
   }
 
   hurt({ n, hp, armor, from, knock, lift }: Message<'hurt'>) {
@@ -121,12 +126,17 @@ export class Online {
     player.armor = armor;
     player.feel(n, from && { x: from[0], y: from[1], z: from[2] }, knock, lift);
     if (player.alive) return;
-    hud.banner('Você caiu', this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
+    hud.banner('Você caiu', onMission(this.story.state) ? 'Você volta na próxima etapa da missão' : this.waves.phase === 'fight' ? 'Você volta quando a onda for vencida' : '');
     this.game.audio.title('fallen');
   }
 
+  tell({ s }: Message<'story'>) { this.story.state = s; }
+  doors({ list }: Message<'doors'>) {
+    const { world } = this.game, now = new Map(list);
+    for (const d of DOORWAYS) if (world.doors[d] !== (now.get(d) ?? 0)) world.setDoor(d, now.get(d) ?? 0);
+  }
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
-  mark({ head, kill }: Message<'mark'>) { this.game.weapons.landed(head, kill); }
+  mark({ head, kill, knife }: Message<'mark'>) { this.game.weapons.landed(head, kill, knife); }
   got({ k }: Message<'got'>) { this.game.player.collect(k); }
 
   #play(ev: GameEvent) {
@@ -135,9 +145,9 @@ export class Online {
       case 'shot': {
         const mate = this.team.get(ev.by);
         if (!mate) return; // this player's own shots are already on screen
-        mate.fire(ev.w, _muzzle, ev.two);
-        for (const p of ev.to) fx.tracer(_muzzle, _to.fromArray(p));
-        fx.muzzleFlash(_muzzle, ev.two ? 2.2 : ev.w === 'shotgun' || ev.w === 'sniper' ? 1.4 : 0.8);
+        const muzzle = mate.fire(ev.w, ev.two);
+        for (const p of ev.to) fx.tracer(muzzle, _to.fromArray(p));
+        fx.muzzleFlash(muzzle.getWorldPosition(_muzzle), ev.two ? 2.2 : ev.w === 'shotgun' || ev.w === 'sniper' ? 1.4 : 0.8);
         audio.shot(ev.w, mate.pos, ev.two);
         break;
       }
@@ -151,8 +161,8 @@ export class Online {
       case 'kill': hud.feed.kill(ev, { color: textColorOf(ev.by), mine: ev.by === this.id }); break;
       case 'held': if (ev.id === this.id && game.player.alive) game.player.seize(ev.by); break;
       case 'down': hud.feed.note(ev.id === this.id ? 'Você caiu' : `${ev.name} caiu`, 'bad'); break;
-      case 'joined': hud.feed.note(`${ev.name} joined`); break;
-      case 'left': hud.feed.note(`${ev.name} left`); break;
+      case 'joined': hud.feed.note(`${ev.name} entrou`); break;
+      case 'left': hud.feed.note(`${ev.name} saiu`); break;
       case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); audio.title('fallen'); break;
       case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0, stays: !!ev.s }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
@@ -222,6 +232,9 @@ export class Online {
   cut({ blow, origin, dir }: Cut) { this.net.send({ t: 'cut', b: blow, o: round(origin), d: round(dir), at: this.viewTime }); }
 
   toss(origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'toss', o: origin.toArray(), d: dir.toArray() }); }
+
+  /** E, for this drawer if it is for one, or for the front door here. */
+  use(n?: number, door?: boolean) { this.net.send({ t: 'use', n, ...(door && { door }) }); }
 
   /** The second trigger of a gun. */
   second(gun: GunKind, origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'second', w: gun, o: round(origin), d: round(dir) }); }

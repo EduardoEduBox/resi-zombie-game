@@ -34,3 +34,13 @@ test('the light never jumps, not even when sun and moon change places', () => {
     before = now;
   }
 });
+
+test('rain and fog hide the stars, but the lamps, which go by the dark, stay on', () => {
+  const daylight = new Daylight(new THREE.Scene()), at = { part: 'night', share: 0.5 } as const, here = { x: 0, y: 0, z: 0 };
+  daylight.update(at, here);
+  const clear = daylight.dark;
+  assert.ok(clear > 0.9);
+  daylight.update(at, here, 1, { rain: 1, clouds: 1, flash: 0, clock: 0 });
+  assert.equal(daylight.uniforms.stars.value, 0);
+  assert.equal(daylight.dark, clear);
+});

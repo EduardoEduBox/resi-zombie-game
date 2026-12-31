@@ -43,12 +43,15 @@ Outros efeitos, em `efeitos/`: do OpenGameArt e do Freesound, também em domíni
 - `ansia*` e `barriga*`: rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
 - `levantar*`: mieki256, https://opengameart.org/content/earthquake-and-open-sesame
 - `titulo-onda*`: InMotionAudio, https://freesound.org/s/697057/
-- `titulo-vencida*`: rubberduck, https://opengameart.org/content/100-cc0-sfx
+- `titulo-vencida*`: tambores e metais feitos por um programa, só com osciladores e ruído, para este jogo
 - `titulo-chefe*`: vykroft, https://freesound.org/s/431316/, com AntumDeluge, https://opengameart.org/content/gorilla-sounds
 - `titulo-caiu*`: OverlookHotelRecords, https://freesound.org/s/840810/
 - `titulo-nevoa*`: ChristopherJngs, https://freesound.org/s/640854/
 - `titulo-covardia*`: nomiqbomi, https://freesound.org/s/578382/, com AntumDeluge, https://opengameart.org/content/gorilla-sounds
 - `golpe*`: artisticdude, https://opengameart.org/content/swishes-sound-pack
+- `queda-*`: qubodup, https://opengameart.org/content/12-wet-towel-hittingfallingpunching-floor-sounds, com EZduzziteh,
+  https://opengameart.org/content/hurt-sound-effects, e um grave feito por um programa
+- `tecla*`: StarNinjas, https://opengameart.org/content/10-clicks-and-switches
 - `gemido*`: thebardofblasphemy, https://opengameart.org/content/grunts-male-death-and-pain
 - `dano*`: qubodup, https://opengameart.org/content/punch e https://opengameart.org/content/40-wet-towel-clubpoundhitattack-sounds
 - `pedra*`: themightyglider, https://opengameart.org/content/moving-boulder e https://opengameart.org/content/breaking-rock,
@@ -62,10 +65,14 @@ Outros efeitos, em `efeitos/`: do OpenGameArt e do Freesound, também em domíni
 - `equipar*`: LFA, https://opengameart.org/content/equipment-clicks-iii, com artisticdude, https://opengameart.org/content/rpg-sound-pack
 - `passo*`: HaelDB, https://opengameart.org/content/footsteps-leather-cloth-armor
 - `acerto*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts e https://opengameart.org/content/punch
-- `cabeca*`: Zane Little Music, https://opengameart.org/content/deep-bone-crackbreak-sfx
+- `cabeca*`: MadPanCake, https://freesound.org/s/660769/
 - `faca*`: qubodup, https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
+- `lamina*` (a faca acertando): jawbutch, https://freesound.org/s/344404/
 
 - `trovao1`, `trovao2` e `trovao-longe1`: jzielke011, https://freesound.org/s/338088/, https://freesound.org/s/338089/
   e https://freesound.org/s/338090/
+
+Som ambiente, em `ambiente/`: `dia` (cigarras) e `noite` (vento, um grave e ferro batendo longe) foram feitos por um programa, só com
+osciladores e ruído, para este jogo. Duram 36 segundos e se repetem sem emenda.
 
 `trilha.mp3`: "Stalking Rhythm", feita no Suno por edubox.

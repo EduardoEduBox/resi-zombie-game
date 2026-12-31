@@ -4,7 +4,9 @@ import {
   BARS, BEDS, DRIVE, GATE_HALF, HOMES, HOUSE, LODGE, LODGE_ROOF, LORRY, PALMS, PHONE, POLES, SIGN, SQUARES, STOREY, STREET_POLES, SWINGS, TREES, cornersOf, facing, outline, topOf, type BarKind, type Heights, type Home, type P2, type Palm, type Tree,
 } from './sim/entrance.ts';
 import { ROAD_SIDES } from './sim/court.ts';
+import { LAND_BARS, LAND_HOMES } from './sim/land.ts';
 import { seeded, type Triple } from './sim/util.ts';
+import type { Pane } from './windows.ts';
 
 // Draws the entrance of the condo after photos of it. Measures and what is solid are in src/sim/entrance.ts.
 
@@ -27,7 +29,6 @@ const paved = (u: number, v: number) => (u >= -4 && u < 4 && v < 0 && v >= -51) 
 
 export const entranceGround = (g: Heights) => made(() => {
   const out = new Faces(), random = seeded(5), at = (u: number, v: number, up = 0): Triple => [u, g(u, v) + up, v];
-  const edges = new Set(SQUARES.map((p) => p.join()));
   for (const [u, v] of SQUARES) {
     const [a, b, c, d] = cornersOf(g, u, v), mix = (p: Triple, q: Triple, k: number): Triple => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k];
     // The stones themselves are a texture. Up close no two of these patches are quite alike.
@@ -37,13 +38,6 @@ export const entranceGround = (g: Heights) => made(() => {
         out.quad(mix(r, s, lo), mix(r, s, hi), mix(p, q, hi), mix(p, q, lo), STONES[Math.floor(random() * STONES.length)], 0.96 + random() * 0.08);
       }
     } else out.quad(c, d, b, a, v > 9 ? DIRT : u > 4 && v < -8 ? SAND : EARTH, 0.97 + random() * 0.03);
-    // Below the edge, for the gaps between two shapes that do not follow each other exactly.
-    for (const [a, b, c, d] of [[u, v, u, v + 1], [u + 1, v + 1, u + 1, v], [u, v + 1, u + 1, v + 1], [u + 1, v, u, v]]) {
-      const mu = (a + c) / 2, mv = (b + d) / 2, nu = mu * 2 - (u + 0.5) - 0.5, nv = mv * 2 - (v + 0.5) - 0.5;
-      if (edges.has([nu, nv].join())) continue;
-      const p = at(a, b), q = at(c, d), ou = (mu - u - 0.5) * 1.6, ov = (mv - v - 0.5) * 1.6;
-      out.quad([p[0] + ou, p[1] - 0.3, p[2] + ov], [q[0] + ou, q[1] - 0.3, q[2] + ov], q, p, EARTH, 0.9);
-    }
   }
   // Concrete between the kerbs of the way in, and beside it the path for those on foot.
   const along = (side: readonly P2[], v: number) => { let k = 1; while (k < side.length - 1 && side[k][1] < v) k++; const [a, b] = [side[k - 1], side[k]], t = (v - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; };
@@ -74,7 +68,7 @@ export function tube(out: Faces, a: Triple, b: Triple, r0: number, r1: number, c
 }
 
 /** One leaf of a palm: a rib that bends down, with narrow leaflets on both sides. */
-function frond(out: Faces, [x, y, z]: Triple, turn: number, rise: number, size: number, color: string, shade: number) {
+export function frond(out: Faces, [x, y, z]: Triple, turn: number, rise: number, size: number, color: string, shade: number) {
   const n = 7, c = Math.cos(turn), s = Math.sin(turn), rib: Triple[] = [];
   let a = 0, h = 0;
   for (let i = 0; i <= n; i++) {
@@ -89,7 +83,7 @@ function frond(out: Faces, [x, y, z]: Triple, turn: number, rise: number, size: 
   }
 }
 
-function palm(out: Faces, g: Heights, { at: [u, v], h, r, size, tyre }: Palm, random: () => number) {
+export function palm(out: Faces, g: Heights, { at: [u, v], h, r, size, tyre }: Palm, random: () => number) {
   const y = g(u, v), lean = (random() - 0.5) * 0.3, top: Triple = [u + lean, y + h, v + (random() - 0.5) * 0.3];
   if (tyre) {
     const n = 10, p = (i: number, d: number, k: number): Triple => [u + Math.cos((i / n) * 6.2832) * d, y + k, v + Math.sin((i / n) * 6.2832) * d], c = random() < 0.7 ? TYRE : RUBBER;
@@ -141,7 +135,7 @@ export function wire(out: Faces, a: Triple, b: Triple, sag: number, r = 0.016, c
 }
 
 /** Stiff leaves out of one place, in a pot or in the ground. */
-function spikes(out: Faces, [u, y, v]: Triple, h: number, spread: number, n: number, random: () => number, pot = false) {
+export function spikes(out: Faces, [u, y, v]: Triple, h: number, spread: number, n: number, random: () => number, pot = false) {
   if (pot) { tube(out, [u, y, v], [u, y + 0.34, v], 0.17, 0.24, RUBBER, 8); y += 0.3; }
   for (let i = 0; i < n; i++) {
     const a = i * 2.4 + random(), k = spread * (0.35 + random() * 0.75), w = 0.035 + h * 0.02, c = Math.cos(a), s = Math.sin(a), l = h * (0.7 + random() * 0.4), color = SPIKES[i % 3];
@@ -162,7 +156,7 @@ function lodge(out: Faces, y: number) {
   // The joints of the tiles.
   for (let k = 1; k < 9; k++) for (const [m, a, b] of [[south, u0, u1], [west, v0, v1], [north, u0, u1]] as const) out.plate(m, a, b, y + k * 0.29, y + k * 0.29 + 0.012, 0.004, GROUT);
   const barred = (m: Space, a: number, b: number, lo: number, hi: number) => {
-    out.plate(m, a, b, y + lo, y + hi, 0.012, DARK);
+    pane(out, m, a, b, y + lo, y + hi, 0.012);
     for (const [c, d] of [[lo - 0.06, lo], [hi, hi + 0.06], [(lo + hi) / 2 - 0.02, (lo + hi) / 2 + 0.02]]) out.box(m, a - 0.06, b + 0.06, y + c, y + d, 0, 0.07, BAR);
     const n = Math.round((b - a) / 0.17);
     for (let i = 0; i <= n; i++) { const c = a + ((b - a) * i) / n; out.box(m, c - 0.014, c + 0.014, y + lo, y + hi, 0.03, 0.06, BAR); }
@@ -186,11 +180,18 @@ function house(out: Faces, y: number) {
     out.quad([a, low, v], [b, low, v], [b, top + ridge, mid], [a, top + ridge, mid], ROOF, s * (i % 2 ? 1.05 : 0.93));
   }
   for (const [m, a] of [[north, u0 + 0.9], [north, u0 + 3.1], [west, v0 + 1.2]] as const) {
-    out.plate(m, a, a + 1.1, y + 1, y + 2.1, 0.012, DARK);
+    pane(out, m, a, a + 1.1, y + 1, y + 2.1, 0.012);
     for (let i = 0; i <= 6; i++) out.box(m, a + i * 0.18, a + i * 0.18 + 0.03, y + 1, y + 2.1, 0.02, 0.06, BAR);
     out.box(m, a - 0.06, a + 1.17, y + 0.92, y + 1, 0, 0.1, KERB);
   }
   out.plate(west, v0 + 3.6, v0 + 4.5, y, y + 2.1, 0.02, STEEL);
+}
+
+/** Windows with light behind them, and the street lamps on the concrete poles: in the axes of the gate, at their height in the world. */
+export const SHINING: Pane[] = [];
+function pane(out: Faces, m: Space, a: number, b: number, lo: number, hi: number, d: number) {
+  out.plate(m, a, b, lo, hi, d, DARK);
+  SHINING.push([m(a, lo, d + 0.004), m(b, lo, d + 0.004), m(b, hi, d + 0.004), m(a, hi, d + 0.004)]);
 }
 
 /** A house on the street, with all that its letters stand for. */
@@ -205,7 +206,8 @@ function home(out: Faces, g: Heights, o: Home, random: () => number) {
     [...row].forEach((what, i) => {
       const c = wide * (i + 0.5) + (random() - 0.5) * 0.3, half = what === 's' ? Math.min(1.25, wide * 0.42) : what === 'd' ? 0.48 : what === 'b' ? 0.95 : 0.6, open = (lo: number, hi: number, color: string) => {
         out.box(at, c - half - 0.08, c + half + 0.08, h + hi, h + hi + 0.09, 0, 0.07, trim);
-        out.plate(at, c - half, c + half, h + lo, h + hi, 0.015, color);
+        if (color === DARK) pane(out, at, c - half, c + half, h + lo, h + hi, 0.015);
+        else out.plate(at, c - half, c + half, h + lo, h + hi, 0.015, color);
       };
       if (what === 's') { open(0, 2.5, SHUTTER); for (let j = 0; j < 12; j++) out.box(at, c - half, c + half, h + j * 0.208, h + j * 0.208 + 0.13, 0.015, 0.04, SHUTTER); }
       else if (what === 'd') { open(0, 2.15, random() < 0.5 ? BAR : BARK); out.box(at, c + half - 0.14, c + half - 0.08, h + 1, h + 1.1, 0.015, 0.06, DARK); }
@@ -254,8 +256,9 @@ function lorry(out: Faces, g: Heights) {
 }
 
 export const entranceThings = (g: Heights) => made(() => {
+  SHINING.length = 0;
   const out = new Faces(), random = seeded(41), high = (u: number, v: number): Triple => [u, g(u, v), v];
-  for (const b of BARS) {
+  for (const b of [...BARS, ...LAND_BARS]) {
     const [p, q, r, s] = outline(b), [t0, t1] = topOf(g, b), low = Math.min(t0, t1) - b.h - 1.2, [side, top] = BAR_COLORS[b.kind];
     if (b.kind === 'hedge') {
       // Rough on all sides: corners that jut out, the same for the faces that meet there.
@@ -280,7 +283,7 @@ export const entranceThings = (g: Heights) => made(() => {
     for (const [a, c, ya, yc] of faces) out.quad([a[0], low, a[1]], [c[0], low, c[1]], [c[0], yc, c[1]], [a[0], ya, a[1]], side);
     out.quad([p[0], t0, p[1]], [q[0], t1, q[1]], [r[0], t1, r[1]], [s[0], t0, s[1]], top);
   }
-  for (const o of HOMES) home(out, g, o, random);
+  for (const o of [...HOMES, ...LAND_HOMES]) home(out, g, o, random);
   lorry(out, g);
   { // Sheet metal in waves, and a cooler on the wall of the house beside the gate.
     const { a, b, h } = BARS.find((o) => o.kind === 'sheet')!, y = Math.max(g(...a), g(...b));
@@ -316,6 +319,8 @@ export const entranceThings = (g: Heights) => made(() => {
     out.box(plain, u + r, u + 0.5, b + h - 2, b + h - 1.4, v - 0.18, v + 0.18, LAMP, true);
     tube(out, [u, b + h - 2.4, v], [u + 1.5, b + h - 1.9, v], 0.035, 0.03, STEEL, 5);
     out.box(plain, u + 1.4, u + 2, b + h - 1.98, b + h - 1.88, v - 0.1, v + 0.1, LAMP, true);
+    const low = b + h - 1.985;
+    SHINING.push([[u + 1.4, low, v - 0.1], [u + 2, low, v - 0.1], [u + 2, low, v + 0.1], [u + 1.4, low, v + 0.1]]); // seen from below
     return [u, b + h - 0.36, v] as Triple;
   });
   for (const d of [-0.8, 0, 0.8]) wire(out, [tops[0][0] + d, tops[0][1], tops[0][2]], [tops[1][0] + d, tops[1][1], tops[1][2]], 0.6);

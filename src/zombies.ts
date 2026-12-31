@@ -30,6 +30,7 @@ const CUES: Partial<Record<`${Kind} ${ZombieState['state']}`, [at: number, what:
   'brute throw': [[0.5, 'tear']],
   'bull brace': [[0.6, 'snarl'], [0.75, 'crack'], [1, 'crack'], [1.25, 'crack'], [1.5, 'crack']],
   'bloater vomit': [[0.2, 'retch']],
+  'walker vault': [[0.4, 'claws'], [0.75, 'joint'], [1.4, 'tread']], 'runner vault': [[0.05, 'claws'], [0.5, 'claws']], 'bloater vault': [[0.5, 'belly'], [1.95, 'tread']], 'brute vault': [[0.25, 'tread'], [0.95, 'tread']],
 };
 const DIG: [number, Moving][] = [[0.12, 'dig']];
 const beats = ({ type, phase }: ZombieState) => BEATS[type]?.at.reduce((n, at) => n + Math.floor(phase / (Math.PI * 2) - at), 0) ?? 0;

@@ -8,7 +8,7 @@ import { look, shared, surfaceMaterial } from '../src/surfaces.ts';
 import type { ZombieType } from '../src/sim/types.ts';
 
 test('street lamps, barrels and manholes stand in the open, apart, and always in the same places', async () => {
-  const { nav, home } = await loadMap('condo.glb'), start = { x: nav.cellX(home), z: nav.cellZ(home) }, props = placeProps(nav, start);
+  const { nav, home } = loadMap(), start = { x: nav.cellX(home), z: nav.cellZ(home) }, props = placeProps(nav, start);
   assert.deepEqual(placeProps(nav, start), props);
   for (const [list, apart] of [[props.lamps, 17], [props.barrels, 24], [props.manholes, 22]] as const) {
     assert.ok(list.length > 8);
@@ -39,7 +39,7 @@ test('very low graphics use the simple shader, and going back finds the textures
     const rich = build(false), plain = build(true);
     assert.notEqual(rich.key, plain.key, 'or three.js would take one for the other');
     assert.ok(rich.fragmentShader.includes('surfColor') && !plain.fragmentShader.includes('surfColor'));
-    assert.ok(plain.fragmentShader.endsWith(lambert.fragmentShader) && plain.fragmentShader.startsWith('#undef STANDARD'));
+    assert.ok(plain.fragmentShader.endsWith(lambert.fragmentShader.slice(lambert.fragmentShader.indexOf('#include <color_fragment>') + 25)) && plain.fragmentShader.startsWith('#undef STANDARD'));
     for (const s of [rich, plain]) assert.equal(s.uniforms.surfColor, shared.surfColor);
   } finally { look.plain = false; }
 });

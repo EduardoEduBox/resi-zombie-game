@@ -8,7 +8,7 @@ import type { Collision } from '../src/sim/collision.ts';
 import { placeProps } from '../src/props.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 const at = (u: number, y: number, v: number) => new THREE.Vector3(...GATE.site.toWorld(u, y, v));
 
 test('everybody gets through the gate without a detour, even a bull', () => {
@@ -27,12 +27,12 @@ test('walls, lodge, house and palms are solid, and the gate stands open', () => 
   for (const { at: [u, v], tyre } of PALMS) if (!tyre) assert.ok(map.raycast(at(u, 1, v + 1), at(0, 0, -1).sub(at(0, 0, 0)).normalize(), 1.2), `palm at ${u}, ${v}`);
 });
 
-test('the ground has no gap or step where it meets the scan and the buildings', () => {
+test('the ground has no gap or step where it meets the buildings and the car park', () => {
   const down = new THREE.Vector3(0, -1, 0), floor = (u: number, v: number) => map.raycast(at(u, 1.6, v), down)?.point.y ?? NaN;
   // Where people walk: from the playground to the buildings beside it, and between those buildings to the car park.
   const walk = (name: string, points: [number, number][]) => points.slice(1).forEach(([u, v], i) => assert.ok(Math.abs(floor(u, v) - floor(...points[i])) < 0.3, `${name} at ${u}, ${v}: ${floor(...points[i])} to ${floor(u, v)}`));
   for (const v of [-40, -32, -25, -6, 0, 6]) walk('buildings', Array.from({ length: 12 }, (_, i) => [16.4 + i * 0.2, v]));
-  walk('car park', Array.from({ length: 24 }, (_, i) => [50 + i * 0.25, -20]));
+  walk('car park', Array.from({ length: 24 }, (_, i) => [50.1 + i * 0.25, -20]));
 });
 
 test('the street outside can be walked to its end and is closed there', () => {

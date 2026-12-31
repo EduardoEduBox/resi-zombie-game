@@ -1,15 +1,17 @@
 // What travels between browser and server. Movement and snapshots are sent many times a second
 // and are binary; everything else is JSON with a `t` field that names it.
 
+import type { DoorList } from './doors.ts';
 import type { GameEvent } from './host.ts';
 import type { FogEvent } from './fog.ts';
 import type { RainEvent } from './rain.ts';
 import { LAPS, STATES, TYPE_NAMES, traits, type ZombieState } from './types.ts';
 import type { Point, Triple } from './util.ts';
+import type { StoryState } from './story.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 20;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 22;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -72,6 +74,9 @@ export interface TossMessage { t: 'toss'; o: Triple; d: Triple }
 /** The second trigger of this gun, from where and in which direction. */
 export interface SecondMessage { t: 'second'; w: GunKind; o: Triple; d: Triple }
 
+/** E was pressed, for this drawer if it was for one, or for the nearest front door. */
+export interface UseMessage { t: 'use'; n?: number; door?: boolean }
+
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string }
   | { t: 'rooms' | 'leave' | 'create' }
@@ -79,7 +84,8 @@ export type ClientMessage =
   | ShotMessage
   | CutMessage
   | TossMessage
-  | SecondMessage;
+  | SecondMessage
+  | UseMessage;
 
 export type ServerMessage =
   | { t: 'rooms'; list: RoomSummary[] }
@@ -89,7 +95,10 @@ export type ServerMessage =
   | { t: 'place'; why: PlaceReason; seq: number; p: Triple }
   | { t: 'hurt'; n: number; hp: number; armor: number; from: Triple | null; knock: number; lift: number }
   | { t: 'daze'; /** For how many seconds. */ s: number }
-  | { t: 'mark'; head: boolean; kill: boolean }
+  | { t: 'mark'; head: boolean; kill: boolean; knife?: boolean }
+  | { t: 'story'; s: StoryState }
+  /** Every front door that is not shut. */
+  | { t: 'doors'; list: DoorList }
   | { t: 'got'; k: PickupKind | SupplyKind }
   | { t: 'ev'; at: number; ev: GameEvent[] }
   | { t: 'roster'; list: Score[]; /** ms the server's slowest step came too late. */ late: number; /** When this game began, on the server's clock: it gives the time of day. */ began: number; fog: FogEvent | null; rain: RainEvent | null };

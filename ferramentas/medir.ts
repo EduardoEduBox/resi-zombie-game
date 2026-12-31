@@ -1,5 +1,5 @@
 import { loadMap } from '../server/map.ts';
-const m = await loadMap(process.argv[2] ?? 'condo.glb'); const n = m.nav;
+const m = loadMap(); const n = m.nav;
 console.log('limites', m.bounds.min.toArray().map(v=>+v.toFixed(1)), m.bounds.max.toArray().map(v=>+v.toFixed(1)), 'casa', n.cellX(m.home), n.cellZ(m.home), 'spawn', n.spawnCells.length, 'andável', n.main!.reduce((a,b)=>a+b,0));
 // mapa de alturas do topo, 1 caractere = 2 m
 const z0=n.z0; let s='';

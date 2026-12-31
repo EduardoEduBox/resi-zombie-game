@@ -58,6 +58,12 @@ which comes `host.strikeDelay` later.
 The pose is a pure function of the state (`src/sim/pose.ts`). The server poses zombies too, to judge shots,
 so what can be hit always matches what is drawn. Keep randomness and frame-by-frame memory out of it.
 
+### Climbing walls
+
+All but the Bull, which is too big, and the Harpy, which flies, climb the walls of the blocks when someone is on a roof
+(`Zombie.scale`, speeds in `SCALE`). They are slow, slower still when hit, and wait below one another. On a wall they do
+not strike. Shot there, they fall. To follow someone down they jump off the roof unharmed.
+
 ### Movements
 
 Most of what zombies do is recorded: `src/sim/moves-data.ts` holds the frames, `src/sim/moves.ts` reads and mixes them, and `pose.ts`
@@ -95,7 +101,7 @@ Zombies and players that die turn into ragdolls (`src/ragdoll.ts`), moved by the
 - Normal zombies get more health with each wave. Bosses get more health with each extra player
   instead, and stay the same on every wave.
 - The queue is taken from its **end**, so whatever comes last in the list spawns first.
-- They spawn 20 to 60 m away on foot, out of sight if possible.
+- They spawn 20 to 60 m away on foot, out of sight if possible. For someone on an upper storey it may be further, as the stairs alone take most of that.
 
 ### Boss waves
 

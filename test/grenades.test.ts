@@ -9,7 +9,7 @@ import type { Triple } from '../src/sim/util.ts';
 import { GRENADE } from '../src/sim/weapons.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 function setup() {
   const room = new Room({ code: 'TEST3', map }), inbox: ServerMessage[] = [];

@@ -58,6 +58,10 @@ export const WEAPONS: Record<GunKind, WeaponDef> = {
   sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
   rifle: { name: 'Fuzil 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
 };
+/** What the magazine of the submachine gun holds once Diógenes has given away his. */
+export const LONG_MAG = 64;
+/** Rounds that a magazine holds. @param prize whether the mission is over */
+export const magOf = (gun: GunKind, prize = false) => (prize && gun === 'smg' ? LONG_MAG : WEAPONS[gun].mag);
 /** Seconds until a gun that was just taken in hand can fire. The one that was put away still has to wait for its own `rate`. */
 export const CHANGE = 0.25;
 /** One click in bursts: how many rounds, and seconds between them. All of it takes as long as that many single shots, so it is no faster in the long run. */

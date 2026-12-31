@@ -11,7 +11,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 0, 1);
 
 interface Particle { life: number; p: THREE.Vector3; v: THREE.Vector3; size: number; max: number; g: number; spin: number }
-type Tracer = THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial> & { life: number };
+type Tracer = THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial> & { life: number; muzzle?: THREE.Object3D; to: THREE.Vector3 };
 type BasicMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 interface Ring { m: BasicMesh; t: number; radius: number }
 interface Puddle extends Point { m: BasicMesh; r: number; t: number; bubble: number }
@@ -31,6 +31,8 @@ interface Burst {
   /** How much brighter than its colour: for sparks and fire. */
   shine?: number;
 }
+
+const RING = { transparent: true, side: THREE.DoubleSide, depthWrite: false } as const, FIRE = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } as const;
 
 /** Particles, tracers, muzzle light, acid and shock waves, all pooled. */
 export class Effects {
@@ -68,7 +70,7 @@ export class Effects {
     const tracerGeo = new THREE.BoxGeometry(0.009, 0.009, 1);
     tracerGeo.translate(0, 0, 0.5);
     this.tracers = Array.from({ length: MAX_TRACERS }, () => {
-      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0 });
+      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0, to: new THREE.Vector3() });
       m.visible = false;
       scene.add(m);
       return m;
@@ -86,6 +88,9 @@ export class Effects {
     this.puddleMat = new THREE.MeshBasicMaterial({ color: '#8fd420', transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.globGeo = new THREE.IcosahedronGeometry(0.24, 0);
     this.globMat = new THREE.MeshBasicMaterial({ color: '#b7f23c' });
+    // One of each kind stays in the scene unseen. Otherwise its shader is built when the first one shows up, and again for each that follows, and the game stands still for that long.
+    const bare = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)); // puddles have no normals, which makes it another shader
+    for (const [g, m] of [[bare, this.puddleMat], [this.globGeo, this.globMat], [this.globGeo, new THREE.MeshBasicMaterial(RING)], [this.globGeo, new THREE.MeshBasicMaterial(FIRE)]] as const) { const one = new THREE.Mesh(g, m); one.visible = false; scene.add(one); }
   }
 
   burst(pos: Point, { n = 8, color = '#8c1713', speed = 3, size = 0.06, life = 0.6, gravity = 12, dir = null, up = 1, shine = 1 }: Burst = {}) {
@@ -105,19 +110,22 @@ export class Effects {
     this.mesh.instanceColor!.needsUpdate = true;
   }
 
-  tracer(from: THREE.Vector3, to: THREE.Vector3) {
+  tracer(muzzle: THREE.Object3D, to: THREE.Vector3) {
     const t = this.tracers[this.tracerNext];
     this.tracerNext = (this.tracerNext + 1) % MAX_TRACERS;
-    _v.subVectors(to, from);
-    const len = _v.length();
-    if (len < 1) return;
-    t.position.copy(from);
-    t.quaternion.setFromUnitVectors(_up, _v.multiplyScalar(1 / len));
-    const wide = look.plain ? 2 : 1;
+    t.muzzle = muzzle;
+    t.to.copy(to);
     t.material.color.set('#ffd98a').multiplyScalar(look.plain ? 1 : 5);
-    t.scale.set(wide, wide, len);
     t.life = 0.07;
-    t.visible = true;
+    this.#stretch(t);
+  }
+  /** From the muzzle as it is now to where the bullet went. A trail that stayed where it began would hang beside the gun of whoever moves. */
+  #stretch(t: Tracer) {
+    const len = _v.subVectors(t.to, t.muzzle!.getWorldPosition(t.position)).length(), wide = look.plain ? 2 : 1;
+    t.visible = len >= 1;
+    if (!t.visible) return;
+    t.quaternion.setFromUnitVectors(_up, _v.multiplyScalar(1 / len));
+    t.scale.set(wide, wide, len);
   }
 
   muzzleFlash(pos: THREE.Vector3, power = 1) {
@@ -127,7 +135,7 @@ export class Effects {
   }
 
   shockwave({ x, y, z }: Point, radius: number, color = '#d8c9a4') {
-    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ ...RING, color }));
     m.position.set(x, this.nav.heightAt(x, z, y) + 0.18, z);
     this.scene.add(m);
     this.rings.push({ m, t: 0, radius });
@@ -141,7 +149,7 @@ export class Effects {
   /** Fireball, smoke, flying dirt and a flash. @param reach metres up to which it hurts, so that it looks as large as it is */
   explosion(pos: Point, reach: number) {
     const p = new THREE.Vector3().copy(pos);
-    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: look.plain ? new THREE.Color('#ffb347') : new THREE.Color('#ff9a3c').multiplyScalar(8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: look.plain ? new THREE.Color('#ffb347') : new THREE.Color('#ff9a3c').multiplyScalar(8), ...FIRE }));
     m.position.copy(p).y += 0.4;
     this.scene.add(m);
     this.rings.push({ m, t: 0, radius: reach * 0.46 });
@@ -178,7 +186,7 @@ export class Effects {
   }
 
   puddle({ x, y, z }: Point, radius: number, life: number) {
-    // A jagged fan draped over the ground of the scan.
+    // A jagged fan draped over the ground.
     const n = 11, pos: number[] = [], { nav } = this, indoors = nav.indoors(nav.index(x, z, y));
     const pt = (px: number, pz: number) => pos.push(px, nav.heightAt(px, pz, y) + 0.05, pz);
     const rim = Array.from({ length: n }, (_, i): [number, number] => {
@@ -216,7 +224,7 @@ export class Effects {
     for (const t of this.tracers) if (t.visible) {
       t.life -= dt;
       t.material.opacity = Math.max(0, t.life / 0.07);
-      if (t.life <= 0) t.visible = false;
+      if (t.life <= 0) t.visible = false; else this.#stretch(t);
     }
     this.flash.intensity = this.flash.intensity < 0.05 ? 0 : this.flash.intensity * Math.exp(-dt * 28);
 
