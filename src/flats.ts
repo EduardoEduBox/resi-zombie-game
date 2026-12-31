@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { THINGS_MADE, pot, spot } from './belongings.ts';
+import { lookOf } from './doors.ts';
 import { panesIn } from './facade.ts';
 import { Faces, ball, box, lean, madeOf, merge, see, sparse, tube, type Cuts, type Space } from './lowpoly.ts';
 import { DOORWAYS, PLAN, SHELL, SITES, floorOf } from './sim/building.ts';
 import { SHUT } from './sim/doors.ts';
-import { DOOR, FLATS, FLAT_SITE, GLASS, HALL, NEAR, NOTCH, PARTY_WALL, SIDE, SPOTS, buildingOf, doorAt, flatAt, inFlat, isFront, planOf, shellOf, sideOf, storeyOf, windowsOf, type Piece, type Slab, type Thing } from './sim/flats.ts';
+import { DOOR, FLATS, FLAT_SITE, GLASS, HALL, NEAR, NOTCH, PARTY_WALL, SIDE, SPOTS, buildingOf, doorAt, flatAt, inFlat, isFront, planOf, shellOf, sideOf, storeyOf, windowsOf, type Opening, type Piece, type Slab, type Thing } from './sim/flats.ts';
 import { seeded, type Point, type Triple } from './sim/util.ts';
 import { INDOORS, look as plainLook, surfaceMaterial } from './surfaces.ts';
 import { litFlat, type Windows } from './windows.ts';
@@ -24,7 +25,7 @@ const WALLS = [ // by what a room is: what its walls may be painted, and how hig
 const TILES = ['#dfe3dc', '#c3d3d4', '#d9c6a8', '#a9c2b4', '#d3b8b0', '#b7c0cf'], GROUNDS = ['#b9b2a0', '#a9bcc0', '#9c8a78', '#c4bfb4', '#8f9a94'];
 const WOODS = [['#7b5a3c', '#5f432c', '#94704b'], ['#a27c52', '#7e5c38', '#b8936a'], ['#5a4334', '#433024', '#6f5542'], ['#c8bda6', '#a89c84', '#d8cfbc'], ['#8c4f35', '#693a27', '#a5664a']], FLOORS = ['#7a583a', '#8a6a48', '#644833', '#94754f', '#a5835c', '#5c4638'];
 const SOFAS = ['#7a3b34', '#4a5a6b', '#6a6348', '#4f6b5c', '#8a7a62', '#5b4a63', '#3f4448', '#a06a42'], COVERS = ['#3f5f86', '#8c4a45', '#5d7a55', '#7a6796', '#b08a4a', '#9a9a92', '#386a6a'], CURTAINS = ['#a59a80', '#7d8b99', '#9b6f62', '#8d9874', '#c4b9a2', '#6f5f78', '#5f7a80'];
-const SKIRTING = '#6e6a62', CEILING = '#cfcec7', DOOR_WHITE = '#e2dcc9', STEEL = '#b9bec2', DARK = '#1d2024', WHITE = '#ecebe5', STONE = '#8c8a85', LINEN = '#ddd6c8', PAPER = '#d9d2bd', BASIN = '#f0eee8', IRON = '#4a4f54', SCREEN = '#15191d', CARD = '#a58458', BLOOD = '#451411';
+const SKIRTING = '#6e6a62', CEILING = '#cfcec7', DOOR_WHITE = '#e2dcc9', STEEL = '#b9bec2', DARK = '#1d2024', WHITE = '#ecebe5', STONE = '#8c8a85', LINEN = '#ddd6c8', PAPER = '#d9d2bd', BASIN = '#f0eee8', IRON = '#4a4f54', SCREEN = '#15191d', CARD = '#a58458', BLOOD = '#451411', POT = THINGS_MADE.tile[0], LEAF = THINGS_MADE.leaf[0];
 const BOOKS = ['#8c3b32', '#33566e', '#c2a24a', '#4d6a44', '#6b4a6e', '#b7663a'];
 const MADE: Record<string, string[]> = {
   wood: [...WOODS.flat(), ...FLOORS, DOOR_WHITE, CARD], cloth: [...SOFAS, ...COVERS, ...CURTAINS, LINEN, PAPER, ...BOOKS], tile: [...TILES, ...GROUNDS, BASIN, '#c9ccca'],
@@ -202,6 +203,109 @@ interface Materials { /** Of flats where the light is on, and of the others. */ 
 
 const over = (p: Slab, q: Slab, by = 0) => p.a0 < q.a1 + by && p.a1 > q.a0 - by && p.v0 < q.v1 + by && p.v1 > q.v0 - by;
 
+/** What is drawn by lot for a flat before all else, and is the same from close by and from afar. `random` goes on from there. */
+function tasteOf(door: number) {
+  const random = seeded(door * 131 + 7), pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+  const taste: Look = { wood: pick(WOODS), sofa: pick(SOFAS), cover: pick(COVERS), random };
+  return { random, pick, taste, paints: WALLS.map((w) => pick(w.paints)), tiles: [pick(TILES), pick(TILES)], grounds: [pick(GROUNDS), pick(GROUNDS)], planks: pick(FLOORS), curtain: pick(CURTAINS), rug: pick([...CURTAINS, ...COVERS]), wrecked: random() < 0.35 };
+}
+
+/** To build in a flat: its axes and rooms, and what is flat about them. */
+function placeOf(door: number, faces: Faces) {
+  const s = sideOf(door), y0 = floorOf(storeyOf(door)), plan = planOf(door), slabs: Slab[] = [...plan.walls, ...shellOf(isFront(door)), PARTY_WALL], windows = windowsOf(door), top = GLASS.sill + GLASS.tall;
+  /** Lies flat, seen from above or from below. */
+  const level = (a0: number, a1: number, v0: number, v1: number, h: number, color: string, shade = 1, up = true) => { const [p, q] = [Math.min(s * a0, s * a1), Math.max(s * a0, s * a1)], y = y0 + h; if (up) faces.quad([p, y, v1], [q, y, v1], [q, y, v0], [p, y, v0], color, shade); else faces.quad([p, y, v0], [q, y, v0], [q, y, v1], [p, y, v1], color, shade); };
+  /** A wall that looks into the room: a runs to the right along it, y from the floor, d out of it. */
+  const facing = (at: number, way: 1 | -1, across: boolean): Space => (across ? (a, y, d) => [way * a, y0 + y, at + way * d] : (a, y, d) => [s * (at + way * d), y0 + y, -s * way * a]);
+  const roomAt = (a: number, v: number) => plan.rooms.find((r) => a > r.u0 && a < r.u1 && v > r.v0 && v < r.v1);
+  /** All walls, in the paint of each room they look into. Where there is no room they are not drawn. `afar`: without the skirting and the ends of walls, in as few pieces as possible. */
+  const walls = ({ paints, tiles }: Pick<ReturnType<typeof tasteOf>, 'paints' | 'tiles'>, afar = false) => {
+    const side = (at: number, way: 1 | -1, across: boolean, from: number, to: number, l: number, h: number) => {
+      if (afar && to - from < 0.15) return;
+      const cuts = [from, ...new Set(plan.rooms.flatMap((r) => (across ? [r.u0, r.u1] : [r.v0, r.v1])).filter((c) => c > from && c < to)), to].sort((p, q) => p - q), m = facing(at, way, across), beside = (i: number) => { const mid = (cuts[i - 1] + cuts[i]) / 2; return across ? roomAt(mid, at + way * 0.08) : roomAt(at + way * 0.08, mid); };
+      for (let i = 1; i < cuts.length; i++) {
+        const p = cuts[i - 1], r = beside(i);
+        if (afar) while (i < cuts.length - 1 && beside(i + 1) === r) i++;
+        const q = cuts[i];
+        if (!r) continue;
+        const { band } = WALLS[r.paint], low = afar ? 0 : 0.08, bits: [number, number, string][] = [[0, low, SKIRTING], [low, band, tiles[+(r.use === 'bath')]], [Math.max(band, low), HIGH, paints[r.paint]]];
+        const [a, b] = across ? [way * s * p, way * s * q] : [-s * way * p, -s * way * q];
+        for (const [b0, b1, color] of bits) { const e = Math.max(b0, l), f = Math.min(b1, h); if (f > e) faces.plate(m, Math.min(a, b), Math.max(a, b), e, f, 0, color); }
+      }
+    };
+    for (const { a0, a1, v0, v1, y0: l = 0, y1: h = HIGH } of slabs) {
+      const glazed = a1 - a0 < 0.06 && a0 >= NOTCH ? windows.filter((o) => (o.deep ? NOTCH : SIDE) === a0).sort((p, q) => p.v - q.v) : [];
+      side(v0, -1, true, a0, a1, l, h); side(v1, 1, true, a0, a1, l, h); side(a1, 1, false, v0, v1, l, h);
+      let at = v0;
+      for (const o of glazed) { const [p, q] = [o.v - o.w / 2, o.v + o.w / 2]; side(a0, -1, false, at, p, l, h); side(a0, -1, false, p, q, l, GLASS.sill); side(a0, -1, false, p, q, top, h); at = q; }
+      side(a0, -1, false, at, v1, l, h);
+    }
+  };
+  /** The way through the outer wall at a window. */
+  const through = (o: Opening) => {
+    const at = o.deep ? NOTCH : SIDE, outer = at + SHELL.wall, [v0, v1] = [o.v - o.w / 2, o.v + o.w / 2];
+    level(at, outer, v0, v1, GLASS.sill, STONE, 1.15); level(at, outer, v0, v1, top, WHITE, 0.8, false);
+    faces.plate((u, y, d) => [u, y0 + y, v0 + d], Math.min(s * at, s * outer), Math.max(s * at, s * outer), GLASS.sill, top, 0, WHITE, 0.92); faces.plate((u, y, d) => [-u, y0 + y, v1 - d], Math.min(-s * at, -s * outer), Math.max(-s * at, -s * outer), GLASS.sill, top, 0, WHITE, 0.92);
+  };
+  return { s, y0, plan, slabs, windows, top, level, facing, roomAt, walls, through };
+}
+
+/** Where a piece of furniture stands: the middle of its front, the way that looks, and how wide and deep it is. */
+function standing(p: Piece, s: number) {
+  const along = p.face[0] === 'a', plus = p.face[1] === '+' ? 1 : -1;
+  return {
+    w: along ? p.v1 - p.v0 : p.a1 - p.a0, d: along ? p.a1 - p.a0 : p.v1 - p.v0,
+    at: along ? [s * (plus > 0 ? p.a1 : p.a0), (p.v0 + p.v1) / 2] : [s * (p.a0 + p.a1) / 2, plus > 0 ? p.v1 : p.v0], way: along ? [s * plus, 0] : [0, plus],
+  };
+}
+
+/** From where to where a block goes, in the axes of furnish(), and its colours: in front, at the sides and on top. */
+type Block = [x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, front: string, side?: string, top?: string];
+/** The same furniture in one or two blocks: what is left of it from across the car park. */
+function blocksFor(kind: Thing, w: number, h: number, d: number, { wood: [body, dark, light], sofa, cover }: Look): Block[] {
+  const x0 = -w / 2, x1 = w / 2, whole = (front: string, side = front, top = side, y1 = h): Block => [x0, x1, 0, y1, -d, 0, front, side, top];
+  switch (kind) {
+    case 'rack': return [whole(light, body), [-0.42, 0.42, h + 0.05, h + 0.56, -d * 0.6, -d * 0.6 + 0.05, SCREEN, DARK]];
+    case 'shelf': return [whole(light, body, body, 0.72), [x0, x1, 0.72, h, -d, -0.02, dark, body]];
+    case 'drawers': return [whole(light, body, STONE)];
+    case 'dresser': return [whole(light, body), [x0 + 0.08, x1 - 0.08, h + 0.05, h + 0.75, -d + 0.01, -d + 0.04, SCREEN, dark]];
+    case 'nightstand': case 'wardrobe': case 'closet': return [whole(light, body)];
+    case 'fridge': case 'washer': return [whole(WHITE)];
+    case 'sink': return [whole(WHITE, WHITE, BASIN), [x0, x1, 1.26, 1.95, -d - 0.01, -d + 0.03, SCREEN, WHITE]];
+    case 'sofa': case 'armchair': return [whole(sofa, sofa, sofa, 0.43), [x0, x1, 0.43, h, -d, -d + 0.2, sofa]];
+    case 'coffee': case 'table': case 'desk': return [whole(dark, dark, body)];
+    case 'counter': return [whole(light, body, STONE), [x0, x1, 1.5, 2.12, -d, -d + 0.32, light, body]];
+    case 'bed': return [whole(body, LINEN, cover), [x0, x1, h, 1, -d, -d + 0.05, dark]];
+    case 'boxes': return [whole(CARD, CARD, CARD, Math.min(h, 0.5))];
+    case 'pot': return [[-0.13, 0.13, 0, 0.3, -d / 2 - 0.13, -d / 2 + 0.13, POT], [-0.24, 0.24, 0.42, 1, -d / 2 - 0.2, -d / 2 + 0.2, LEAF]];
+    case 'shower': return [whole(BASIN, BASIN, BASIN, 0.12)];
+    case 'toilet': return [whole(BASIN, BASIN, WHITE, 0.42), [x0, x1, 0.42, h, -d, -d + 0.18, BASIN]];
+  }
+}
+
+/** A flat as one sees it from further away, in the same colours: walls, floors and ceilings, and the furniture. */
+export const flatAfar = (door: number) => madeOf('plaster', MADE, () => {
+  const rooms = new Faces(), things = new Faces(), look = tasteOf(door), { s, y0, plan, windows, level, facing, walls, through } = placeOf(door, rooms);
+  walls(look, true);
+  windows.forEach(through);
+  const [v0, v1] = [-1, 1].map((e) => -s * doorAt(door) + e * DOOR.half);
+  rooms.plate(facing(NEAR - 0.06, 1, false), v0, v1, 0, DOOR.height, 0, lookOf(door).leaf); // the front door, or one would look into the hall
+  for (const r of plan.rooms) { // the shades are what those of planks and tiles come to
+    level(r.u0, r.u1, r.v0, r.v1, HIGH, CEILING, 1, false);
+    level(r.u0, r.u1, r.v0, r.v1, 0, r.floor === 'wood' ? look.planks : look.grounds[+(r.floor === 'bath')], 0.96);
+  }
+  for (const p of [...plan.pieces, ...plan.spots]) {
+    const { w, d, at: [u, v], way: [x, z] } = standing(p, s), m: Space = (a, y, e) => [u + a * z + e * x, y0 + y, v - a * x + e * z];
+    for (const [a0, a1, l, h, d0, d1, front, side = front, top = side] of blocksFor(p.kind, w, p.y1, d, look.taste)) {
+      things.plate(m, a0, a1, l, h, d1, front);
+      things.quad(m(a0, l, d0), m(a0, l, d1), m(a0, h, d1), m(a0, h, d0), side);
+      things.quad(m(a1, l, d1), m(a1, l, d0), m(a1, h, d0), m(a1, h, d1), side);
+      things.quad(m(a0, h, d1), m(a1, h, d1), m(a1, h, d0), m(a0, h, d0), top);
+    }
+  }
+  return { rooms, things };
+});
+
 /** One flat with everything in it. */
 class Flat {
   group = new THREE.Group();
@@ -220,33 +324,13 @@ class Flat {
   away = 0;
 
   constructor(door: number, materials: Materials) {
-    const s = sideOf(door), front = isFront(door), y0 = floorOf(storeyOf(door)), plan = planOf(door), random = seeded(door * 131 + 7), pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)], searchable = buildingOf(door) === FLAT_SITE;
-    const taste: Look = { wood: pick(WOODS), sofa: pick(SOFAS), cover: pick(COVERS), random }, paints = WALLS.map((w) => pick(w.paints)), tiles = [pick(TILES), pick(TILES)], grounds = [pick(GROUNDS), pick(GROUNDS)], planks = pick(FLOORS), curtain = pick(CURTAINS), rug = pick([...CURTAINS, ...COVERS]), wrecked = random() < 0.35, things = [...plan.pieces, ...plan.spots], shell = shellOf(front);
+    const { random, pick, taste, paints, tiles, grounds, planks, curtain, rug, wrecked } = tasteOf(door), searchable = buildingOf(door) === FLAT_SITE;
     const faces = new Faces(), solid: Shapes = [], glass = new Faces(), fire: Shapes = [], light: Shapes = [], inside = (this.lit = litFlat(door)) ? materials.lit : materials.dark;
+    const { s, y0, plan, slabs, windows, top, level, facing, roomAt, walls, through } = placeOf(door, faces), things = [...plan.pieces, ...plan.spots];
     const cube = (a0: number, a1: number, l: number, h: number, v0: number, v1: number, color: string) => faces.box(plain, Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), y0 + l, y0 + h, v0, v1, color, true);
-    /** Lies flat, seen from above or from below. */
-    const level = (a0: number, a1: number, v0: number, v1: number, h: number, color: string, shade = 1, up = true) => { const [p, q] = [Math.min(s * a0, s * a1), Math.max(s * a0, s * a1)], y = y0 + h; if (up) faces.quad([p, y, v1], [q, y, v1], [q, y, v0], [p, y, v0], color, shade); else faces.quad([p, y, v0], [q, y, v0], [q, y, v1], [p, y, v1], color, shade); };
-    /** A wall that looks into the room: a runs to the right along it, y from the floor, d out of it. */
-    const facing = (at: number, way: 1 | -1, across: boolean): Space => (across ? (a, y, d) => [way * a, y0 + y, at + way * d] : (a, y, d) => [s * (at + way * d), y0 + y, -s * way * a]);
-    const roomAt = (a: number, v: number) => plan.rooms.find((r) => a > r.u0 && a < r.u1 && v > r.v0 && v < r.v1);
-    /** One side of a wall, in the paint of each room it looks into. Where there is no room it is not drawn. */
-    const side = (at: number, way: 1 | -1, across: boolean, from: number, to: number, l: number, h: number) => {
-      const cuts = [from, ...new Set(plan.rooms.flatMap((r) => (across ? [r.u0, r.u1] : [r.v0, r.v1])).filter((c) => c > from && c < to)), to].sort((p, q) => p - q), m = facing(at, way, across);
-      for (let i = 1; i < cuts.length; i++) {
-        const [p, q] = [cuts[i - 1], cuts[i]], mid = (p + q) / 2, r = across ? roomAt(mid, at + way * 0.08) : roomAt(at + way * 0.08, mid);
-        if (!r) continue;
-        const { band } = WALLS[r.paint], bits: [number, number, string][] = [[0, 0.08, SKIRTING], [0.08, band, tiles[+(r.use === 'bath')]], [Math.max(band, 0.08), HIGH, paints[r.paint]]];
-        const [a, b] = across ? [way * s * p, way * s * q] : [-s * way * p, -s * way * q];
-        for (const [b0, b1, color] of bits) { const e = Math.max(b0, l), f = Math.min(b1, h); if (f > e) faces.plate(m, Math.min(a, b), Math.max(a, b), e, f, 0, color); }
-      }
-    };
-    const windows = windowsOf(door), top = GLASS.sill + GLASS.tall;
-    for (const w of [...plan.walls, ...shell, PARTY_WALL] as Slab[]) {
-      const { a0, a1, v0, v1, y0: l = 0, y1: h = HIGH } = w, glazed = a1 - a0 < 0.06 && a0 >= NOTCH ? windows.filter((o) => (o.deep ? NOTCH : SIDE) === a0).sort((p, q) => p.v - q.v) : [];
-      side(v0, -1, true, a0, a1, l, h); side(v1, 1, true, a0, a1, l, h); side(a1, 1, false, v0, v1, l, h);
-      let at = v0;
-      for (const o of glazed) { const [p, q] = [o.v - o.w / 2, o.v + o.w / 2]; side(a0, -1, false, at, p, l, h); side(a0, -1, false, p, q, l, GLASS.sill); side(a0, -1, false, p, q, top, h); at = q; }
-      side(a0, -1, false, at, v1, l, h);
+    walls({ paints, tiles });
+    for (const w of slabs) {
+      const { a0, a1, v0, v1, y0: l = 0 } = w;
       if (!l) continue;
       // A door or a way through. The narrow ones have a frame, and a leaf that someone left open if there is room for it.
       const long = a1 - a0 > v1 - v0, wide = long ? a1 - a0 : v1 - v0, t = 0.04, e = 0.015;
@@ -258,7 +342,7 @@ class Flat {
       for (let i = 0; i < 4; i++) {
         const k = (first + i) % 4, near = k < 2, plus = k % 2 === 0, [c, d] = long ? [near ? a0 + t : a1 - t, plus ? v1 : v0] : [near ? v0 + t : v1 - t, plus ? a1 : a0], [p, q] = [plus ? d : d - n, plus ? d + n : d], [f, g] = near ? [c - 0.04, c] : [c, c + 0.04];
         const lies: Slab = long ? { a0: f, a1: g, v0: p, v1: q } : { a0: p, a1: q, v0: f, v1: g };
-        if (things.some((o) => over(lies, o, 0.02)) || [...plan.walls, ...shell, PARTY_WALL].some((o) => o !== w && !o.y0 && over(lies, o, -0.01))) continue;
+        if (things.some((o) => over(lies, o, 0.02)) || slabs.some((o) => o !== w && !o.y0 && over(lies, o, -0.01))) continue;
         cube(lies.a0, lies.a1, 0.02, l - t - 0.01, lies.v0, lies.v1, DOOR_WHITE);
         const [u, v] = long ? [0.012, -0.1] : [-0.1, 0.012];
         for (const [b, h1] of [[0.16, 0.9], [1.05, l - 0.2]]) cube(lies.a0 - u, lies.a1 + u, b, h1, lies.v0 - v, lies.v1 + v, DOOR_WHITE);
@@ -269,8 +353,7 @@ class Flat {
     // Windows one can look out of: the way through the wall, the frame, curtains and glass.
     for (const o of windows) {
       const at = o.deep ? NOTCH : SIDE, outer = at + SHELL.wall, [v0, v1] = [o.v - o.w / 2, o.v + o.w / 2], r = roomAt(at - 0.1, o.v)!, frame = facing(outer, -1, false), wall = facing(at, -1, false), a = s * o.v, l = a - o.w / 2, e = a + o.w / 2;
-      level(at, outer, v0, v1, GLASS.sill, STONE, 1.15); level(at, outer, v0, v1, top, WHITE, 0.8, false);
-      faces.plate((u, y, d) => [u, y0 + y, v0 + d], Math.min(s * at, s * outer), Math.max(s * at, s * outer), GLASS.sill, top, 0, WHITE, 0.92); faces.plate((u, y, d) => [-u, y0 + y, v1 - d], Math.min(-s * at, -s * outer), Math.max(-s * at, -s * outer), GLASS.sill, top, 0, WHITE, 0.92);
+      through(o);
       cube(at - 0.05, at, GLASS.sill - 0.03, GLASS.sill, v0 - 0.05, v1 + 0.05, STONE);
       const list = panesIn({ a, y: GLASS.sill + GLASS.tall / 2, w: o.w, panes: o.panes }), g = list[0][0] - l;
       for (const [p, q, b, h] of [[l, l + g, GLASS.sill, top], [e - g, e, GLASS.sill, top], [l + g, e - g, GLASS.sill, GLASS.sill + g], [l + g, e - g, top - g, top], ...list.slice(1).map(([x]) => [x - g, x, GLASS.sill + g, top - g])]) faces.box(frame, p, q, b, h, -0.02, 0.035, WHITE);
@@ -316,7 +399,7 @@ class Flat {
     for (const p of things) if (p.kind === 'coffee' || (p.kind === 'table' && random() < 0.3)) spread(grown(p, 0.45 + random() * 0.25), rug, curtain); else if (p.kind === 'bed' && random() < 0.5) spread(grown(p, 0.35), taste.cover, LINEN);
     // Pictures, clocks and mirrors, where nothing tall stands in front of the wall.
     for (let i = 0, hung = 0; i < 26 && hung < 5; i++) {
-      const w = pick([...plan.walls, ...shell, PARTY_WALL].filter((q) => !q.y0)), across = w.a1 - w.a0 > w.v1 - w.v0, way = random() < 0.5 ? 1 : -1, at = across ? (way > 0 ? w.v1 : w.v0) : way > 0 ? w.a1 : w.a0, [p, q] = across ? [w.a0, w.a1] : [w.v0, w.v1], e = 0.16 + random() * 0.18, h = 0.15 + random() * 0.17, c = p + e + 0.1 + random() * (q - p - 2 * e - 0.2), high = 1.6 + random() * 0.15;
+      const w = pick(slabs.filter((q) => !q.y0)), across = w.a1 - w.a0 > w.v1 - w.v0, way = random() < 0.5 ? 1 : -1, at = across ? (way > 0 ? w.v1 : w.v0) : way > 0 ? w.a1 : w.a0, [p, q] = across ? [w.a0, w.a1] : [w.v0, w.v1], e = 0.16 + random() * 0.18, h = 0.15 + random() * 0.17, c = p + e + 0.1 + random() * (q - p - 2 * e - 0.2), high = 1.6 + random() * 0.15;
       const r = across ? roomAt(c, at + way * 0.1) : roomAt(at + way * 0.1, c), room: Slab = across ? { a0: c - e, a1: c + e, v0: Math.min(at, at + way * 0.7), v1: Math.max(at, at + way * 0.7) } : { a0: Math.min(at, at + way * 0.7), a1: Math.max(at, at + way * 0.7), v0: c - e, v1: c + e };
       if (q - p < 2 * e + 0.25 || !r || r.use === 'bath' || things.some((o) => o.y1 > 1.1 && over(room, o, 0.05)) || windows.some((o) => !across && Math.abs(o.v - c) < o.w / 2 + e + 0.35)) continue;
       if (![-e, e].every((t) => (across ? roomAt(c + t, at + way * 0.1) : roomAt(at + way * 0.1, c + t)) === r)) continue;
@@ -334,8 +417,7 @@ class Flat {
     if (random() < 0.22) { const r = pick(plan.rooms), a = (r.u0 + r.u1) / 2 + random() - 0.5, v = (r.v0 + r.v1) / 2 + random() - 0.5, lies: Space = (p, q, d) => [s * a + p, y0 + 0.018 + d, v - q]; spot(faces, lies, 0, 0, 0, BLOOD, 0.25 + random() * 0.25, random, 0.7); for (let i = 0; i < 6; i++) spot(faces, lies, (random() - 0.5) * 1.2, (random() - 0.5) * 1.2, 0.001, BLOOD, 0.03 + random() * 0.07, random); }
 
     const closed: Shapes = [], place = (p: Piece, number: number) => {
-      const along = p.face[0] === 'a', w = along ? p.v1 - p.v0 : p.a1 - p.a0, d = along ? p.a1 - p.a0 : p.v1 - p.v0, plus = p.face[1] === '+' ? 1 : -1;
-      const at = along ? new THREE.Vector3(s * (plus > 0 ? p.a1 : p.a0), y0, (p.v0 + p.v1) / 2) : new THREE.Vector3(s * (p.a0 + p.a1) / 2, y0, plus > 0 ? p.v1 : p.v0), way = along ? new THREE.Vector3(s * plus, 0, 0) : new THREE.Vector3(0, 0, plus), turn = Math.atan2(way.x, way.z);
+      const { w, d, at: [u, v], way: [x, z] } = standing(p, s), at = new THREE.Vector3(u, y0, v), way = new THREE.Vector3(x, 0, z), turn = Math.atan2(x, z);
       const { still, fronts } = furnish(p.kind, w, p.y1, d, taste);
       solid.push(merge(still).rotateY(turn).translate(at.x, at.y, at.z));
       for (const f of fronts) {
@@ -378,21 +460,21 @@ export class FlatView {
   reach = 20;
   /** The light in the windows, which gives way to what is behind it. */
   windows?: Windows;
-  #lamp = { value: new THREE.Color(0) };
+  lamp = { value: new THREE.Color(0) };
   /** What comes in through the windows where no light is on. */
-  #day = { value: new THREE.Color(0) };
+  day = { value: new THREE.Color(0) };
   #materials: Materials;
   #places: THREE.Group[];
-  #panes: Cuts[];
+  #panes: Pick<Cuts, 'out'>[];
   #time = 0;
   /** How far the windows were that #wanted() was last asked for. */
   #away = 0;
 
-  /** @param places the axes of each building  @param panes what is in the windows of each while nobody looks in  @param glow what the bulbs in the halls are made of */
-  constructor(places: THREE.Group[], panes: Cuts[], glow: THREE.MeshBasicMaterial) {
+  /** @param places the axes of each building  @param panes what is behind the windows of each where no flat is drawn  @param glow what the bulbs in the halls are made of */
+  constructor(places: THREE.Group[], panes: Pick<Cuts, 'out'>[], glow: THREE.MeshBasicMaterial) {
     this.#places = places; this.#panes = panes;
     this.#materials = {
-      glow, lit: surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.#lamp }), dark: surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.#day }), flames: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb054').multiplyScalar(4) }),
+      glow, lit: surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.lamp }), dark: surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.day }), flames: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb054').multiplyScalar(4) }),
       panes: new THREE.MeshBasicMaterial({ color: '#9fb0ba', transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }),
     };
   }
@@ -428,8 +510,8 @@ export class FlatView {
    */
   update(dt: number, doors: ArrayLike<number>, searched: readonly number[], eye: Point, outside: THREE.Color, power: number, dark: number) {
     this.#time += dt;
-    this.#day.value.copy(outside).multiplyScalar(0.12 * (1 - dark));
-    this.#lamp.value.copy(LAMP).multiplyScalar(power * (0.1 + 0.4 * dark)).add(this.#day.value);
+    this.day.value.copy(outside).multiplyScalar(0.12 * (1 - dark));
+    this.lamp.value.copy(LAMP).multiplyScalar(power * (0.1 + 0.4 * dark)).add(this.day.value);
     (this.#materials.panes as THREE.MeshBasicMaterial).color.copy(outside).lerp(LAMP, 0.1);
     const near = SITES.map(({ x, y, z, toLocal }) => { if (Math.hypot(x - eye.x, z - eye.z) > this.reach + 14) return null; const [u, v] = toLocal(eye.x, eye.z); return [u, eye.y - y, v] as Triple; });
     let next = -1, best = 0;
@@ -462,7 +544,7 @@ export class FlatView {
       }
     }
   }
-  /** What closes its windows goes while it is shown. */
+  /** What is behind its windows otherwise goes while it is shown. */
   #show(door: number, { group }: Flat, seen: boolean) {
     if (group.visible === seen) return;
     group.visible = seen;

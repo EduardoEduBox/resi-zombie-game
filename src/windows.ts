@@ -7,7 +7,7 @@ import { doorOf, enterable } from './sim/flats.ts';
 import { look } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 
-// The light in the windows, as it is seen from outside: bright panes in front of some of the dark ones, all in one mesh.
+// The light in the windows, as it is seen from outside: bright panes in front of some of the rooms, all in one mesh.
 // They shine but light nothing, because every real light costs time in every pixel.
 
 /** Four corners, counted against the clock from the lower left as seen from outside. */
@@ -58,7 +58,7 @@ function shapeOf(rooms: Room[]) {
 }
 
 export class Windows {
-  #glow = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  #glow = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(0.95), vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   #all: Cuts;
 
   constructor(scene: THREE.Scene) {
@@ -82,6 +82,6 @@ export class Windows {
   /** @param on how much light there is in them, from 0 to 1 */
   update(on: number) {
     this.#glow.visible = on > 0.01 && !look.plain;
-    this.#glow.color.setScalar(on * 0.95);
+    this.#glow.opacity = on; // at dusk one still sees the rooms behind it
   }
 }

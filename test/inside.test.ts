@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { DOORWAYS, SITES, frontDoor } from '../src/sim/building.ts';
-import { DOOR, HALL, NEAR, buildingOf, doorAt, planOf, sideOf, storeyOf } from '../src/sim/flats.ts';
+import { DOORWAYS, SHELL, SITES, frontDoor } from '../src/sim/building.ts';
+import { DOOR, FLATS, GLASS, HALL, NEAR, NOTCH, SIDE, buildingOf, doorAt, planOf, sideOf, storeyOf, windowsOf } from '../src/sim/flats.ts';
 import { floorOf } from '../src/sim/building.ts';
 import { SURFACES } from '../src/surfaces.ts';
 
 // What the halls and the flats look like inside. In variables, because this file is checked without a browser.
-const hallFile = '../src/hall.ts', flatsFile = '../src/flats.ts', doorsFile = '../src/doors.ts';
+const hallFile = '../src/hall.ts', flatsFile = '../src/flats.ts', doorsFile = '../src/doors.ts', afarFile = '../src/afar.ts';
 const { hallShape } = await import(hallFile) as { hallShape: (building: number) => THREE.BufferGeometry };
 interface Seen { flats: Map<number, { group: THREE.Group; lit: boolean }>; reach: number; update(dt: number, doors: ArrayLike<number>, searched: number[], eye: { x: number; y: number; z: number }, outside: THREE.Color, power: number, dark: number): void }
 const { FlatView } = await import(flatsFile) as { FlatView: new (places: THREE.Group[], panes: { out(part: number, gone: boolean): void }[], glow: THREE.Material) => Seen };
 const { lookOf, DoorLeaves } = await import(doorsFile) as { lookOf: (door: number) => { leaf: string }; DoorLeaves: new (m: THREE.Material) => { group: THREE.Group; bang(d: number, harm: number): void; update(dt: number, states: ArrayLike<number>, near: number[]): void } };
+
+interface Behind { mesh: THREE.Mesh; bare: number; out(part: number, gone: boolean): void }
+const { Afar, HALL_PART, insideAfar } = await import(afarFile) as { HALL_PART: number; insideAfar: (building: number) => { shape: THREE.BufferGeometry; parts: Map<number, [from: number, count: number]>; bare: number }; Afar: new (places: THREE.Group[]) => { behind: Behind[]; update(eye: { x: number; y: number; z: number }, lamps: THREE.Color[]): void } };
 
 const white = new THREE.Color(1, 1, 1);
 function view() {
@@ -85,4 +88,37 @@ test('doors have different colours, and a broken one lies on the floor', () => {
   for (let i = 0; i < 90; i++) leaves.update(0.016, states, near);
   assert.equal(upright(), 1);
   assert.ok(DOOR.height > 2);
+});
+
+test('from afar one sees the rooms of a flat through its windows, and never past them into the hall', () => {
+  const ray = new THREE.Ray(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
+  for (const building of [0, 7, 18]) {
+    const { shape, parts } = insideAfar(building), { position } = shape.attributes, index = shape.index!;
+    assert.ok(index.count / 3 < 5000, `${index.count / 3} triangles`);
+    for (const door of DOORWAYS.filter((d) => buildingOf(d) === building)) {
+      const s = sideOf(door), flat = door % FLATS, own = [flat, flat + FLATS + 1].map((part) => parts.get(part)!), y = floorOf(storeyOf(door)) + GLASS.sill;
+      for (const o of windowsOf(door)) for (const [dv, dy] of [[0, 0], [0.8, 0], [-0.8, 0], [0.3, 0.4], [-0.3, -0.25]]) for (const at of [-0.4, 0, 0.4]) {
+        ray.origin.set(s * ((o.deep ? NOTCH : SIDE) + SHELL.wall), y + GLASS.tall / 2, o.v + at * o.w); ray.direction.set(-s, dy, dv).normalize();
+        let near = Infinity, first = -1;
+        for (let i = 0; i < index.count; i += 3) {
+          a.fromBufferAttribute(position, index.getX(i)); b.fromBufferAttribute(position, index.getX(i + 1)); c.fromBufferAttribute(position, index.getX(i + 2));
+          if (ray.intersectTriangle(a, b, c, true, hit) && hit.distanceTo(ray.origin) < near) { near = hit.distanceTo(ray.origin); first = index.getX(i); }
+        }
+        assert.ok(own.some(([from, count]) => first >= from && first < from + count), `door ${door}, window at ${o.v}: ${first < 0 ? 'nothing' : 'something else'} ${near.toFixed(1)} m behind it`);
+      }
+    }
+  }
+});
+
+test('what is drawn in full is cut out of what one sees from afar', () => {
+  const afar = new Afar(SITES.map(() => new THREE.Group())), there = afar.behind[4], door = DOORWAYS.find((d) => buildingOf(d) === 4)!, flat = door % FLATS, { parts } = insideAfar(4);
+  const seen = (part: number) => { const [from, count] = parts.get(part)!, { array } = there.mesh.geometry.attributes.position; for (let i = from * 3; i < (from + count) * 3; i++) if (array[i]) return true; return false; };
+  assert.ok(seen(flat) && seen(flat + FLATS + 1) && seen(HALL_PART));
+  there.out(flat, true);
+  assert.ok(!seen(flat) && !seen(flat + FLATS + 1) && seen(HALL_PART), 'only this flat is gone, with its furniture');
+  there.out(flat, false); there.out(HALL_PART, true);
+  assert.ok(seen(flat) && seen(flat + FLATS + 1) && !seen(HALL_PART), 'and comes back');
+  const lamps = [white, white, white], drawn = (d: number) => { afar.update({ x: SITES[4].x + d, y: 2, z: SITES[4].z }, lamps); return there.mesh.geometry.drawRange.count; };
+  assert.equal(drawn(20), Infinity);
+  assert.equal(drawn(500), there.bare, 'without furniture from very far away');
 });

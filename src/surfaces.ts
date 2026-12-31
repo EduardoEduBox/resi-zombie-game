@@ -66,6 +66,9 @@ const VERTEX_PARS = /* glsl */`
   #ifdef OWN_SPOT
     attribute float spot;
   #endif
+  #ifdef LAMPS
+    uniform vec3 lampLight[LAMPS]; attribute float lamp; flat varying vec3 vLamp;
+  #endif
   flat varying vec4 vSurf;
   flat varying vec3 vWear;
   varying vec3 vPlace;
@@ -80,6 +83,9 @@ const VERTEX = /* glsl */`
   vSurf = surfA[made];
   vWear = vec3(surfB[made], 0.0);
   vEdge = edge;
+  #ifdef LAMPS
+    vLamp = lampLight[int(lamp + 0.5)];
+  #endif
   #ifdef OWN_SPOT
     vWear.z = spot;
   #elif defined(USE_INSTANCING)
@@ -94,7 +100,10 @@ const VERTEX = /* glsl */`
 const FRAGMENT_PARS = /* glsl */`
   uniform highp sampler2DArray surfColor, surfRelief; uniform sampler2D surfDrift;
   uniform vec3 envHigh, envLow, envFloor; uniform float fine, wet, surfSize;
-  #ifdef LAMPLIT
+  #ifdef LAMPS
+    flat varying vec3 vLamp;
+    #define lampLight vLamp
+  #elif defined(LAMPLIT)
     uniform vec3 lampLight;
   #endif
   flat varying vec4 vSurf;
@@ -268,8 +277,10 @@ export interface SurfaceOptions {
   puddles?: boolean;
   /** Held in the hand: never vanishes in the dark. */
   held?: boolean;
-  /** The light of lamps that are not there: what a room is lit by as a whole, which costs next to nothing. */
-  lamp?: { value: THREE.Color };
+  /** The light of lamps that are not there: what a room is lit by as a whole, which costs next to nothing. Of several, the attribute `lamp` says which. */
+  lamp?: { value: THREE.Color | THREE.Color[] };
+  /** Neither sun nor moon get to it. */
+  sunless?: boolean;
   vertexColors?: boolean;
   flat?: boolean;
   side?: THREE.Side;
@@ -277,9 +288,9 @@ export interface SurfaceOptions {
 
 export type SurfaceMaterial = THREE.MeshStandardMaterial;
 
-export function surfaceMaterial({ map = null, color = '#fff', of, fixed, moves, detail = 1, wear = 1, reflect = 1, puddles, held, lamp, vertexColors = true, flat = true, side = THREE.FrontSide }: SurfaceOptions = {}) {
+export function surfaceMaterial({ map = null, color = '#fff', of, fixed, moves, detail = 1, wear = 1, reflect = 1, puddles, held, lamp, sunless, vertexColors = true, flat = true, side = THREE.FrontSide }: SurfaceOptions = {}) {
   const m = new THREE.MeshStandardMaterial({ map, color, vertexColors, flatShading: flat, side });
-  Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, moves && { OWN_SPOT: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, lamp && { LAMPLIT: '' }, of && { MADE_OF: surfaceId(of) });
+  Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, moves && { OWN_SPOT: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, lamp && { LAMPLIT: '' }, Array.isArray(lamp?.value) && { LAMPS: lamp.value.length }, sunless && { SUNLESS: '' }, of && { MADE_OF: surfaceId(of) });
   m.onBeforeCompile = lamp ? (s) => { weave(s); s.uniforms.lampLight = lamp; } : weave;
   m.customProgramCacheKey = () => `${m.onBeforeCompile}${look.plain}${look.lean}`;
   return m;
