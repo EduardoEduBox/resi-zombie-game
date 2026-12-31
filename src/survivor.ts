@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rig } from './characters.ts';
 import { makeKnife, poseArm, type Swing } from './knife.ts';
 import { box, madeOf, merge, sharedMaterial } from './lowpoly.ts';
+import type { Posture } from './stance.ts';
 import { makeHeld, poseThrow } from './throw.ts';
 import { clamp, type Point, type Triple } from './sim/util.ts';
 
@@ -72,6 +73,12 @@ export interface SurvivorPose {
   alive: boolean;
   /** Seconds since death. */
   deadT: number;
+  /** Seconds left of being knocked out, which is not dead yet. */
+  down?: number;
+  /** How they are on the ground, or on the way up from it. */
+  posture?: Posture;
+  /** What someone who helps a friend up kneels before. */
+  patient?: Point | null;
 }
 
 export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) {
@@ -112,7 +119,8 @@ export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) 
     r.armR.rotation.set(-1.5 * forward * tuck, 0, -0.3 + 0.7 * side * tuck);
     r.foreL.rotation.set(-1.2, 0, 0); r.foreR.rotation.set(-1.2, 0, 0);
   }
-  if (!s.alive) {
+  s.posture?.pose(s.phase, s.patient);
+  if (!s.alive && !s.down) {
     const k = clamp(s.deadT / 0.7, 0, 1);
     r.root.rotation.x = -k * k * 1.5;
     r.root.position.y += 0.15 * k;

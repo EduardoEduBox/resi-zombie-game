@@ -506,7 +506,7 @@ export class Weapons {
     this.view.visible = !exploring && p.tp < 0.4 && p.alive && !this.game.storyView?.filming && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
     for (const n of GUNS) this.fp[n].visible = this.tp[n].visible = n === gun && !exploring;
     this.knife.visible = !gun;
-    p.knife.visible = !gun && !handsFull(this.throwT);
+    p.knife.visible = !gun && !handsFull(this.throwT) && p.posture.now === 'stand';
     p.grenade.visible = this.throwT < GRENADE.leaves;
     p.grenade.userData.pin.visible = this.throwT < PIN;
     poseHands(this.thrower, this.throwT);

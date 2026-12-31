@@ -11,7 +11,7 @@ import type { StoryState } from './story.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 22;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 23;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -20,15 +20,25 @@ export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 const SNAPSHOT = 1, MOVE = 2;
-const HEAD = 22, PLAYER = 16, ZOMBIE = 16, MOVE_SIZE = 17;
+const HEAD = 22, PLAYER = 19, ZOMBIE = 16, MOVE_SIZE = 17;
 const POS = 256;                      // steps per metre: +-128 m fits in 16 bits
 const ANGLE = 65536 / (Math.PI * 2), ROUND = ANGLE / LAPS;
+const BLINK = 5;                      // steps per second of a knockout
 const CELL = 25;                      // steps per cell of the battery, so that whole ones arrive whole
 const PHASES: WaveStatus['phase'][] = ['break', 'fight', 'over'];
 
 export interface PlayerFlags { alive: boolean; onGround: boolean; sprinting: boolean; aiming: boolean; reloading: boolean; vest: boolean; /** The flashlight is on. */ torch: boolean; weapon: WeaponKind }
 interface Placement { pos: Point; yaw: number; pitch: number; roll: number; rollYaw: number; rollFacing: number }
-export interface PlayerState extends PlayerFlags, Placement { id: number; hp: number }
+export interface PlayerState extends PlayerFlags, Placement {
+  id: number;
+  hp: number;
+  /** Seconds left of being knocked out, or 0. */
+  down: number;
+  /** How far a friend has got with helping them up, from 0 to 1. */
+  saved: number;
+  /** The friend they are helping up, or 0. */
+  helps: number;
+}
 /** What a player reports about themselves. */
 export interface Move extends PlayerFlags, Placement { seq: number; /** Cells left for the flashlight. */ battery: number }
 
@@ -77,6 +87,9 @@ export interface SecondMessage { t: 'second'; w: GunKind; o: Triple; d: Triple }
 /** E was pressed, for this drawer if it was for one, or for the nearest front door. */
 export interface UseMessage { t: 'use'; n?: number; door?: boolean }
 
+/** E is held to help this friend up, or no longer held (0). */
+export interface HelpMessage { t: 'help'; id: number }
+
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string }
   | { t: 'rooms' | 'leave' | 'create' }
@@ -85,7 +98,8 @@ export type ClientMessage =
   | CutMessage
   | TossMessage
   | SecondMessage
-  | UseMessage;
+  | UseMessage
+  | HelpMessage;
 
 export type ServerMessage =
   | { t: 'rooms'; list: RoomSummary[] }
@@ -93,7 +107,9 @@ export type ServerMessage =
   | { t: 'error'; why: Refusal }
   | { t: 'kicked'; why: KickReason }
   | { t: 'place'; why: PlaceReason; seq: number; p: Triple }
-  | { t: 'hurt'; n: number; hp: number; armor: number; from: Triple | null; knock: number; lift: number }
+  | { t: 'hurt'; n: number; hp: number; armor: number; from: Triple | null; knock: number; lift: number; /** Knocked out by it, for so many seconds. */ down: number }
+  /** A friend has helped them up. */
+  | { t: 'up'; hp: number; by: string }
   | { t: 'daze'; /** For how many seconds. */ s: number }
   | { t: 'mark'; head: boolean; kill: boolean; knife?: boolean }
   | { t: 'story'; s: StoryState }
@@ -136,6 +152,9 @@ export function encodeSnapshot({ time, phase, wave, timer, remaining, players, z
     v.setUint8(o + 13, byte(p.roll * 255));
     v.setUint8(o + 14, Math.round(p.rollYaw * (256 / (Math.PI * 2))) & 0xff);
     v.setUint8(o + 15, Math.round(p.rollFacing * (256 / (Math.PI * 2))) & 0xff);
+    v.setUint8(o + 16, byte(Math.ceil(p.down * BLINK)));
+    v.setUint8(o + 17, byte(Math.ceil(p.saved * 255)));
+    v.setUint8(o + 18, p.helps);
     o += PLAYER;
   }
   for (const z of zombies) {
@@ -161,7 +180,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
   };
   let o = HEAD;
   for (let i = v.getUint8(1); i > 0; i--, o += PLAYER) {
-    snap.players.push({ id: v.getUint8(o), ...getFlags(v.getUint16(o + 1, true)), hp: v.getUint8(o + 3), pos: getPos(v, o + 4), yaw: v.getUint16(o + 10, true) / ANGLE, pitch: v.getInt8(o + 12) / 80, roll: v.getUint8(o + 13) / 255, rollYaw: v.getUint8(o + 14) * (Math.PI * 2 / 256), rollFacing: v.getUint8(o + 15) * (Math.PI * 2 / 256) });
+    snap.players.push({ id: v.getUint8(o), ...getFlags(v.getUint16(o + 1, true)), hp: v.getUint8(o + 3), pos: getPos(v, o + 4), yaw: v.getUint16(o + 10, true) / ANGLE, pitch: v.getInt8(o + 12) / 80, roll: v.getUint8(o + 13) / 255, rollYaw: v.getUint8(o + 14) * (Math.PI * 2 / 256), rollFacing: v.getUint8(o + 15) * (Math.PI * 2 / 256), down: v.getUint8(o + 16) / BLINK, saved: v.getUint8(o + 17) / 255, helps: v.getUint8(o + 18) });
   }
   for (let i = v.getUint16(2, true); i > 0; i--, o += ZOMBIE) {
     const id = v.getUint16(o, true), k = v.getUint8(o + 2), f = v.getUint8(o + 15), type = TYPE_NAMES[k & 7];

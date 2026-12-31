@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ledgeAt } from '../src/sim/building.ts';
 import { Drop } from '../src/sim/fall.ts';
 import type { HostPlayer } from '../src/sim/host.ts';
+import { KNOCKOUT } from '../src/sim/knockout.ts';
 import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, magOf, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { BATTERY, VEST, charge, soak } from '../src/sim/pickups.ts';
 import { carries } from '../src/sim/story.ts';
@@ -59,6 +60,10 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   outside = 0;  // seconds out of the horde's reach
   held = -1;    // the zombie that carries them along
   dazedTo = 0;  // the room's `time` until which they can do nothing
+  down = 0;     // seconds left of being knocked out
+  helped = 0;   // seconds a friend has been helping them up
+  helps = 0;    // the friend they are helping up
+  upT = 0;      // seconds until they are on their feet again, unhurt until then
   idle = 0;     // seconds without touching the mouse
   seq = 0;      // number of the last teleport
   slack = 0;    // metres the player may still move
@@ -102,8 +107,11 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   get alive() { return this.hp > 0; }
   get vest() { return this.armor > 0; }
+  get saved() { return Math.min(1, this.helped / KNOCKOUT.help); }
   /** On the horns of a bull, or dazed. */
-  get helpless() { return this.held >= 0 || this.room.time < this.dazedTo; }
+  get stunned() { return this.held >= 0 || this.room.time < this.dazedTo; }
+  /** Unable to do anything: also while getting up, or helping a friend to. */
+  get helpless() { return this.stunned || this.upT > 0 || this.helps > 0; }
 
   /** Puts the player somewhere. Positions they sent before hearing of it are ignored. */
   place(pos: THREE.Vector3, why: PlaceReason) {
@@ -124,13 +132,14 @@ export class ServerPlayer implements HostPlayer, PlayerState {
       this.sprinting = this.aiming = this.reloading = false;
       this.rollYaw = this.rollFacing = 0;
       this.held = -1; this.dazedTo = 0;
+      this.down = this.helped = this.helps = this.upT = 0;
       this.outside = 0; this.acidT = 0; this.cool = BURST; this.readyAt = {}; this.tossCool = this.secondCool = 0;
     }
     this.send({ t: 'place', why, seq: this.seq, p: pos.toArray() });
   }
 
   move(m: Move) {
-    if (!this.alive || m.seq !== this.seq || this.held >= 0) return;
+    if ((!this.alive && !this.down) || m.seq !== this.seq || this.held >= 0) return;
     if (m.yaw !== this.yaw || m.pitch !== this.pitch) this.idle = 0;
     this.yaw = m.yaw; this.pitch = m.pitch; this.battery = m.battery; this.torch = m.torch && m.battery > 0;
     this.weapon = m.weapon === 'knife' || this.guns.includes(m.weapon) ? m.weapon : FIRST;
@@ -138,7 +147,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     const step = Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z);
     const { bounds } = this.room.world;
     if (step > this.slack || m.pos.y > bounds.max.y + 3 || m.pos.y < bounds.min.y - 9) { this.place(this.pos.clone(), 'fix'); return; }
-    this.roll = m.roll; this.rollYaw = m.rollYaw; this.rollFacing = m.rollFacing;
+    this.roll = this.alive ? m.roll : 0; this.rollYaw = m.rollYaw; this.rollFacing = m.rollFacing;
     this.slack -= step;
     this.pos.copy(m.pos);
     this.eye.copy(m.pos).setY(m.pos.y + EYE);
@@ -199,18 +208,32 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   }
 
   damage(amount: number, from: Point | null, knock = 0, lift = 0) {
-    if (!this.alive || this.room.over) return;
+    if (!this.alive || this.room.over || this.upT > 0) return;
     if (from) amount = soak(this, amount); // a vest does not help against acid underfoot
     this.hp = Math.max(0, this.hp - amount);
     this.slack += knock / 5 + lift; // being thrown is not cheating
-    this.send({ t: 'hurt', n: amount, hp: this.hp, armor: this.armor, from: from && [from.x, from.y, from.z], knock, lift });
-    if (!this.alive) this.room.onDown(this);
+    if (!this.alive) {
+      if (this.held >= 0) this.release();
+      this.roll = this.dazedTo = 0;
+      this.room.onDown(this);
+    }
+    this.send({ t: 'hurt', n: amount, hp: this.hp, armor: this.armor, from: from && [from.x, from.y, from.z], knock, lift, down: this.down });
+  }
+
+  /** On their feet again where they lie, with what they had. */
+  getUp(by: string) {
+    this.hp = KNOCKOUT.hp;
+    this.down = this.helped = this.outside = this.idle = 0;
+    this.upT = KNOCKOUT.rise;
+    this.drop.reset();
+    this.restock();
+    this.send({ t: 'up', hp: this.hp, by });
   }
 
   /** From now on the zombie decides where they are. The page does the same once it sees that moment. */
   seize(by: number) {
     this.held = by;
-    this.roll = 0;
+    this.roll = this.upT = 0;
     this.onGround = this.sprinting = this.aiming = false;
     this.room.emit({ e: 'held', id: this.id, by });
   }
@@ -246,10 +269,11 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   #addGrenades(n: number) { this.grenades = Math.min(GRENADE.max, this.grenades + n); }
 
   update() {
-    this.slack = Math.min(LEASH, this.slack + TOP_SPEED * TICK);
+    this.slack = Math.min(LEASH, this.slack + (this.down ? KNOCKOUT.speed * 1.5 : TOP_SPEED) * TICK);
     this.cool = Math.min(BURST, this.cool + TICK);
     this.tossCool -= TICK;
     this.secondCool -= TICK;
+    this.upT = Math.max(0, this.upT - TICK);
     this.vel.lerp(this.last.subVectors(this.pos, this.last).divideScalar(TICK).setY(0), 0.4);
     this.last.copy(this.pos);
     if (!this.alive) return;
