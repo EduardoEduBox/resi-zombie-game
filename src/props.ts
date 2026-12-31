@@ -3,8 +3,8 @@ import { GATE, SHELL, SITES, STEEL } from './sim/building.ts';
 import { LAMPS as AT_GATE } from './sim/entrance.ts';
 import type { Point } from './sim/util.ts';
 
-// Where the things stand that give light and smoke: street lamps, burning barrels, floodlights and manholes. The scan has
-// none of them. Their places are worked out from the map, so everybody in a room sees the same ones. The rules know
+// Where the things stand that give light and smoke: street lamps, burning barrels, floodlights and manholes.
+// Their places are worked out from the map, so everybody in a room sees the same ones. The rules know
 // nothing of them: they stand close to walls, where neither people nor zombies need to pass.
 
 /** Something against a wall, and which way is away from it. */

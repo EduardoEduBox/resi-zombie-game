@@ -17,7 +17,7 @@ const { Player } = await import(file) as { Player: new (game: object) => Body };
 const onlineFile = '../src/online.ts';
 const { Online } = await import(onlineFile) as { Online: new (game: object, net: object, joined: object) => { sendT: number; report(dt: number): void } };
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 const STEP = 1 / 60;
 
 function setup() {

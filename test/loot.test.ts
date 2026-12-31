@@ -10,7 +10,7 @@ import { TYPES, TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
 import { FOUND, GUNS, START, SUPPLIES, WEAPONS, isGunDrop, type PickupKind } from '../src/sim/weapons.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 function setup(names = ['Ana']) {
   const room = new Room({ code: 'TEST6', map }), players = names.map((n) => room.join(n, () => {})), [player] = players;

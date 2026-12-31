@@ -32,6 +32,8 @@ interface Burst {
   shine?: number;
 }
 
+const RING = { transparent: true, side: THREE.DoubleSide, depthWrite: false } as const, FIRE = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false } as const;
+
 /** Particles, tracers, muzzle light, acid and shock waves, all pooled. */
 export class Effects {
   scene: THREE.Scene;
@@ -86,6 +88,9 @@ export class Effects {
     this.puddleMat = new THREE.MeshBasicMaterial({ color: '#8fd420', transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.globGeo = new THREE.IcosahedronGeometry(0.24, 0);
     this.globMat = new THREE.MeshBasicMaterial({ color: '#b7f23c' });
+    // One of each kind stays in the scene unseen. Otherwise its shader is built when the first one shows up, and again for each that follows, and the game stands still for that long.
+    const bare = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)); // puddles have no normals, which makes it another shader
+    for (const [g, m] of [[bare, this.puddleMat], [this.globGeo, this.globMat], [this.globGeo, new THREE.MeshBasicMaterial(RING)], [this.globGeo, new THREE.MeshBasicMaterial(FIRE)]] as const) { const one = new THREE.Mesh(g, m); one.visible = false; scene.add(one); }
   }
 
   burst(pos: Point, { n = 8, color = '#8c1713', speed = 3, size = 0.06, life = 0.6, gravity = 12, dir = null, up = 1, shine = 1 }: Burst = {}) {
@@ -127,7 +132,7 @@ export class Effects {
   }
 
   shockwave({ x, y, z }: Point, radius: number, color = '#d8c9a4') {
-    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ ...RING, color }));
     m.position.set(x, this.nav.heightAt(x, z, y) + 0.18, z);
     this.scene.add(m);
     this.rings.push({ m, t: 0, radius });
@@ -141,7 +146,7 @@ export class Effects {
   /** Fireball, smoke, flying dirt and a flash. @param reach metres up to which it hurts, so that it looks as large as it is */
   explosion(pos: Point, reach: number) {
     const p = new THREE.Vector3().copy(pos);
-    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: look.plain ? new THREE.Color('#ffb347') : new THREE.Color('#ff9a3c').multiplyScalar(8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const m = new THREE.Mesh(this.fireGeo, new THREE.MeshBasicMaterial({ color: look.plain ? new THREE.Color('#ffb347') : new THREE.Color('#ff9a3c').multiplyScalar(8), ...FIRE }));
     m.position.copy(p).y += 0.4;
     this.scene.add(m);
     this.rings.push({ m, t: 0, radius: reach * 0.46 });
@@ -178,7 +183,7 @@ export class Effects {
   }
 
   puddle({ x, y, z }: Point, radius: number, life: number) {
-    // A jagged fan draped over the ground of the scan.
+    // A jagged fan draped over the ground.
     const n = 11, pos: number[] = [], { nav } = this, indoors = nav.indoors(nav.index(x, z, y));
     const pt = (px: number, pz: number) => pos.push(px, nav.heightAt(px, pz, y) + 0.05, pz);
     const rim = Array.from({ length: n }, (_, i): [number, number] => {

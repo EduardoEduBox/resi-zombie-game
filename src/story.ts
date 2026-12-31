@@ -6,6 +6,7 @@ import { makeSurvivor } from './survivor.ts';
 import { ball, box, madeOf, merge, pipe, sharedMaterial, tube } from './lowpoly.ts';
 import { GATE, SITES } from './sim/building.ts';
 import { COURT } from './sim/court.ts';
+import { doorFor } from './sim/doors.ts';
 import { FLAT_SITE, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
 import { GENERATOR_AT, SPOT_AT, STORY, carries, inGloom, offerFor, onMission, powered, watching, type Offer, type Phase, type StoryState } from './sim/story.ts';
 import { BOLT as STRIKE } from './sim/storm.ts';
@@ -121,7 +122,8 @@ export class StoryView {
   #smokeT = 0;
   #near = 0;         // how far he has got up from his hiding place
   #workT = 1;
-  #doors = '';
+  /** The front door that E is for, or -1. */
+  #door = -1;
   #texts: Record<string, string> = {};
 
   constructor(game: Game) {
@@ -152,7 +154,7 @@ export class StoryView {
   }
 
   /** A new game: nothing that was seen before counts. */
-  reset() { this.#seen = null; this.#line.left = 0; this.power = 1; this.#on = 9; this.#boltT = 9; this.#doors = ''; this.offer = null; this.#charged.left = 0; }
+  reset() { this.#seen = null; this.#line.left = 0; this.power = 1; this.#on = 9; this.#boltT = 9; this.#door = -1; this.offer = null; this.#charged.left = 0; }
 
   say(text: string, seconds = 5) { this.#line = { text, left: seconds }; }
 
@@ -177,7 +179,12 @@ export class StoryView {
   /** The key or the button that does what the prompt says. */
   use() {
     const { game, offer } = this;
-    if (!offer || !game.player.alive || game.player.helpless) return;
+    if (!game.player.alive || game.player.helpless) return;
+    if (!offer) {
+      if (this.#door < 0) return;
+      if (game.online) game.online.use(undefined, true); else game.doors.use(game.player);
+      return;
+    }
     if (game.online) game.online.use(offer.do === 'search' ? offer.n : undefined);
     else game.story.use(game.player);
   }
@@ -231,7 +238,7 @@ export class StoryView {
       case 'walk': if (s.foes && !s.man.walks) return `Acabe com os infectados na quadra: ${s.foes}`;
         return s.man.walks ? 'Escolte o Diógenes até o gerador da quadra' : `O Diógenes espera por você${far}`;
       case 'look': return 'O Diógenes olha o gerador';
-      case 'search': return carries(s, id) ? `Leve o fusível ao gerador${far}. Só dá para usar a pistola` : `Procure os fusíveis no Bloco 3 (${placed} de ${STORY.fuses}). Portas abertas: ${listOf(s.flats.map(numberOf).sort((a, b) => a - b).map(String))}`;
+      case 'search': return carries(s, id) ? `Leve o fusível ao gerador${far}. Só dá para usar a pistola` : `Procure os fusíveis no Bloco 3 (${placed} de ${STORY.fuses}). Apartamentos: ${listOf(s.flats.map(numberOf).sort((a, b) => a - b).map(String))}`;
       case 'repair': return `Defenda o Diógenes: ${Math.ceil(STORY.repair - s.work)} s`;
       case 'outage': return `Sem luz: aperte o botão do gerador${far}`;
       default: return '';
@@ -242,9 +249,6 @@ export class StoryView {
 
   update(dt: number) {
     const { game, state: s } = this, { player, online, world, weapons } = game, id = online?.id ?? 0, clock = game.live.clock, age = clock - s.since;
-    const doors = s.flats.join();
-    if (online && doors !== this.#doors) world.setDoors(s.flats);
-    this.#doors = doors;
     this.#changes(s, id);
 
     // The lights: gone at once, back with a flicker.
@@ -260,6 +264,7 @@ export class StoryView {
     this.#bolt.visible = this.#boltT < BOLT && (this.#boltT < 0.16 || Math.sin(this.#boltT * 70) > 0);
 
     this.offer = player.alive && !player.helpless ? offerFor(s, player.pos, id) : null;
+    this.#door = player.alive && !player.helpless && !this.offer ? doorFor(world, player.pos) : -1;
     weapons.burdened = carries(s, id);
     weapons.extended = s.prize;
     if (weapons.burdened && weapons.gun && weapons.gun !== 'pistol') weapons.select('pistol');
@@ -284,8 +289,9 @@ export class StoryView {
     $('speech').hidden = !said;
     const { goal, offer } = this, meters = goal ? Math.round(Math.hypot(goal.x - player.pos.x, goal.z - player.pos.z)) : 0, mission = (onMission(s) && !watching(s)) || s.phase === 'outage';
     this.task = mission ? this.#task(s, id, meters > 4 ? ` (${meters} m)` : '') : '';
-    $('prompt').hidden = !offer;
+    $('prompt').hidden = !offer && this.#door < 0;
     if (offer) this.#text('promptText', describe(offer));
+    else if (this.#door >= 0) this.#text('promptText', `${world.doors[this.#door] ? 'Fechar' : 'Abrir'} a porta do ${numberOf(this.#door)}`);
     $('fuses').hidden = s.phase !== 'search';
     if (s.phase === 'search') s.fuses.forEach((f, i) => { const el = $('fuses').children[i] as HTMLElement; el.dataset.is = f.is; });
     $('work').hidden = s.phase !== 'repair';

@@ -12,7 +12,7 @@ import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent } from '../src/sim/host.ts';
 
 let map: Collision, room: Room, ball: Ball, heard: GameEvent[];
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 beforeEach(() => { room = new Room({ code: 'BALLS', map }); ({ ball } = room); heard = []; room.emit = (e) => { heard.push(e); }; });
 const at = (u: number, y: number, v: number) => new THREE.Vector3(...GATE.site.toWorld(u, y, v)), way = (u: number, y: number, v: number) => at(u, y, v).sub(at(0, 0, 0));
 const local = () => GATE.site.toLocal(ball.pos.x, ball.pos.z);

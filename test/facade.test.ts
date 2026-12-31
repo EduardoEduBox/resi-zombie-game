@@ -27,3 +27,17 @@ test('stains of the front wall follow its height, so that rain runs from the roo
   assert.ok(heights.length >= 2);
   for (let i = 1; i < heights.length; i++) assert.ok(heights[i][1] > heights[i - 1][1]);
 });
+
+test('a window of a flat that can be entered is a hole in the wall, seen from inside and from outside', async () => {
+  const [three, flats, building] = await Promise.all([import('three'), import('../src/sim/flats.ts'), import('../src/sim/building.ts')]), { position } = facadeShape().attributes;
+  const [a, b, c, hit] = Array.from({ length: 4 }, () => new three.Vector3()), ray = new three.Ray();
+  for (const door of building.DOORWAYS.filter((d) => flats.buildingOf(d) === 0)) for (const w of flats.windowsOf(door)) {
+    const s = flats.sideOf(door), wall = (w.deep ? flats.NOTCH : flats.SIDE) + SHELL.wall, y = building.floorOf(flats.storeyOf(door)) + flats.GLASS.sill + flats.GLASS.tall / 2;
+    ray.origin.set(s * (wall - 0.5), y, w.v + (w.panes % 2 ? 0 : w.w / (2 * w.panes))); // the middle of a pane, not the bar between two
+    ray.direction.set(s, 0, 0);
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, i + 1); c.fromBufferAttribute(position, i + 2);
+      assert.ok(!ray.intersectTriangle(a, b, c, false, hit) || Math.abs(hit.x) > wall + 1.2, `window at ${w.v} of door ${door} is closed at ${hit.x}`);
+    }
+  }
+});

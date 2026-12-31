@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
-import { OPENINGS, PLAN, SHELL, SITES, TOWER, WINDOWS, clearLots, floorOf, riseOf } from '../src/sim/building.ts';
+import { OPENINGS, PLAN, SHELL, SITES, TOWER, WINDOWS, floorOf, riseOf } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
@@ -17,7 +17,7 @@ const { TALL } = await import('../src/survivor.ts');
 
 const [SITE] = SITES, { toLocal, toWorld } = SITE; // most is tried in the first building, as they are all alike
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 const last = PLAN.storeys - 1, attic = PLAN.storeys, flight = (PLAN.half + PLAN.mid) / 2, rest = (PLAN.landing + PLAN.back) / 2;
 /** Places in the building's own axes. */
@@ -192,16 +192,4 @@ test('things dropped in the hall stay on its floor', () => {
   }
   assert.ok(room.pickups.list.length > 100);
   for (const p of room.pickups.list) assert.ok(p.y > y - PLAN.storey && p.y < y + 0.1 && nav.playable(nav.index(p.x, p.z, p.y)), `${p.kind} out of reach at ${toLocal(p.x, p.z).map((n) => n.toFixed(2))}, ${(p.y - SITE.y).toFixed(2)}`);
-});
-
-test('the lot is cut out of the scan, and nothing beyond it', () => {
-  const corner = (u: number, y: number, v: number) => toWorld(u, y, v);
-  const soup = new Float32Array([...corner(-30, 3, 0), ...corner(30, 3, 0.5), ...corner(-30, 3, 1), ...corner(-30, 3, 20), ...corner(30, 3, 20), ...corner(0, 3, 30), ...corner(0, 5, 0), ...corner(1, 5, 0), ...corner(0, 5, 1)]);
-  const left = clearLots(soup), area = (s: Float32Array) => {
-    let sum = 0;
-    for (let i = 0; i < s.length; i += 9) sum += new THREE.Triangle(new THREE.Vector3().fromArray(s, i), new THREE.Vector3().fromArray(s, i + 3), new THREE.Vector3().fromArray(s, i + 6)).getArea();
-    return sum;
-  };
-  assert.ok(area(left) > area(soup) - 24 && area(left) < area(soup) - 8, 'only the strip across the lot and the triangle on it are gone');
-  assert.equal(clearLots(soup.slice(9, 18)).length, 9);
 });

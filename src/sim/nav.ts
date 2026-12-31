@@ -24,6 +24,9 @@ const UP = 520, DOWN = 600; // what climbing a wall of a building costs, and jum
 const INF = 0x7fffffff;
 const EAST = [1, 0] as const;
 const BY_HOUSE = 2;       // no way through this cell because of the building; whether a point in it is free, atHouse() tells
+const BEATEN = 90;        // what a cell in the doorway of a shut door costs, which has to be beaten down first
+const SHUT = 1, EMPTY = 2;
+const GRIDS = 6;          // how many grids of buildings there may be at one place
 const NARROW = 60;        // what a step costs something large where it hardly fits: as much as a detour of six
 const REACH = 0.9;        // a floor this far above the feet still counts as the one stood on
 export const COST_PER_METRE = 20;
@@ -81,11 +84,12 @@ export class NavGrid {
   /** Where the cells of each building begin, and for each indoor cell whose it is. */
   first: number[] = [];
   owner: Uint8Array;
-  /** 1 for the indoor cells in the doorway of a flat whose door is shut. */
+  /** For the indoor cells in the doorway of a flat: SHUT if its door is, and EMPTY if there is nobody in there to go to. */
   shut: Uint8Array;
-  /** The number of that door, for all cells in doorways. */
+  /** The number of the door for each cell in a doorway, and the other way round. */
   doors = new Map<number, number>();
-  /** For every outdoor cell: which grids of buildings may be in it (four at most), and which buildings (two at most) have walls close by. Counted from 1. */
+  doorCells = new Map<number, number[]>();
+  /** For every outdoor cell: which grids of buildings may be in it (GRIDS at most), and which buildings (two at most) have walls close by. Counted from 1. */
   hallIn: Uint8Array;
   wallsBy: Uint8Array;
   /** For each building, the steps to the eight neighbours of a cell in it. */
@@ -96,14 +100,18 @@ export class NavGrid {
   /** The walls that can be climbed, by the cells at both ends. Not a joint: whoever only walks has no way there. */
   walls = new Map<number, Wall>();
 
-  constructor(positions: Float32Array, bounds: Box3, houses: House[] = [], fences: Fence[] = []) {
+  /**
+   * @param tops triangles that count as ground although there is some below them, such as the roofs of cars
+   * @param within whether one can get to a point at all
+   */
+  constructor(positions: Float32Array, bounds: Box3, houses: House[] = [], fences: Fence[] = [], tops: Float32Array = new Float32Array(), within: (x: number, z: number) => boolean = () => true) {
     this.x0 = bounds.min.x;
     this.z0 = bounds.min.z;
     this.w = Math.ceil((bounds.max.x - bounds.min.x) / CELL);
     this.h = Math.ceil((bounds.max.z - bounds.min.z) / CELL);
     this.houses = houses;
     this.outdoors = this.w * this.h;
-    this.hallIn = new Uint8Array(this.outdoors * 4);
+    this.hallIn = new Uint8Array(this.outdoors * GRIDS);
     this.wallsBy = new Uint8Array(this.outdoors * 2);
     let n = this.outdoors;
     for (const H of houses) { this.first.push(n); n += H.w * H.h * H.storeys; }
@@ -119,7 +127,7 @@ export class NavGrid {
     this.offsets = DX.map((dx, d) => dx + DZ[d] * this.w);
     this.buckets = Array.from({ length: BUCKETS }, () => []);
 
-    this.#rasterise(positions);
+    this.#rasterise(positions, tops, within);
     for (const fence of fences) this.#fence(fence);
     if (houses.length) this.#furnish();
     this.#buildEdges();
@@ -136,13 +144,18 @@ export class NavGrid {
     return nav;
   }
 
-  /** Opens the front doors of these flats and shuts all the others. */
-  setDoors(open: Iterable<number>) {
-    const list = new Set(open);
-    for (const [c, door] of this.doors) this.shut[c - this.outdoors] = list.has(door) ? 0 : 1;
+  markDoor(door: number, bit: number, on: boolean) {
+    for (const c of this.doorCells.get(door) ?? []) { const i = c - this.outdoors; this.shut[i] = on ? this.shut[i] | bit : this.shut[i] & ~bit; }
     this.goal = ''; // there may be another way now
   }
-  isShut(c: number) { return c >= this.outdoors && this.shut[c - this.outdoors] === 1; }
+  setDoor(door: number, shut: boolean) { this.markDoor(door, SHUT, shut); }
+  /** Whether there is a reason to work out the ways inside a flat. */
+  setLived(door: number, lived: boolean) { this.markDoor(door, EMPTY, !lived); }
+  /** Shuts every door, with nobody behind it. */
+  shutDoors() { for (const c of this.doors.keys()) this.shut[c - this.outdoors] = SHUT | EMPTY; this.goal = ''; }
+  isShut(c: number) { return c >= this.outdoors && !!(this.shut[c - this.outdoors] & SHUT); }
+  /** The number of the flat an indoor cell belongs to, its doorway included, or -1. */
+  flatOf(c: number) { return c < this.outdoors ? -1 : this.houseOf(c).flat?.(...this.indoorPlace(c)) ?? -1; }
 
   /**
    * The same ground for something large. It has no way into the buildings, and goes where it has this much room
@@ -222,7 +235,7 @@ export class NavGrid {
   indoorCell(x: number, z: number, y: number) {
     const o = this.outdoorCell(x, z);
     let c = -1, low = -Infinity;
-    for (let s = o * 4; o >= 0 && s < o * 4 + 4 && this.hallIn[s]; s++) {
+    for (let s = o * GRIDS; o >= 0 && s < (o + 1) * GRIDS && this.hallIn[s]; s++) {
       const nr = this.hallIn[s] - 1, H = this.houses[nr];
       if (y > H.top) continue;
       const [u, v] = H.toLocal(x, z), i = Math.floor((u - H.u0) / H.cell), j = Math.floor((v - H.v0) / H.cell);
@@ -254,8 +267,9 @@ export class NavGrid {
     return [Math.floor(row / H.h), H.u0 + ((n % H.w) + 0.5) * H.cell, H.v0 + ((row % H.h) + 0.5) * H.cell];
   }
 
-  #rasterise(P: Float32Array) {
+  #rasterise(positions: Float32Array, tops: Float32Array, within: (x: number, z: number) => boolean) {
     const { w, h, x0, z0, ground, ceiling, blocked } = this;
+    let P = positions;
 
     // Visits each cell centre a triangle covers, seen from above, with its height there.
     const scan = (t: number, visit: (c: number, y: number) => void) => {
@@ -280,13 +294,9 @@ export class NavGrid {
     for (let t = 0; t < P.length; t += 9) {
       scan(t, (c, y) => { if (!(ground[c] <= y)) ground[c] = y; if (y > ceiling[c]) ceiling[c] = y; });
     }
-    // Fill pinholes in the scan from their neighbours.
-    for (let c = w + 1; c < w * h - w - 1; c++) {
-      if (!Number.isNaN(ground[c])) continue;
-      let s = 0, k = 0;
-      for (const o of this.offsets) if (!Number.isNaN(ground[c + o])) { s += ground[c + o]; k++; }
-      if (k >= 5) ground[c] = s / k;
-    }
+    P = tops;
+    for (let t = 0; t < P.length; t += 9) scan(t, (c, y) => { ground[c] = Math.max(ground[c], y); });
+    P = positions;
 
     // Pass 2: anything solid at body height blocks. Walls are nearly vertical and can miss
     // every cell centre, so triangles are also sampled across their surface.
@@ -311,7 +321,7 @@ export class NavGrid {
     }
     for (let c = 0; c < w * h; c++) {
       const i = c % w, j = (c / w) | 0;
-      if (Number.isNaN(ground[c]) || i < 3 || j < 3 || i >= w - 3 || j >= h - 3) blocked[c] = 1;
+      if (Number.isNaN(ground[c]) || i < 3 || j < 3 || i >= w - 3 || j >= h - 3 || !within(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL)) blocked[c] = 1;
     }
   }
 
@@ -351,7 +361,7 @@ export class NavGrid {
         if (Math.abs(x - H.x) > H.reach || Math.abs(z - H.z) > H.reach) return;
         const [u, v] = H.toLocal(x, z);
         if (!H.part && H.near(u, v, slack)) wallsBy[c * 2 + (wallsBy[c * 2] ? 1 : 0)] = k + 1;
-        if (u > H.u0 - slack && u < H.u0 + H.w * H.cell + slack && v > H.v0 - slack && v < H.v0 + H.h * H.cell + slack) { let s = c * 4; while (hallIn[s] && s < c * 4 + 3) s++; hallIn[s] = k + 1; }
+        if (u > H.u0 - slack && u < H.u0 + H.w * H.cell + slack && v > H.v0 - slack && v < H.v0 + H.h * H.cell + slack) { let s = c * GRIDS; while (hallIn[s] && s < (c + 1) * GRIDS - 1) s++; hallIn[s] = k + 1; }
       });
       if (this.atHouse(x, z)) blocked[c] = BY_HOUSE;
     }
@@ -360,7 +370,7 @@ export class NavGrid {
       ceiling[c] = ground[c] = H.level(k, u, v);
       blocked[c] = Number.isNaN(ground[c]) || !H.open(k, u, v) ? 1 : 0;
       const door = blocked[c] ? -1 : H.door?.(k, u, v) ?? -1;
-      if (door >= 0) this.doors.set(c, door);
+      if (door >= 0) { this.doors.set(c, door); const list = this.doorCells.get(door); if (list) list.push(c); else this.doorCells.set(door, [c]); }
     }
     this.inner = this.houses.map((H) => DX.map((dx, d) => dx + DZ[d] * H.w));
   }
@@ -466,8 +476,9 @@ export class NavGrid {
         const offsets = c < outdoors ? this.offsets : this.inner[owner[c - outdoors]];
         for (let d = 0; d < 8; d++) {
           const n = c + offsets[d];
-          const e = cost[n * 8 + ((d + 4) & 7)]; // moving n -> c
-          if (e && D + e < dist[n] && !(n >= outdoors && shut[n - outdoors])) {
+          let e = cost[n * 8 + ((d + 4) & 7)]; // moving n -> c
+          if (e && n >= outdoors && shut[n - outdoors]) { if (shut[n - outdoors] & EMPTY) continue; e += BEATEN; }
+          if (e && D + e < dist[n]) {
             dist[n] = D + e;
             buckets[(D + e) % BUCKETS].push(n);
             pending++;
@@ -524,6 +535,21 @@ export class NavGrid {
     towards(this, n, x, z, out);
     // Not across the corner of a ledge too high to climb: that is what the way goes around.
     return this.canStand(x + out.x * CELL, z + out.z * CELL, y ?? this.ground[c]) || towards(this, first, x, z, out);
+  }
+
+  /** The shut door on the way to the target, and how many cells away it is; null if there is none so close. */
+  doorAhead(x: number, z: number, y: number, far: number): { door: number; steps: number } | null {
+    let c = this.index(x, z, y);
+    if (c < this.outdoors || this.blocked[c] || this.dist[c] === INF) return null;
+    for (let s = 0; s <= far; s++) {
+      if (this.shut[c - this.outdoors] & SHUT) return { door: this.doors.get(c)!, steps: s };
+      const offsets = this.inner[this.owner[c - this.outdoors]];
+      let best = -1, bd = this.dist[c];
+      for (let d = 0; d < 8; d++) if (this.cost[c * 8 + d] && this.dist[c + offsets[d]] < bd) { best = c + offsets[d]; bd = this.dist[best]; }
+      if (best < 0) return null; // it goes on outside, or up the stairs
+      c = best;
+    }
+    return null;
   }
 
   /** The wall to climb or to jump off here, if that is the way to the target. */

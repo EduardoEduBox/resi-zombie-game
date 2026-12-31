@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './lighting.ts';
 
 // What things are made of. Every material of the game is a MeshStandardMaterial that takes its colour from the shape
 // (vertex colours or a photo) and its relief, roughness and wear from one set of layered textures, made in src/bake.ts.
@@ -17,13 +18,15 @@ const TABLE = {
   flesh: [6, 0.6, 0.5, 0, 0.8, 0.8],
   raw: [6, 0.4, 0.24, 0, 0.5, 1.2], // open flesh
   earth: [7, 2.4, 0.97, 0, 0.8, 1],
-  leaf: [7, 1.3, 0.85, 0, 0.35, 1.2],
+  leaf: [9, 1.3, 0.85, 0, 0.35, 1.2],
   glass: [3, 3, 0.1, 0, 0.12, 0.1],
   bone: [0, 0.5, 0.6, 0, 0.5, 0.4],
   tile: [0, 1.7, 0.28, 0, 0.55, 0.25],
   rubber: [2, 0.5, 0.9, 0, 0.4, 0.6],
   cobble: [8, 4, 0.85, 0, 1, 1.2], // paving stones with sand between them
 } as const;
+/** How worn things are where people lived until not long ago, compared to what stands in the rain. */
+export const INDOORS = 0.42;
 /** The brightest that light on a surface gets. */
 export const LIT = 2.2;
 export type Surface = keyof typeof TABLE;
@@ -36,10 +39,10 @@ const rows = Object.values(TABLE);
 export const shared = {
   surfColor: { value: null as THREE.Texture | null },
   surfRelief: { value: null as THREE.Texture | null },
+  /** How many pixels these are wide. */
+  surfSize: { value: 512 },
   /** Random numbers, 64 by 64, with what lies between them: looking them up is far faster than working them out for every pixel. */
   surfDrift: { value: null as THREE.Texture | null },
-  surfA: { value: rows.map(([layer, size, rough, metal]) => new THREE.Vector4(layer, 1 / size, rough, metal)) },
-  surfB: { value: rows.map(([, , , , wear, relief]) => new THREE.Vector2(wear, relief)) },
   /** How finely they are drawn, from 0 to 2. Not a #define, so that nothing has to be built again. */
   fine: { value: 2 },
   /** How wet the ground is, from 0 to 1: rain makes puddles grow, and the ground shine. */
@@ -49,16 +52,15 @@ export const shared = {
 };
 
 /** The look the game began with, for very low graphics: colours and light, without any of the textures and wear below. */
-export const look = { plain: false };
-
-/** A light that does not reach a pixel costs nothing there. Most pixels are out of reach of most lights. */
-const chunk = THREE.ShaderChunk as Record<string, string>;
-chunk.lights_pars_begin = chunk.lights_pars_begin.replace('light.color = directionalLight.color;\n\t\tlight.visible = true;', 'light.color = directionalLight.color;\n\t\tlight.visible = light.color != vec3( 0.0 );');
-chunk.lights_fragment_begin = chunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
+export const look = {
+  plain: false,
+  /** Low graphics: the same look with a shader that works out less. Nothing is glossy there but puddles. */
+  lean: false,
+};
 
 const VERTEX_PARS = /* glsl */`
-  uniform vec4 surfA[${rows.length}];
-  uniform vec2 surfB[${rows.length}];
+  const vec4 surfA[${rows.length}] = vec4[](${rows.map(([layer, size, rough, metal]) => `vec4(${[layer, 1 / size, rough, metal].map((v) => v.toFixed(4)).join()})`)});
+  const vec2 surfB[${rows.length}] = vec2[](${rows.map(([, , , , wear, relief]) => `vec2(${wear.toFixed(4)},${relief.toFixed(4)})`)}); // not uniforms, which would be sent again for every material
   attribute float surf;
   attribute vec4 edge;
   flat varying vec4 vSurf;
@@ -86,7 +88,10 @@ const VERTEX = /* glsl */`
 `;
 const FRAGMENT_PARS = /* glsl */`
   uniform highp sampler2DArray surfColor, surfRelief; uniform sampler2D surfDrift;
-  uniform vec3 envHigh, envLow, envFloor; uniform float fine, wet;
+  uniform vec3 envHigh, envLow, envFloor; uniform float fine, wet, surfSize;
+  #ifdef LAMPLIT
+    uniform vec3 lampLight;
+  #endif
   flat varying vec4 vSurf;
   flat varying vec3 vWear;
   varying vec3 vPlace;
@@ -119,21 +124,15 @@ const FRAGMENT_COLOR = /* glsl */`
   vec2 lay = facing.y > facing.x && facing.y > facing.z ? vPlace.xz : facing.x > facing.z ? vPlace.zy : vPlace.xy;
   vec4 made = vSurf;
   vec2 worn = vWear.xy;
-  #ifdef SCAN // a photo from the air: tell plants, ground and walls apart
-    float green = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.97);
-    bool flatTop = facing.y > 1.4 * max(facing.x, facing.z);
-    made = green > 0.5 ? vec4(7.0, 0.55, 0.95, 0.0) : flatTop ? vec4(2.0, 0.45, 0.85, 0.0) : vec4(1.0, 0.29, 0.9, 0.0);
-    worn = green > 0.5 ? vec2(0.25, 1.0) : flatTop ? vec2(0.45, 1.0) : vec2(0.4, 1.0);
-  #endif
   vec2 spot = lay * made.y + vWear.z * vec2(17.3, 9.1);
   float broad = texture(surfRelief, vec3(spot.yx * 0.173 + 0.31, made.x)).a; // the same texture, much larger, so that no two spots are alike
   vec4 over, relief;
   float slant = 1.0; // of the relief, less where the ground is seen from the side
-  bool laid = made.x > 7.5; // stones in rows, which may not be turned
+  bool laid = abs(made.x - 8.0) < 0.5; // stones in rows, which may not be turned
   #ifdef PLACE_WORLD // patches without order, each with the texture laid another way, so that it never seems to start over
     float zone = drift(lay * 0.31 + made.x * 5.0 + floor(vPlace.y * 0.05)) * 0.7 + (fine > 0.5 ? drift(lay.yx * 0.83 + 40.0) * 0.3 : 0.15);
-    float wide = length(dFdx(spot)), high = length(dFdy(spot)), lod = log2(512.0 * sqrt(wide * high) + 1e-6) * 0.95;
-    float flatter = mix(lod, log2(512.0 * max(wide, high) + 1e-6) + 0.35, 0.9); slant = smoothstep(0.04, 0.6, min(wide, high) / max(max(wide, high), 1e-9)) * 0.7 + 0.3; // ground seen at a slant has no room for bumps: a flashlight would light every other row of pixels
+    float wide = length(dFdx(spot)), high = length(dFdy(spot)), lod = log2(surfSize * sqrt(wide * high) + 1e-6) * 0.95;
+    float flatter = mix(lod, log2(surfSize * max(wide, high) + 1e-6) + 0.35, 0.9); slant = smoothstep(0.04, 0.6, min(wide, high) / max(max(wide, high), 1e-9)) * 0.7 + 0.3; // ground seen at a slant has no room for bumps: a flashlight would light every other row of pixels
     float nr = zone * 14.0, soft = smoothstep(3.5, 1.5, lod) * (fine > 1.5 ? 0.12 : fine > 0.5 ? 0.07 : 0.03) + 0.004, edgeOf = smoothstep(0.5 - soft, 0.5 + soft, fract(nr)); // both are only looked up where they meet, which is a thin line far away, where they look the same
     if (laid) {
       over = textureLod(surfColor, vec3(spot, made.x), lod); relief = textureLod(surfRelief, vec3(spot, made.x), flatter);
@@ -178,10 +177,54 @@ const FRAGMENT_COLOR = /* glsl */`
     }
   #endif
 `;
+/** The same for low graphics: fewer looks at the textures, no patches that fade into each other, no bumps. */
+const LEAN_COLOR = /* glsl */`
+  vec3 facing = abs(cross(dFdx(vPlace), dFdy(vPlace)));
+  vec2 lay = facing.y > facing.x && facing.y > facing.z ? vPlace.xz : facing.x > facing.z ? vPlace.zy : vPlace.xy;
+  vec4 made = vSurf;
+  vec2 worn = vWear.xy;
+  vec2 spot = lay * made.y + vWear.z * vec2(17.3, 9.1);
+  bool laid = abs(made.x - 8.0) < 0.5;
+  float roughnessFactor = 1.0, wetness = 0.0; // that other shaders ask for
+  vec4 over, relief;
+  #ifdef PLACE_WORLD
+    vec4 broads = textureLod(surfDrift, lay * 0.0033 + 0.14, 0.0);
+    float broad = broads.r, lod = log2(surfSize * sqrt(length(dFdx(spot)) * length(dFdy(spot))) + 1e-6) * 0.95;
+    vec2 at = spot;
+    if (!laid) { // another part of the texture, turned another way, for each patch of ground or wall
+      float n = floor((drift(lay * 0.31 + made.x * 5.0 + floor(vPlace.y * 0.05)) * 0.7 + 0.15) * 14.0);
+      vec2 r = any2(vec2(n, made.x * 7.0 + 3.0)), t = vec2(cos(r.x * 6.2832), sin(r.x * 6.2832)) * (0.8 + 0.45 * r.y);
+      at = mat2(t.x, t.y, -t.y, t.x) * spot + r * 17.0;
+    }
+    over = textureLod(surfColor, vec3(at, made.x), lod); relief.a = textureLod(surfRelief, vec3(at, made.x), lod).a;
+  #else
+    over = texture(surfColor, vec3(spot, made.x)); relief.a = texture(surfRelief, vec3(spot, made.x)).a;
+    float broad = drift(spot.yx * 3.1 + made.x * 5.0);
+  #endif
+  float wear = smoothstep(0.56, 0.86, over.a + (broad - 0.55) * 1.1) * worn.x * WEAR;
+  #ifdef PUDDLES
+    wear *= 1.0 - 0.95 * smoothstep(0.6, 0.9, facing.y / max(length(facing), 1e-9));
+  #endif
+  if (laid) wear = clamp(over.a + (broad - 0.62) * 0.9 * step(0.1, over.a), 0.0, 1.0);
+  diffuseColor.rgb *= 0.5 + relief.a * 0.62 + (broad - 0.5) * 0.45;
+  diffuseColor.rgb = mix(diffuseColor.rgb, over.rgb * over.rgb * (0.55 + 0.9 * dot(diffuseColor.rgb, vec3(0.33))), wear);
+  if (vEdge.z > 0.0) {
+    vec2 near = min(vEdge.xy, vEdge.zw - vEdge.xy);
+    float rim = clamp(min(near.x, near.y) / min(0.0176, 0.176 * min(vEdge.z, vEdge.w)) + (relief.a - 0.5) * 1.2, 0.0, 1.0);
+    diffuseColor.rgb = made.w < 0.4 ? diffuseColor.rgb * (0.8 + 0.2 * rim) : mix(vec3(0.42, 0.42, 0.44), diffuseColor.rgb, 0.45 + 0.55 * rim);
+  }
+  #if defined(PLACE_WORLD) && defined(PUDDLES)
+    if (facing.y > 6.0 * max(facing.x, facing.z) && vPlace.y < 4.0 && diffuseColor.g < max(diffuseColor.r, diffuseColor.b) * 1.05) {
+      float pool = drift(lay * 0.21 + 70.0) * 0.72 + drift(lay * 0.9) * 0.2 + relief.a * 0.08;
+      wetness = smoothstep(0.62 - 0.12 * wet, 0.72 - 0.12 * wet, pool) * 0.8;
+      diffuseColor.rgb *= (1.0 - 0.45 * smoothstep(0.54, 0.7, pool)) * (1.0 - 0.22 * wet);
+    }
+  #endif
+`;
 const FRAGMENT_ROUGH = /* glsl */`
   float roughnessFactor = clamp(mix(made.z * (0.62 + 0.76 * relief.b), 0.93, wear * step(2.5, made.x) * step(made.x, 4.5)) - bare * 0.12, 0.05, 1.0);
   roughnessFactor = mix(roughnessFactor, 0.16, wetness);
-  roughnessFactor *= 1.0 - 0.5 * wet; // rain makes everything a little glossy
+  roughnessFactor *= made.x > 8.5 ? 1.0 : 1.0 - 0.5 * wet; // rain makes everything a little glossy, but leaves would look like tin
 `;
 const FRAGMENT_METAL = /* glsl */`
   float metalnessFactor = clamp(made.w * (1.0 - wear) + bare * 0.2, 0.0, 1.0);
@@ -196,7 +239,7 @@ const FRAGMENT_ENV = /* glsl */`
     float soft = 0.06 + 0.7 * material.roughness;
     vec3 seen = mix(envFloor, envLow, smoothstep(-soft, soft * 0.6, mirror.y));
     seen = mix(seen, envHigh, smoothstep(0.02, 0.35 + soft, mirror.y));
-    radiance += seen * REFLECT * (1.0 - wetness * 1.2); // at a low angle water would mirror the bright horizon, and look like snow
+    radiance += seen * REFLECT * (made.x > 8.5 ? 0.3 : 1.0 - wetness * 1.2); // at a low angle water would mirror the bright horizon, and look like snow
   }
 `;
 
@@ -208,8 +251,6 @@ export interface SurfaceOptions {
   of?: Surface;
   /** Never moves: the pattern goes by the place in the world. */
   fixed?: boolean;
-  /** The scan of the condo, which has everything in one photo. */
-  scan?: boolean;
   /** How much finer the pattern is, for small things. */
   detail?: number;
   /** How worn it is, compared to others of its kind. */
@@ -220,6 +261,8 @@ export interface SurfaceOptions {
   puddles?: boolean;
   /** Held in the hand: never vanishes in the dark. */
   held?: boolean;
+  /** The light of lamps that are not there: what a room is lit by as a whole, which costs next to nothing. */
+  lamp?: { value: THREE.Color };
   vertexColors?: boolean;
   flat?: boolean;
   side?: THREE.Side;
@@ -227,11 +270,11 @@ export interface SurfaceOptions {
 
 export type SurfaceMaterial = THREE.MeshStandardMaterial;
 
-export function surfaceMaterial({ map = null, color = '#fff', of, fixed, scan, detail = 1, wear = 1, reflect = 1, puddles, held, vertexColors = true, flat = true, side = THREE.FrontSide }: SurfaceOptions = {}) {
+export function surfaceMaterial({ map = null, color = '#fff', of, fixed, detail = 1, wear = 1, reflect = 1, puddles, held, lamp, vertexColors = true, flat = true, side = THREE.FrontSide }: SurfaceOptions = {}) {
   const m = new THREE.MeshStandardMaterial({ map, color, vertexColors, flatShading: flat, side });
-  Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, scan && { SCAN: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, of && { MADE_OF: surfaceId(of) });
-  m.onBeforeCompile = weave;
-  m.customProgramCacheKey = () => `${m.onBeforeCompile}${look.plain}`;
+  Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, lamp && { LAMPLIT: '' }, of && { MADE_OF: surfaceId(of) });
+  m.onBeforeCompile = lamp ? (s) => { weave(s); s.uniforms.lampLight = lamp; } : weave;
+  m.customProgramCacheKey = () => `${m.onBeforeCompile}${look.plain}${look.lean}`;
   return m;
 }
 
@@ -243,14 +286,18 @@ export function weave(s: THREE.WebGLProgramParametersWithUniforms) {
     s.vertexShader = simple + vertexShader; s.fragmentShader = simple + fragmentShader;
     return;
   }
+  if (look.lean) {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.lambert, simple = '#undef STANDARD\n';
+    s.vertexShader = simple + vertexShader; s.fragmentShader = simple + fragmentShader;
+  }
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`);
   s.fragmentShader = s.fragmentShader
     .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${FRAGMENT_PARS}`)
-    .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_COLOR}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>\n${look.lean ? LEAN_COLOR : FRAGMENT_COLOR}`)
     .replace('#include <roughnessmap_fragment>', FRAGMENT_ROUGH)
     .replace('#include <metalnessmap_fragment>', FRAGMENT_METAL)
-    .replace('#include <normal_fragment_maps>', FRAGMENT_NORMAL)
+    .replace('#include <normal_fragment_maps>', look.lean ? '' : FRAGMENT_NORMAL)
     // Nothing that is only lit gets this bright. What shines by itself does, and that is what the bloom goes by.
-    .replace('#include <opaque_fragment>', `#ifdef HELD\n outgoingLight += (diffuseColor.rgb * 0.055 + 0.006) * (0.5 + 0.5 * normal.y) + vec3(0.02, 0.025, 0.035) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);\n#endif\noutgoingLight = min(outgoingLight - totalEmissiveRadiance, vec3(${LIT.toFixed(1)})) + totalEmissiveRadiance;\n#include <opaque_fragment>`)
-    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${FRAGMENT_ENV}`);
+    .replace('#include <opaque_fragment>', `#ifdef LAMPLIT\n outgoingLight += diffuseColor.rgb * lampLight * (0.8 + 0.2 * dot(normal, viewMatrix[1].xyz));\n#endif\n#ifdef HELD\n outgoingLight += (diffuseColor.rgb * 0.055 + 0.006) * (0.5 + 0.5 * normal.y) + vec3(0.02, 0.025, 0.035) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);\n#endif\noutgoingLight = min(outgoingLight - totalEmissiveRadiance, vec3(${LIT.toFixed(1)})) + totalEmissiveRadiance;\n#include <opaque_fragment>`)
+    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${look.lean ? '' : FRAGMENT_ENV}`);
 }

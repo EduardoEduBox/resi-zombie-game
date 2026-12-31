@@ -1,5 +1,5 @@
 import { loadMap } from '../server/map.ts';
-const m = await loadMap('condo.glb'), n = m.nav;
+const m = loadMap(), n = m.nav;
 const med=(x:number,z:number,r=2)=>{const a:number[]=[];for(let i=-r;i<=r;i+=.5)for(let j=-r;j<=r;j+=.5){const c=n.index(x+i,z+j);if(c>=0&&isFinite(n.ground[c]))a.push(n.ground[c]);}a.sort((p,q)=>p-q);return a[a.length>>1]};
 console.log('chão (mediana 4 m); colunas x');const xs:number[]=[];for(let x=-44;x<=52;x+=4)xs.push(x);
 console.log('     '+xs.map(x=>String(x).padStart(5)).join(''));

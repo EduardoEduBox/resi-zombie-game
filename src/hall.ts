@@ -1,19 +1,29 @@
 import * as THREE from 'three';
-import { Faces, ball, box, madeOf, merge, tube, type Space } from './lowpoly.ts';
+import { ALONG, BETWEEN, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, festive, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
+import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, lockedDoor, lookOf } from './doors.ts';
 import { FlatView } from './flats.ts';
-import { FLATS, FLAT_SITE, DOOR as OPENING, doorAt, isFront, sideOf, storeyOf } from './sim/flats.ts';
+import { Faces, ball, lean, madeOf, merge, see, sparse, tube, type Cuts, type Space } from './lowpoly.ts';
+import { DOOR, PER_STOREY, doorAt, doorOf, enterable, sideOf } from './sim/flats.ts';
 import { LEAVES, PLAN, SHELL, SITES, TOWER, WINDOWS, around, floorOf, parapetAt, riseOf, type Site } from './sim/building.ts';
-import type { Point, Triple } from './sim/util.ts';
+import { seeded, type Point, type Triple } from './sim/util.ts';
+import { INDOORS, surfaceMaterial } from './surfaces.ts';
 
-// The hall and the stairs inside the building, put together from a few pieces: wall, door, steps, lamp.
-// It is drawn from the numbers in src/sim/building.ts, which also decide what is solid, so that changing the
-// width of the hall or of the stairs there moves everything here along.
+// The hall and the stairs inside each building, put together from a few pieces: wall, door, steps, lamp.
+// They are drawn from the numbers in src/sim/building.ts, which also decide what is solid, so that changing the
+// width of the hall or of the stairs there moves everything here along. All halls have the same shape. Their colours, tiles,
+// doors and what stands in them are drawn by lot, always the same for the same building.
 
-const { half, mid, room, riser, tread, steps, stairs, landing, back, front, outer, gateWall, gate, window: win, parapet } = PLAN;
-const last = PLAN.storeys - 1, attic = PLAN.storeys, sky = floorOf(last) + room, rise = steps * riser, end = SHELL.hl - SHELL.slotDepth;
+const { half, mid, room, tread, steps, stairs, landing, back, front, outer, gateWall, gate, window: win, parapet } = PLAN;
+const last = PLAN.storeys - 1, attic = PLAN.storeys, sky = floorOf(last) + room, end = SHELL.hl - SHELL.slotDepth;
 
-const CEILING = '#d2d6d9', SLAB = '#7d8081', JOINT = '#626566', SKIRT = '#85878a', TREAD = '#54575a', RISER = '#b4b6b3';
-const WHITE = '#ebe8df', GRILLE = '#efece4', GROUT = '#747b7e', TILE = '#dbe1e3', GREY = '#8f9294';
+const CEILING = '#d2d6d9', SKIRT = '#85878a', WHITE = '#ebe8df', GRILLE = '#efece4', SLAB = '#7d8081';
+/** Two kinds of stone for the floor, which may be the same, and what is between them. */
+const FLOORS = [[SLAB, SLAB, '#626566'], ['#a2988a', '#a2988a', '#82796c'], ['#8d5a45', '#8d5a45', '#6a4738'], ['#b4b5b0', '#6f7476', '#8a8c8a'], ['#b9ad95', '#8c6a55', '#7a6a58'], ['#93a09c', '#93a09c', '#6d7875']];
+/** Top and front of the steps. */
+const STEPS = [['#54575a', '#b4b6b3'], ['#7a7062', '#c2b8a4'], ['#6b4436', '#c9b9a6'], ['#5f6a68', '#b9c0bc']];
+const PAINTS = ['#cfbc93', '#c9b684', '#d9d3c3', '#b9c4b4', '#c3cdd2', '#d6bfae', '#c8c4bb', '#bfa98a', '#a9b7b0', '#d4c7a0'], LOWS = ['#8f9294', '#6f7f6b', '#7b5a4b', '#5f7487', '#a07a55', '#8a3f38', '#596b66', '#9a8f7d'];
+const TILES = [['#dbe1e3', '#747b7e'], ['#c9d8cf', '#7d8a82'], ['#d8cdb4', '#8d8470'], ['#b9cbd8', '#6f7f8a'], ['#e3ddd0', '#8f8a80']];
+const BARE = ['#a79c84', '#938b7e', '#b7b6b4', '#9a9284'], BLOOD = '#451411';
 
 // ---------- planes to build on: a to the right for whoever looks at them
 
@@ -28,9 +38,9 @@ const along = (s: number, v0: number, v1: number): [number, number] => (s < 0 ? 
 // ---------- pieces
 
 type Hole = { half: number; y0: number; y1: number };
-/** Plaster in one colour, or tiles, which may have a grain like wood. */
-type Finish = { color: string; tile?: { w: number; h: number; grout: string; grain?: string } };
-const TILES: Finish = { color: TILE, tile: { w: 0.49, h: 0.4, grout: GROUT } };
+/** Plaster in one colour, or tiles. `low`: another colour up to where hands and bicycles reach, as people here like it. */
+type Finish = { color: string; tile?: { w: number; h: number; grout: string }; low?: string };
+const LOW = 1.15; // how high that goes
 const SEAM = 0.005;
 const shadeOf = (i: number, j: number) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return 0.95 + 0.08 * (n - Math.floor(n)); };
 
@@ -40,53 +50,38 @@ function wall(out: Faces, m: Space, a0: number, a1: number, y0: number, y1: numb
   for (const r of around((a1 - a0) / 2, y0, y1, holes)) {
     const [l, h] = [c + r.u0, c + r.u1];
     if (!tile) { out.plate(m, l, h, r.y0, r.y1, 0, color); continue; }
-    const { w: tw, h: th, grout, grain } = tile;
+    const { w: tw, h: th, grout } = tile;
     out.plate(m, l, h, r.y0, r.y1, 0, grout);
     for (let i = Math.floor((l - o[0]) / tw + 1e-6); o[0] + i * tw < h - 1e-6; i++) for (let j = Math.floor((r.y0 - o[1]) / th + 1e-6); o[1] + j * th < r.y1 - 1e-6; j++) {
       const [x0, x1] = [Math.max(l, o[0] + i * tw + SEAM), Math.min(h, o[0] + (i + 1) * tw - SEAM)], [z0, z1] = [Math.max(r.y0, o[1] + j * th + SEAM), Math.min(r.y1, o[1] + (j + 1) * th - SEAM)];
       if (x1 <= x0 || z1 <= z0) continue;
       out.plate(m, x0, x1, z0, z1, 0.004, color, shadeOf(i, j));
-      if (grain) for (const k of [0.3, 0.68]) { const z = o[1] + (j + k + 0.2 * shadeOf(i + 9, j) - 0.2) * th; if (z > z0 && z + 0.02 < z1) out.plate(m, x0, x1, z, z + 0.02, 0.006, grain); }
     }
   }
+}
+/** The lower part of a wall, in the other colour, with a thin line over it. */
+function dado(out: Faces, m: Space, a0: number, a1: number, y: number, { low }: Finish) {
+  if (!low || a1 - a0 < 0.01) return;
+  out.plate(m, a0, a1, y, y + LOW, 0.004, low); out.plate(m, a0, a1, y + LOW, y + LOW + 0.03, 0.005, WHITE);
 }
 const skirting = (out: Faces, m: Space, a0: number, a1: number, y: number) => out.box(m, a0, a1, y, y + 0.09, 0, 0.015, SKIRT);
 const ceiling = (out: Faces, v0: number, v1: number, y: number, u0 = -half, u1 = half) => out.quad([u0, y, v0], [u1, y, v0], [u1, y, v1], [u0, y, v1], CEILING);
 
-/** Slabs of dark granite with joints between them. */
-function floor(out: Faces, u0: number, u1: number, v0: number, v1: number, y: number) {
-  const nu = Math.max(1, Math.round((u1 - u0) / 0.98)), nv = Math.max(1, Math.round((v1 - v0) / 0.98)), du = (u1 - u0) / nu, dv = (v1 - v0) / nv, s = 0.006;
-  out.quad([u0, y, v1], [u1, y, v1], [u1, y, v0], [u0, y, v0], JOINT);
+/** Slabs of stone with joints between them. */
+function floor(out: Faces, u0: number, u1: number, v0: number, v1: number, y: number, [stone, other, joint]: string[]) {
+  const size = other === stone ? 0.98 : 0.5, nu = Math.max(1, Math.round((u1 - u0) / size)), nv = Math.max(1, Math.round((v1 - v0) / size)), du = (u1 - u0) / nu, dv = (v1 - v0) / nv, s = 0.006;
+  out.quad([u0, y, v1], [u1, y, v1], [u1, y, v0], [u0, y, v0], joint);
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const [a, b, c, d] = [u0 + i * du + s, u0 + (i + 1) * du - s, v0 + j * dv + s, v0 + (j + 1) * dv - s], h = y + 0.004;
-    out.quad([a, h, d], [b, h, d], [b, h, c], [a, h, c], SLAB, shadeOf(i + y * 7, j));
+    out.quad([a, h, d], [b, h, d], [b, h, c], [a, h, c], (i + j) % 2 ? other : stone, shadeOf(i + y * 7, j));
   }
 }
-
-interface Door { leaf: string; frame: string; /** Panels, a strip of glass, or nothing on it. */ look?: 'panels' | 'glass'; grille?: string }
-const DOOR = { w: 0.86, h: 2.08 };
-/** A door that never opens, with the barred gate most people here have in front of it. @param a its middle */
-function door(out: Faces, m: Space, a: number, y: number, { leaf, frame, look, grille = GRILLE }: Door) {
-  const w = DOOR.w / 2, h = DOOR.h, f = 0.055;
-  out.plate(m, a - w + f, a + w - f, y, y + h - f, 0.012, leaf);
-  if (look === 'panels') for (const [b, c] of [[0.14, 0.86], [1.02, 1.36], [1.5, 1.88]]) for (const s of [-1, 1]) out.box(m, a + s * 0.18 - 0.13, a + s * 0.18 + 0.13, y + b, y + c, 0.012, 0.024, leaf);
-  if (look === 'glass') out.plate(m, a + 0.12, a + 0.2, y + 0.75, y + 1.65, 0.016, '#c9d3d6');
-  for (const s of [-1, 1]) out.box(m, a + (s < 0 ? -w : w - f), a + (s < 0 ? -w + f : w), y, y + h, 0, 0.05, frame);
-  out.box(m, a - w, a + w, y + h - f, y + h, 0, 0.05, frame);
-  const n = 7, [l, r] = [a - w + 0.03, a + w - 0.03];
-  for (let i = 0; i <= n; i++) { const x = l + ((r - l) * i) / n, t = i % n ? 0.008 : 0.016; out.box(m, x - t, x + t, y + 0.03, y + h - 0.03, 0.07, 0.085, grille); }
-  for (const b of [0.03, 0.62, 1.2, 1.76, h - 0.05]) out.box(m, l, r, y + b, y + b + 0.022, 0.066, 0.09, grille);
-  out.box(m, r - 0.13, r - 0.01, y + 0.93, y + 1.05, 0.06, 0.105, '#d8d3c4'); // the lock
-}
-
-/** Where the doors of a storey are on the side walls. */
-const DOORS = [stairs + 2.01, stairs + 0.96], REAL = [OPENING.front, OPENING.back];
 
 /**
  * One flight of eight steps. @param v where the first step rises, @param to the direction it goes: -1 is away from the entrance
  * @param below whether one can see its underside, @param riser how high a step is
  */
-function flight(out: Faces, u0: number, u1: number, v: number, to: 1 | -1, y: number, below: boolean, riser: number) {
+function flight(out: Faces, u0: number, u1: number, v: number, to: 1 | -1, y: number, below: boolean, riser: number, [TREAD, RISER]: string[]) {
   const face = (w: number): Space => (to < 0 ? facingOut(w) : facingIn(w)), flip = (a: number, b: number): [number, number] => (to < 0 ? [a, b] : [-b, -a]);
   const deck = (a: number, b: number, h: number, color: string, shade: number) => { const [c, d] = [Math.min(a, b), Math.max(a, b)]; out.quad([u0, h, d], [u1, h, d], [u1, h, c], [u0, h, c], color, shade); };
   const lip = 0.025, thick = 0.11;
@@ -132,116 +127,44 @@ function wallLamp(out: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lam
   glow.push(ball(0.052, '#ffffff', { p: [u, y, v + 0.145], jitter: 0 }));
 }
 
-function mat(out: Faces, u: number, v: number, y: number, w: number, d: number, color: string, letters?: string) {
-  out.box((a, h, e) => [u + a, y + h, v + e], -w / 2, w / 2, 0, 0.018, -d / 2, d / 2, color);
-  // Too small to read from any distance: a row of blocks stands for the words.
-  if (letters) for (let i = 0; i < 8; i++) if (i !== 3) { const x = u - w * 0.36 + i * w * 0.095; out.quad([x, y + 0.02, v + 0.045], [x + w * 0.06, y + 0.02, v + 0.045], [x + w * 0.06, y + 0.02, v - 0.045], [x, y + 0.02, v - 0.045], letters); }
-}
+// ---------- how the hall of a building looks
 
-/** A pot with long pointed leaves. */
-function plant(u: number, y: number, v: number, { pot = '#e6e3da', leaf = '#3f6b2f', size = 1, leaves = 13 } = {}) {
-  const out = [tube(0.13 * size, 0.095 * size, 0.2 * size, pot, { p: [u, y + 0.1 * size, v], seg: 8 }), tube(0.115 * size, 0.115 * size, 0.01, '#3b2f26', { p: [u, y + 0.2 * size, v], seg: 8 })];
-  for (let i = 0; i < leaves; i++) {
-    const a = i * 2.4, tilt = 0.25 + (i % 4) * 0.24, long = (0.36 + (i % 3) * 0.07) * size;
-    const g = box(0.055 * size, long, 0.012, leaf, { p: [0, long / 2, 0], tx: 0.15, jitter: 0.2 });
-    out.push(g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(u, y + 0.2 * size, v), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, a, 0, 'YXZ')), new THREE.Vector3(1, 1, 1))));
-  }
-  return out;
+interface Look {
+  floor: string[]; steps: string[];
+  /** For each storey its walls, and those of the stairs up from there: beside the first flight, and around the landing and the second. */
+  walls: Finish[]; first: Finish[]; second: Finish[];
 }
-
-/** A Christmas stocking on a door, or whatever else hangs there. */
-function stocking(out: Faces, m: Space, a: number, y: number, color: string) {
-  out.box(m, a - 0.055, a + 0.055, y - 0.26, y, 0.02, 0.055, color);
-  out.box(m, a - 0.055, a + 0.12, y - 0.36, y - 0.26, 0.02, 0.055, color);
-  out.box(m, a - 0.065, a + 0.065, y - 0.05, y + 0.02, 0.018, 0.06, '#e8dcc0');
+function lookOfHall(lot: () => number): Look {
+  const pick = <T>(list: readonly T[]) => list[Math.floor(lot() * list.length)];
+  const finish = (): Finish => { const kind = lot(); if (kind < 0.3) { const [color, grout] = pick(TILES); return { color, tile: { w: 0.49, h: 0.4, grout } }; } return { color: pick(PAINTS), low: kind < 0.75 ? pick(LOWS) : undefined }; };
+  const same = lot() < 0.35 ? finish() : null, walls = Array.from({ length: PLAN.storeys }, () => (same && lot() < 0.85 ? same : finish())); // some were painted all at once, others whenever a storey had the money
+  /** Without tiles, which end where the stairs begin. */
+  const bare = ({ color, low, tile }: Finish): Finish => (tile && lot() < 0.6 ? { color: pick(PAINTS), low } : { color, low });
+  const first = walls.map(bare);
+  return { floor: pick(FLOORS), steps: pick(STEPS), walls, first, second: first.map((f, k) => (lot() < 0.6 ? f : first[Math.min(k + 1, last)])) };
 }
-
-function extinguisher(out: THREE.BufferGeometry[], u: number, y: number, v: number) {
-  out.push(
-    tube(0.075, 0.075, 0.46, '#a3191c', { p: [u, y, v], seg: 8 }), tube(0.03, 0.07, 0.06, '#a3191c', { p: [u, y + 0.26, v], seg: 8 }),
-    box(0.05, 0.05, 0.12, '#1d1e20', { p: [u, y + 0.32, v] }), box(0.155, 0.16, 0.1, '#e6e2d6', { p: [u, y + 0.02, v] }), tube(0.015, 0.012, 0.4, '#1d1e20', { p: [u - 0.05, y + 0.1, v + 0.09], r: [0.12, 0, 0], seg: 5 }),
-  );
-}
-
-/** A wreath with red berries on a door. */
-function wreath(out: THREE.BufferGeometry[], m: Space, a: number, y: number) {
-  for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2; out.push(ball(i % 3 ? 0.055 : 0.032, i % 3 ? '#23391f' : '#a01822', { p: m(a + Math.cos(t) * 0.14, y + Math.sin(t) * 0.14, i % 3 ? 0.11 : 0.15), detail: 0, jitter: 0.2 })); }
-}
-
-/** A patch of bare wall where the plaster came off: how far it reaches to the left and right at each height. */
-function bare(out: Faces, m: Space, y: number, d: number, color: string, rows: [y: number, a0: number, a1: number][]) {
-  const tall = (sky - y) / 4; // the shapes are drawn for a wall of 4 m
-  rows.slice(1).forEach(([h1, a, b], i) => { const [g1, p, q] = rows[i], h = h1 * tall, g = g1 * tall; out.quad(m(p, y + g, d), m(q, y + g, d), m(b, y + h, d), m(a, y + h, d), color, shadeOf(i, 3)); });
-}
-
-/** A flat spot with a ragged edge, such as where paint came off. `r` are the distances from its middle, going round. */
-function spot(out: Faces, m: Space, a: number, y: number, d: number, color: string, r: number[], tall = 1) {
-  const at = (i: number) => { const t = ((i % r.length) / r.length) * Math.PI * 2; return m(a + Math.cos(t) * r[i % r.length], y + Math.sin(t) * r[i % r.length] * tall, d); };
-  r.forEach((_, i) => out.tri(m(a, y, d), at(i), at(i + 1), color));
-}
-
-const socket = (out: Faces, m: Space, a: number, y: number) => { out.box(m, a - 0.04, a + 0.04, y - 0.06, y + 0.06, 0, 0.012, WHITE); out.plate(m, a - 0.012, a + 0.012, y - 0.02, y + 0.02, 0.014, '#8d8f8f'); };
 
 // ---------- storeys
 
-interface Storey {
-  walls: Finish;
-  /** The wall with the window, if it is another. */
-  front?: Finish;
-  /** Front to back, on the left and on the right. */
-  doors: Record<'left' | 'right', [Door, Door]>;
-}
-const YELLOW = '#c9b684', OCHRE = '#ad8f58';
-const WOOD = '#6d3627', CRIMSON = '#5a1f1b';
-const PLAIN: Door = { leaf: '#e4ddcc', frame: WHITE, look: 'panels' };
-const STOREYS: Storey[] = [
-  {
-    walls: { color: '#cfbc93' },
-    doors: {
-      left: [{ leaf: WOOD, frame: WHITE, look: 'glass' }, { leaf: '#e3dccb', frame: WHITE, look: 'panels' }],
-      right: [{ leaf: '#e6e0d0', frame: WHITE, look: 'panels' }, { leaf: '#ded6c2', frame: WHITE, look: 'panels' }],
-    },
-  },
-  {
-    walls: TILES,
-    doors: {
-      left: [{ leaf: CRIMSON, frame: '#4a1c19' }, { leaf: CRIMSON, frame: '#e2ddd2', look: 'glass' }],
-      right: [{ leaf: '#8d918f', frame: '#3a2724', look: 'panels' }, { leaf: '#a77f27', frame: '#8f6c22', look: 'panels', grille: '#d8c078' }],
-    },
-  },
-  { walls: { color: YELLOW }, doors: { left: [PLAIN, PLAIN], right: [PLAIN, PLAIN] } },
-  {
-    walls: { color: YELLOW }, front: { color: '#a59c8b', tile: { w: 0.6, h: 0.36, grout: '#bdb4a1', grain: '#958b79' } },
-    doors: { left: [PLAIN, PLAIN], right: [PLAIN, PLAIN] },
-  },
-];
-
-/** The walls of the stairs that lead up from each storey: beside the first flight, given v, around the landing, and beside the second. */
-const STAIRS: { first(v: number): Finish; turn: Finish; second: Finish }[] = [
-  { first: () => ({ color: GREY }), turn: TILES, second: TILES },
-  { first: (v) => (v > landing + 0.5 ? TILES : { color: OCHRE }), turn: { color: OCHRE }, second: { color: '#bba36e' } },
-  { first: () => ({ color: YELLOW }), turn: { color: '#c6ad6a' }, second: { color: YELLOW } },
-  { first: () => ({ color: YELLOW }), turn: { color: '#b9b3a4' }, second: { color: '#b9b3a4' } },
-];
-
-/** The hall of a storey. @param real whether there are flats behind its doors: then they are left out here, with a hole for each */
-function hall(k: number, faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[], real = false) {
-  const y = floorOf(k), top = y + room, { walls, front: frontWall = walls, doors } = STOREYS[k], wallV = k ? front : gateWall;
-
-  floor(faces, -half, half, stairs, wallV, y);
+/** The hall of a storey, with a hole for each door that opens. */
+function hall(building: number, k: number, look: Look, faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[]) {
+  const y = floorOf(k), top = y + room, walls = look.walls[k], wallV = k ? front : gateWall;
+  floor(faces, -half, half, stairs, wallV, y, look.floor);
   ceiling(faces, stairs, wallV, top);
   for (const s of [-1, 1]) {
-    const m = wallOf(s), [a0, a1] = along(s, stairs, wallV), list = s < 0 ? doors.left : doors.right;
-    const at = (real ? REAL : DOORS).map((v) => (s < 0 ? -v : v)), edges = [a0, ...at.flatMap((a) => [a - DOOR.w / 2, a + DOOR.w / 2]).sort((a, b) => a - b), a1];
-    for (let i = 0; i < edges.length; i += 2) skirting(faces, m, edges[i], edges[i + 1], y);
-    if (!real) { wall(faces, m, a0, a1, y, top, walls, [], [s * stairs, y]); at.forEach((a, i) => door(faces, m, a, y, list[i])); continue; }
-    const w = OPENING.half, cuts = [a0, ...at.flatMap((a) => [a - w, a + w]).sort((a, b) => a - b), a1];
-    cuts.slice(1).forEach((c, i) => wall(faces, m, cuts[i], c, i % 2 ? y + OPENING.height : y, top, walls, [], [s * stairs, y]));
-    at.forEach((a, i) => { // the frame fills the hole up to the size of a door, through the whole wall
-      const { frame } = list[i], h = y + OPENING.height, p = DOOR.w / 2 - 0.055;
-      for (const [l, r] of [[a - w, a - p], [a + p, a + w]]) faces.box(m, l, r, y, h, -0.13, 0.05, frame, true);
-      faces.box(m, a - w, a + w, h - 0.075, h, -0.13, 0.05, frame, true);
-    });
+    const m = wallOf(s), [a0, a1] = along(s, stairs, wallV), o: [number, number] = [s * stairs, y], w = DOOR.half;
+    const doors = [0, 1, 2, 3].filter((f) => sideOf(f) === s).map((f) => ({ door: doorOf(building, k * PER_STOREY + f), a: s * doorAt(f) })).sort((p, q) => p.a - q.a);
+    const piece = (l: number, r: number) => { wall(faces, m, l, r, y, top, walls, [], o); dado(faces, m, l, r, y, walls); skirting(faces, m, l, r, y); };
+    let at = a0;
+    for (const { door, a } of doors) {
+      const open = enterable(door), its = lookOf(door);
+      piece(at, a - w);
+      wall(faces, m, a - w, a + w, y + (open ? DOOR.height : 0), top, walls, [], o);
+      if (open) doorFrame(faces, m, a, y, its.frame, -0.13, true); else lockedDoor(faces, m, a, y, its); // the frame goes through the whole wall
+      doorPlate(faces, m, a, y, door);
+      at = a + w;
+    }
+    piece(at, a1);
   }
   (k === last ? plafond : lamp)(solid, glow, lamps, 0, top, (stairs + wallV) / 2);
 
@@ -249,7 +172,8 @@ function hall(k: number, faces: Faces, solid: THREE.BufferGeometry[], glow: THRE
   const inner = facingIn(wallV);
   if (k) {
     const hole = WINDOWS[k - 1], { half: w, y0, y1 } = hole;
-    wall(faces, inner, -half, half, y, top, frontWall, [hole]);
+    wall(faces, inner, -half, half, y, top, walls, [hole]);
+    dado(faces, inner, -half, half, y, walls);
     skirting(faces, inner, -half, half, y);
     // The way through the wall, plastered white, and what is at its far end.
     faces.quad([-w, y0, outer], [w, y0, outer], [w, y0, wallV], [-w, y0, wallV], '#dcdfdf');
@@ -261,18 +185,20 @@ function hall(k: number, faces: Faces, solid: THREE.BufferGeometry[], glow: THRE
   } else {
     const g = gate.half, h = y + gate.height;
     wall(faces, inner, -half, half, y, top, walls, [{ half: g, y0: y, y1: h }]);
-    for (const s of [-1, 1]) skirting(faces, inner, s < 0 ? -half : g, s < 0 ? -g : half, y);
-    faces.quad([-g, y, end], [g, y, end], [g, y, wallV], [-g, y, wallV], SLAB);
+    for (const s of [-1, 1]) { const [l, r] = s < 0 ? [-half, -g] : [g, half]; dado(faces, inner, l, r, y, walls); skirting(faces, inner, l, r, y); }
+    faces.quad([-g, y, end], [g, y, end], [g, y, wallV], [-g, y, wallV], look.floor[0]);
     faces.quad([-g, h, wallV], [g, h, wallV], [g, h, end], [-g, h, end], CEILING);
     faces.quad([-g, y, end], [-g, y, wallV], [-g, h, wallV], [-g, h, end], '#b9ab8a');
     faces.quad([g, y, wallV], [g, y, end], [g, h, end], [g, h, wallV], '#b9ab8a');
     for (const l of LEAVES) leaf(faces, l, y);
-    for (const s of [-1, 1]) { const [a0, a1] = along(s, front - 0.3, front); faces.box(wallOf(s), a0, a1, y, top, 0, 0.035, walls.color); faces.box(wallOf(s), a0, a1, y, y + 0.09, 0, 0.05, SKIRT); } // it carries the wall upstairs
+    for (const s of [-1, 1]) { const [l, r] = along(s, front - 0.27, front); faces.box(wallOf(s), l, r, y, top, 0, 0.035, walls.low ?? walls.color); faces.box(wallOf(s), l, r, y, y + 0.09, 0, 0.05, SKIRT); } // it carries the wall upstairs
   }
 
   // The end of the wall between the flights: under the stairs it goes on to the left, with the store room behind it.
-  wall(faces, facingOut(stairs), k ? -mid : -half, mid, y, top, walls);
-  if (!k) skirting(faces, facingOut(stairs), -half + 0.86, mid, y);
+  const core = facingOut(stairs), l = k ? -mid : -half;
+  wall(faces, core, l, mid, y, top, walls);
+  dado(faces, core, l, mid, y, walls);
+  if (!k) skirting(faces, core, -half + 0.86, mid, y);
 }
 
 /** Two panes in a metal frame, hinged at the top and pushed open. */
@@ -294,59 +220,65 @@ const UP = Array.from({ length: steps - 1 }, (_, i) => ({ v0: stairs - (i + 1) *
 const BACK = Array.from({ length: steps - 1 }, (_, i) => ({ v0: landing + i * tread, v1: landing + (i + 1) * tread, h: 1 + (i + 1) / steps }));
 
 /** Up from a storey on the right, across the landing, and back on the left. */
-function stairwell(k: number, faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[]) {
-  const y = floorOf(k), rise = riseOf(k), rest = y + rise, open = k === last, next = floorOf(k + 1), { first, turn, second } = STAIRS[k], over = open ? TOWER.ceiling : next + riseOf(k + 1) - 0.12;
-  flight(faces, mid, half, stairs, -1, y, k > 0, rise / steps);
-  flight(faces, -half, -mid, landing, 1, rest, k > 0, rise / steps);
-  floor(faces, -half, half, back, landing, rest);
+function stairwell(k: number, { floor: stone, steps: step, first: firsts, second: seconds, walls }: Look, faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[]) {
+  const y = floorOf(k), rise = riseOf(k), rest = y + rise, open = k === last, next = floorOf(k + 1), first = firsts[k], second = seconds[k], over = open ? TOWER.ceiling : next + riseOf(k + 1) - 0.12;
+  flight(faces, mid, half, stairs, -1, y, k > 0, rise / steps, step);
+  flight(faces, -half, -mid, landing, 1, rest, k > 0, rise / steps, step);
+  floor(faces, -half, half, back, landing, rest, stone);
   if (k) faces.quad([-half, rest - 0.12, back], [half, rest - 0.12, back], [half, rest - 0.12, landing], [-half, rest - 0.12, landing], CEILING);
 
   // The edge of the floor above, as seen from the stairs. On the right of the top storey the parapet has it.
   wall(faces, facingIn(stairs), mid, half, y + room, next - rise / steps, second); // up to the last step
-  if (!open) wall(faces, facingIn(stairs), -half, -mid, y + room, next, first(stairs));
+  if (!open) wall(faces, facingIn(stairs), -half, -mid, y + room, next, first);
 
   /** The wall beside a flight, from its steps to the same flight a storey higher. `s` is 1 where a plane runs along v, -1 where it runs back. */
-  const beside = (m: Space, s: number, list: typeof UP, finish: (v: number) => Finish, parapetOnly = false) => {
+  const beside = (m: Space, s: number, list: typeof UP, finish: Finish, parapetOnly = false) => {
     for (const { v0, v1, h } of list) {
-      const e = 0.002, [a0, a1] = s > 0 ? [v0 - e, v1 + e] : [-v1 - e, -v0 + e], low = y + h * rise - GAP, f = finish((v0 + v1) / 2);
-      if (parapetOnly) faces.quad(m(a0, low, 0), m(a1, low, 0), m(a1, parapetAt(s * a1), 0), m(a0, parapetAt(s * a0), 0), f.color);
-      else wall(faces, m, a0, a1, low, open ? TOWER.ceiling : next + h * riseOf(k + 1) - GAP, f, [], [s * stairs, y]);
+      const e = 0.002, [a0, a1] = s > 0 ? [v0 - e, v1 + e] : [-v1 - e, -v0 + e], low = y + h * rise - GAP;
+      if (parapetOnly) faces.quad(m(a0, low, 0), m(a1, low, 0), m(a1, parapetAt(s * a1), 0), m(a0, parapetAt(s * a0), 0), finish.color);
+      else wall(faces, m, a0, a1, low, open ? TOWER.ceiling : next + h * riseOf(k + 1) - GAP, finish, [], [s * stairs, y]);
     }
+    if (!finish.low || parapetOnly) return;
+    // The other colour follows the steps.
+    const [p, q] = [list[0], list.at(-1)!], up = p.v1 > q.v1, va = up ? p.v1 : p.v0, vb = up ? q.v0 : q.v1, ya = y + (p.h - 1 / steps) * rise, yb = y + q.h * rise, c = (v: number, h: number, d: number) => m(s * v, h, d);
+    const strip = (lo: number, hi: number, d: number, color: string) => { const f = [c(va, ya + lo, d), c(vb, yb + lo, d), c(vb, yb + hi, d), c(va, ya + hi, d)] as const; if (s * (vb - va) > 0) faces.quad(f[0], f[1], f[2], f[3], color); else faces.quad(f[1], f[0], f[3], f[2], color); };
+    strip(-0.02, LOW, 0.004, finish.low); strip(LOW, LOW + 0.03, 0.005, WHITE);
   };
   const midLeft: Space = (a, h, d) => [-mid - d, h, a], midRight: Space = (a, h, d) => [mid + d, h, -a];
   beside(rightWall, 1, UP, first);
-  beside(leftWall, -1, BACK, () => second);
+  beside(leftWall, -1, BACK, second);
   beside(midRight, -1, UP, first, open);
-  beside(midLeft, 1, BACK, () => second, open);
-  wall(faces, facingIn(landing), -mid, mid, rest, open ? parapetAt(landing) : over, turn);
+  beside(midLeft, 1, BACK, second, open);
+  wall(faces, facingIn(landing), -mid, mid, rest, open ? parapetAt(landing) : over, second);
   const inward = facingOut(back);
-  wall(faces, inward, -half, half, rest, over, turn);
+  wall(faces, inward, -half, half, rest, over, second);
+  dado(faces, inward, -half, half, rest, second);
   skirting(faces, inward, -half, half, rest);
-  for (const s of [-1, 1]) { const [a0, a1] = along(s, back, landing); wall(faces, wallOf(s), a0, a1, rest, over, turn, [], [s * stairs, y]); skirting(faces, wallOf(s), a0, a1, rest); }
+  for (const s of [-1, 1]) { const [a0, a1] = along(s, back, landing); wall(faces, wallOf(s), a0, a1, rest, over, second, [], [s * stairs, y]); dado(faces, wallOf(s), a0, a1, rest, second); skirting(faces, wallOf(s), a0, a1, rest); }
   wallLamp(solid, glow, lamps, open ? 0 : (half + mid) / 2, rest + 2.05, back);
-  if (open) ledge(faces);
+  if (open) ledge(faces, walls[last].color);
 }
 
 /** Where the stairs come up to the roof: bare walls, a lamp, and a doorway without a door. */
-function tower(faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[]) {
-  const y = floorOf(attic), { inner, front: out, ceiling: top, door: { half: g, height } } = TOWER, h = y + height, bare: Finish = { color: '#b9b3a4' }, wood = '#6f7a80';
-  floor(faces, -half, half, stairs, inner, y);
+function tower({ floor: stone }: Look, faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[], lot: () => number) {
+  const y = floorOf(attic), { inner, front: out, ceiling: top, door: { half: g, height } } = TOWER, h = y + height, bare: Finish = { color: '#b9b3a4' }, iron = '#6f7a80';
+  floor(faces, -half, half, stairs, inner, y, stone);
   ceiling(faces, back, inner, top);
   for (const s of [-1, 1]) { const [a0, a1] = along(s, stairs, inner); wall(faces, wallOf(s), a0, a1, y, top, bare); skirting(faces, wallOf(s), a0, a1, y); }
   wall(faces, facingIn(inner), -half, half, y, top, bare, [{ half: g, y0: y, y1: h }]);
-  faces.quad([-g, y, out], [g, y, out], [g, y, inner], [-g, y, inner], SLAB);
+  faces.quad([-g, y, out], [g, y, out], [g, y, inner], [-g, y, inner], stone[0]);
   faces.quad([-g, h, inner], [g, h, inner], [g, h, out], [-g, h, out], CEILING);
   faces.quad([-g, y, out], [-g, y, inner], [-g, h, inner], [-g, h, out], '#a7a194');
   faces.quad([g, y, inner], [g, y, out], [g, h, out], [g, h, inner], '#a7a194');
   // The iron door lies on the wall where it was kicked in.
-  faces.box((a, b, d) => [half - 0.05 - d - (b - y) * 0.09, b, a], stairs + 0.25, stairs + 1.05, y + 0.005, y + 1.95, 0, 0.04, wood, true);
-  spot(faces, facingOut(back), 0.4, top - 1, 0.006, '#938b7e', [0.4, 0.2, 0.5, 0.3, 0.36, 0.25, 0.44], 1.3);
+  faces.box((a, b, d) => [half - 0.05 - d - (b - y) * 0.09, b, a], stairs + 0.25, stairs + 1.05, y + 0.005, y + 1.95, 0, 0.04, iron, true);
+  spot(faces, facingOut(back), lot() - 0.5, top - 1, 0.006, BARE[1], 0.4, lot, 1.3);
   lamp(solid, glow, lamps, 0, top, 0.6);
 }
 
 /** The parapet of the tower: across its right half, and down along the last flight. */
-function ledge(out: Faces) {
-  const y = floorOf(attic), h = y + parapet.height, v = stairs + parapet.thick, { color } = STOREYS[last].walls, cap = '#d2bd88';
+function ledge(out: Faces, color: string) {
+  const y = floorOf(attic), h = y + parapet.height, v = stairs + parapet.thick, cap = '#d2bd88';
   out.plate(facingOut(v), -mid, half, y, h, 0, '#d8c899');
   skirting(out, facingOut(v), -mid, half, y);
   out.plate(facingIn(stairs), -half, -mid, sky, h, 0, color);
@@ -365,126 +297,80 @@ function leaf(out: Faces, { u0, v0, u1, v1 }: (typeof LEAVES)[number], y: number
   for (let i = 1; i < 7; i++) { const a = (long * i) / 7; out.box(m, a - 0.008, a + 0.008, 0.06, h - 0.03, -0.008, 0.008, GRILLE, true); }
 }
 
-/** What people have put on the floors and walls. */
-/** @param at where the doors are  @param real whether they can open: then nothing hangs on them */
-function belongings(faces: Faces, solid: THREE.BufferGeometry[], at = DOORS, real = false) {
-  // Ground floor: the store room with the notice board over its door.
-  const y = floorOf(0), store = facingOut(stairs), a = -half + 0.43;
-  const w = 0.4, h = 1.55;
+/** What people have put on the floors and walls, and what time did to them. */
+function belongings(building: number, faces: Faces, lot: () => number) {
+  const shuffled = <T>(list: readonly T[]) => list.map((x) => [lot(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x), chance = (p: number) => lot() < p;
+  const put = (thing: Thing, m: Space, a: number, y: number) => thing(faces, m, a, y, lot);
+  // Ground floor: the store room under the stairs, with a sign over its door.
+  const y = floorOf(0), store = facingOut(stairs), a = -half + 0.46, w = 0.4, h = 1.55;
   faces.box(store, a - w - 0.03, a + w + 0.03, y, y + h + 0.03, 0, 0.02, WHITE);
   for (const [b, c] of [[0.12, 0.62], [0.72, 1.02], [1.1, 1.46]]) for (const s of [-1, 1]) faces.box(store, a + s * 0.19 - 0.14, a + s * 0.19 + 0.14, y + b, y + c, 0.02, 0.034, '#f4f2ec');
   faces.box(store, a + w - 0.09, a + w - 0.02, y + 0.78, y + 0.81, 0.02, 0.06, '#55585a');
-  faces.box(store, a - w, a + w, y + 1.62, y + 2.2, 0, 0.03, '#d9d6cc');
-  faces.plate(store, a - w + 0.03, a + w - 0.03, y + 1.65, y + 2.17, 0.032, '#17181a');
-  faces.plate(store, a - 0.33, a - 0.07, y + 1.96, y + 2.12, 0.036, '#e3c63f');
-  faces.plate(store, a - 0.33, a - 0.09, y + 1.72, y + 1.9, 0.036, '#e9e9e4');
-  socket(faces, store, -mid - 0.22, y + 0.45);
-  socket(faces, store, -mid - 0.22, y + 1.3);
-
-  // Towards the gate: the meters on the left; pictures and the extinguisher on the right; a plant on either side.
-  const meters = -(stairs + 4.15);
-  faces.box(leftWall, meters - 0.32, meters + 0.32, y + 1.02, y + 1.62, 0, 0.05, '#dfe1df');
-  faces.box(leftWall, meters - 0.27, meters + 0.27, y + 1.07, y + 1.57, 0.05, 0.062, '#eceeec');
-  for (const s of [-1, 1]) for (const b of [1.2, 1.42]) faces.plate(leftWall, meters + s * 0.13 - 0.05, meters + s * 0.13 + 0.05, y + b, y + b + 0.015, 0.064, '#8a8d8d');
-  const palm = stairs + 3.8, field = stairs + 4.55, red = stairs + 4.2;
-  faces.box(rightWall, palm - 0.32, palm + 0.32, y + 1.55, y + 2.05, 0, 0.03, '#e8e8e4');
-  for (let i = 0; i < 7; i++) { const t = (i / 6 - 0.5) * 2.2; faces.tri(rightWall(palm - 0.04, y + 1.64, 0.033), rightWall(palm + 0.04 + Math.sin(t) * 0.25, y + 1.67 + Math.cos(t) * 0.28, 0.033), rightWall(palm + Math.sin(t) * 0.28, y + 1.7 + Math.cos(t) * 0.31, 0.033), '#22272b'); }
-  faces.box(rightWall, field - 0.29, field + 0.29, y + 1.36, y + 1.8, 0, 0.03, '#d8d6c8');
-  faces.plate(rightWall, field - 0.26, field + 0.26, y + 1.39, y + 1.54, 0.032, '#8a9a45');
-  faces.plate(rightWall, field - 0.26, field + 0.26, y + 1.54, y + 1.77, 0.032, '#cfdce0');
-  faces.plate(rightWall, field - 0.02, field + 0.18, y + 1.5, y + 1.7, 0.034, '#4d6b2f');
-  for (const s of [-1, 1]) socket(faces, wallOf(s), s * (front + 0.14), y + 1.1);
-  extinguisher(solid, half - 0.1, y + 1.18, red);
-  solid.push(
-    ...plant(half - 0.26, y, gateWall - 0.95, { size: 1.5, leaves: 16 }), ...plant(-half + 0.24, y, stairs + 4.35, { size: 1.4, pot: '#2b3540', leaf: '#35602c', leaves: 16 }),
-  );
-  mat(faces, 0, gateWall - 0.42, y, 0.62, 0.38, '#a5232a', '#e9d9c9');
-  at.forEach((v, i) => {
-    for (const s of [-1, 1]) mat(faces, s * (half - 0.28), v, y, 0.36, 0.62, i ? '#245a35' : '#1f5230');
-    if (real) return;
-    stocking(faces, leftWall, -v, y + 1.72, i ? '#a8763c' : '#c9a66b');
-    stocking(faces, rightWall, v, y + 1.7, '#b57a45');
-  });
-  // The landing: a pot in the corner.
-  solid.push(...plant(half - 0.24, y + rise, back + 0.24, { size: 1.5, pot: '#23262b', leaf: '#2c5127', leaves: 18 }));
-
-  // First floor.
-  const z = floorOf(1), inner = facingIn(front);
-  mat(faces, half - 0.3, at[0], z, 0.4, 0.62, '#1f5c62');
-  mat(faces, -half + 0.3, at[1], z, 0.4, 0.66, '#1a1b1d', '#d9d6cc');
-  faces.box(inner, half - 0.48, half - 0.24, z + 0.3, z + 0.56, 0, 0.015, '#8d9396');
-  faces.plate(inner, half - 0.46, half - 0.26, z + 0.32, z + 0.54, 0.017, '#1d2733');
-  socket(faces, rightWall, stairs + 0.28, z + 1.25);
-  const pot: Triple = [0.05, z + win.sill, front + 0.09];
-  solid.push(tube(0.075, 0.055, 0.12, '#c9c6bd', { p: [pot[0], pot[1] + 0.06, pot[2]], seg: 7 }));
-  for (let i = 0; i < 7; i++) solid.push(ball(0.04, i % 3 ? '#c4202c' : '#3f6b2f', { p: [pot[0] + Math.sin(i * 2.4) * 0.075, pot[1] + 0.17 + (i % 3) * 0.04, pot[2] + Math.cos(i * 2.4) * 0.06], detail: 0 }));
-  // A thin pipe down the wall beside the stairs.
-  const [p0, p1] = [-(stairs + 0.05), -(landing + 0.55)];
-  faces.quad(leftWall(p0, z + 2.02, 0.012), leftWall(p1, z + 0.95, 0.012), leftWall(p1, z + 0.98, 0.012), leftWall(p0, z + 2.05, 0.012), '#e4e6e4');
-
-  // Second floor.
-  const x = floorOf(2), green = '#1f6a5e', maroon = '#6a2222';
-  extinguisher(solid, 0.12, x + 1.08, front - 0.1);
-  faces.plate(facingIn(front), 0.62, 0.8, x + 1.2, x + 1.45, 0.006, '#efeee8');
-  socket(faces, facingIn(front), -0.75, x + 1.1);
-  socket(faces, facingOut(stairs), 0, x + 1.2);
-  socket(faces, facingOut(stairs), 0, x + 0.4);
-  socket(faces, rightWall, stairs + 0.28, x + 1.2);
-  mat(faces, half - 0.3, at[0], x, 0.4, 0.62, '#b0201f');
-  mat(faces, half - 0.3, at[1], x, 0.44, 0.68, maroon);
-  faces.box((a, h, e) => [half - 0.3 + a, x + h, at[1] + e], -0.16, 0.16, 0.018, 0.021, -0.27, 0.27, green);
-  if (!real) wreath(solid, rightWall, at[1], x + 1.55);
-  if (!real) for (let i = 0; i < 14; i++) solid.push(ball(0.035 + 0.012 * (i % 2), i % 5 === 4 ? '#c9a13a' : '#b3121f', { p: rightWall(at[1] - DOOR.w / 2 - 0.01 + 0.02 * Math.sin(i * 2), x + 2.02 - i * 0.06, 0.1), detail: 0 }));
-
-  // Third floor.
-  const t = floorOf(last), wood = facingIn(front), low = floorOf(last - 1) + rise;
-  for (const u of [-0.22, -0.5]) solid.push(...plant(u, t, front - 0.2, { size: 0.85, pot: '#1d1f22', leaf: '#33522b', leaves: 9 }));
-  faces.box(wood, 0.92, 1.16, t + 0.28, t + 0.5, 0, 0.012, '#d9d6cc');
-  socket(faces, wood, -half + 0.12, t + 1.15);
-  mat(faces, half - 0.3, at[1], t, 0.42, 0.7, '#a01a24');
-  mat(faces, -half + 0.3, at[1], t, 0.42, 0.66, '#c8641f', '#2a1c14');
-  mat(faces, -half + 0.3, at[0], t, 0.4, 0.62, '#3a2620');
-  for (const e of [-0.2, 0, 0.2]) faces.box((a, h, d) => [-half + 0.3 + a, t + h, at[0] + e + d], -0.19, 0.19, 0.018, 0.02, -0.035, 0.035, '#7a4a34');
-  if (!real) for (const v of at) wreath(solid, leftWall, -v, t + 1.58);
-  if (!real) faces.box(rightWall, at[0] - 0.1, at[0] + 0.3, t + 0.72, t + 1.14, 0.09, 0.15, '#39434c');
-  for (const s of [-1, 1]) socket(faces, wallOf(s), s * (stairs + 0.3), t + 1.2);
-  const across = stairs + parapet.thick, a0 = floorOf(attic), h1 = a0 + parapet.height;
-  socket(faces, facingOut(across), -mid + 0.12, a0 + 0.85);
-  socket(faces, facingOut(across), -mid + 0.12, a0 + 0.32);
-  faces.box(facingOut(across), half - 0.46, half - 0.08, h1 - 0.32, h1 + 0.012, 0, 0.015, '#1f4d9c'); // a towel
-  faces.box(plain, half - 0.46, half - 0.08, h1, h1 + 0.014, stairs, across, '#1f4d9c');
-  faces.box(facingIn(stairs), -half + 0.08, -half + 0.46, h1 - 0.24, h1 + 0.012, 0, 0.015, '#1f4d9c');
-  // A hatch in the ceiling that has seen better days, and where the paint came off.
+  if (chance(0.6)) { faces.box(store, a - w, a + w, y + 1.62, y + 2.2, 0, 0.03, '#d9d6cc'); faces.plate(store, a - w + 0.03, a + w - 0.03, y + 1.65, y + 2.17, 0.032, '#17181a'); faces.plate(store, a - 0.33, a - 0.07, y + 1.96, y + 2.12, 0.036, '#e3c63f'); faces.plate(store, a - 0.33, a - 0.09, y + 1.72, y + 1.9, 0.036, '#e9e9e4'); }
+  socket(faces, store, -mid - 0.24, y + 0.45);
+  // Along the walls to the gate. What a building cannot do without comes first.
+  const free = doorAt(0) + DOOR.half + 0.12, until = 5.3, queue = [...shuffled(FIRST), ...shuffled(ALONG).slice(0, 5)], at = [free, free];
+  for (const [i, [thing, wide]] of queue.entries()) {
+    const s = at[0] + wide < until && (i % 2 === 0 || at[1] + wide >= until) ? 0 : 1;
+    if (at[s] + wide >= until) continue;
+    put(thing, wallOf(s ? 1 : -1), (s ? 1 : -1) * (at[s] + wide / 2), y);
+    at[s] += wide + 0.08 + lot() * 0.25;
+  }
+  mat(faces, (lot() - 0.5) * 0.3, gateWall - 0.42, y, 0.8, 0.45, lot);
+  for (let k = 0; k <= last; k++) {
+    const z = floorOf(k), inner = facingIn(front), rest = z + riseOf(k);
+    for (let f = 0; f < PER_STOREY; f++) {
+      const s = sideOf(f), door = doorOf(building, k * PER_STOREY + f);
+      if (chance(0.7)) mat(faces, s * (half - 0.29), doorAt(f), z, 0.38, 0.62 + lot() * 0.1, lot);
+      if (!enterable(door) && chance(0.2)) festive(faces, wallOf(s), s * doorAt(f), z, lot);
+    }
+    for (const s of [-1, 1]) {
+      const m = wallOf(s);
+      if (chance(0.62)) put(BETWEEN[Math.floor(lot() * BETWEEN.length)], m, s * (doorAt(0) + doorAt(2)) / 2, z); else socket(faces, m, s * (doorAt(0) + doorAt(2)) / 2, z + 1.15);
+      if (k && chance(0.4)) put(NARROW[Math.floor(lot() * NARROW.length)], m, s * (front - 0.16), z);
+      if (chance(0.3)) put(picture, m, s * (back + 0.6), rest);
+    }
+    if (k) {
+      const things = shuffled(UNDER).slice(0, 1 + Math.floor(lot() * 3)); let u = -half + 0.45 + lot() * 0.3;
+      for (const thing of things) { put(thing, inner, u, z); u += 0.62 + lot() * 0.4; }
+      if (chance(0.5)) pot(faces, plain, (lot() - 0.5) * 1.6, z + win.sill, front + 0.1, 0.55, lot);
+    }
+    if (chance(0.6)) pot(faces, plain, (chance(0.5) ? 1 : -1) * (half - 0.24), rest, back + 0.24, 1.1 + lot() * 0.7, lot);
+    if (chance(0.25)) put(extinguisher, facingOut(back), (lot() - 0.5) * 1.2, rest);
+    // Where the paint came off, and where someone did not get away.
+    for (let i = 0; i < 3; i++) if (chance(0.55)) { const s = chance(0.5) ? 1 : -1; if (chance(0.5)) spot(faces, wallOf(s), s * (back + 0.2 + lot() * 0.9), rest + 0.4 + lot() * 1.7, 0.007, BARE[i], 0.1 + lot() * 0.22, lot, 1.2); else spot(faces, facingOut(back), (lot() - 0.5) * 2.2, rest + 0.5 + lot() * 1.7, 0.007, BARE[i], 0.1 + lot() * 0.25, lot, 1.2); }
+    if (chance(0.3)) { const u = (lot() - 0.5) * 1.4, v = stairs + 0.6 + lot() * 2, lies: Space = (p, q, d) => [u + p, z + 0.006 + d, v - q]; spot(faces, lies, 0, 0, 0, BLOOD, 0.22 + lot() * 0.2, lot, 0.7); for (let i = 0; i < 4; i++) spot(faces, lies, (lot() - 0.5) * 0.9, (lot() - 0.5) * 0.9, 0.001, BLOOD, 0.03 + lot() * 0.06, lot); }
+  }
+  // A hatch in the ceiling that has seen better days.
   const up: Space = (u, v, d) => [u, sky - d, v];
-  spot(faces, up, half - 0.5, front - 0.42, 0.003, '#4a3a30', [0.5, 0.36, 0.44, 0.33, 0.42, 0.36, 0.4, 0.42, 0.52]);
-  faces.box(up, half - 0.78, half - 0.24, front - 0.66, front - 0.16, 0.003, 0.012, '#dfe2e0');
-  spot(faces, up, 0.25, front - 0.75, 0.004, '#b5a98f', [0.2, 0.13, 0.22, 0.12, 0.17, 0.11, 0.19]);
-  spot(faces, up, 0.55, front - 1.05, 0.004, '#bdb298', [0.09, 0.05, 0.1, 0.06, 0.08]);
-  const wallAt = facingOut(back);
-  bare(faces, wallAt, low, 0.005, '#b7b6b4', [[0.22, -0.62, -0.1], [0.34, -0.7, 0.12], [0.6, -0.66, 0.06], [0.85, -0.78, 0.2], [1.1, -0.74, 0.16], [1.35, -0.8, 0.48], [1.6, -0.72, 0.52], [1.8, -0.84, 0.7], [2.2, -0.78, 0.66],
-    [2.5, -0.9, 0.78], [2.8, -0.7, 0.6], [3.05, -0.82, 0.7], [3.3, -0.55, 0.42], [3.6, -0.66, 0.5], [3.98, -0.4, 0.3]]);
-  bare(faces, wallAt, low, 0.008, '#938b7e', [[2.35, -0.12, 0.02], [2.55, -0.3, 0.12], [2.75, -0.2, 0.05], [2.95, -0.42, 0.22], [3.2, -0.3, 0.1], [3.4, -0.48, 0.3], [3.65, -0.34, 0.16], [3.98, -0.28, 0.2]]);
-  bare(faces, wallAt, low, 0.008, '#9a9284', [[2.5, 0.42, 0.5], [2.65, 0.3, 0.72], [2.85, 0.44, 0.62], [3, 0.36, 0.68], [3.1, 0.5, 0.56]]);
-  spot(faces, wallAt, -0.02, low + 2.02, 0.01, '#8b8375', [0.075, 0.075, 0.075, 0.075, 0.075, 0.075, 0.075, 0.075]);
-  spot(faces, leftWall, -(landing + 0.9), low + 1.95, 0.005, '#a79c84', [0.07, 0.12, 0.06, 0.1, 0.08]);
+  spot(faces, up, half - 0.55, front - 0.5, 0.003, '#4a3a30', 0.4, lot);
+  faces.box(up, half - 0.8, half - 0.28, front - 0.72, front - 0.24, 0.003, 0.012, '#dfe2e0');
+  for (let i = 0; i < 2; i++) spot(faces, up, (lot() - 0.6) * 1.8, stairs + 0.4 + lot() * 2, 0.004, BARE[0], 0.1 + lot() * 0.15, lot);
 }
 
 /** What the colours stand for; all the others are plaster. */
-const MADE = {
-  tile: [TILE, SLAB, TREAD, RISER, WHITE, '#cfc8b4', '#e6e3da', '#c9c6bd', '#dfe1df', '#eceeec', '#e8e8e4'], concrete: [GROUT, JOINT, SKIRT, '#9a9284', '#938b7e', '#b7b6b4'],
-  metal: [GRILLE, '#8f9598', '#d8c078', '#d8d3c4', '#8d9396', '#55585a', '#8a8d8d'], paint: ['#a3191c', '#d9d6cc', '#39434c'],
-  wood: [WOOD, CRIMSON, '#e4ddcc', '#e3dccb', '#e6e0d0', '#ded6c2', '#8d918f', '#a77f27', '#a59c8b', '#4a1c19', '#3a2724', '#8f6c22', '#f4f2ec'],
-  cloth: ['#1f4d9c', '#a5232a', '#245a35', '#1f5230', '#1f5c62', '#1a1b1d', '#1f6a5e', '#6a2222', '#b0201f', '#a01a24', '#c8641f', '#3a2620', '#7a4a34', '#a8763c', '#c9a66b', '#b57a45'],
-  leaf: ['#3f6b2f', '#35602c', '#2c5127', '#33522b', '#23391f', '#b3121f', '#c4202c', '#a01822'], glass: ['#d5dddd', '#cfdce0', '#c9d3d6', '#1d2733', '#17181a'],
-} as const;
+const MADE: Record<string, string[]> = {
+  tile: [...FLOORS.flat(), ...STEPS.flat(), ...TILES.map((t) => t[0]), WHITE, '#cfc8b4', '#dfe1df', '#eceeec'], concrete: [...TILES.map((t) => t[1]), SKIRT, ...BARE],
+  metal: [GRILLE, '#8f9598', '#55585a'], paint: [...LOWS, '#6f7a80', '#d9d6cc', '#e3c63f'], wood: ['#f4f2ec'], glass: ['#d5dddd', '#17181a'],
+};
+for (const more of [DOOR_MADE, THINGS_MADE]) for (const [surface, list] of Object.entries(more)) (MADE[surface] ??= []).push(...list);
 
-const REACH = 7, WARM = '#ffe2b0', SIGHT = 45; // how far the light of a lamp reaches, and from where one can see into a hall
+/** The inside of a building, all in one piece. `glow` and `lamps` get where its light comes from, which is the same everywhere. */
+export const hallShape = (building: number, glow: THREE.BufferGeometry[] = [], lamps: Triple[] = []) => madeOf('plaster', MADE, () => {
+  const faces = new Faces(), solid: THREE.BufferGeometry[] = [], lot = seeded(building * 977 + 41), look = lookOfHall(lot);
+  for (let k = 0; k <= last; k++) { hall(building, k, look, faces, solid, glow, lamps); stairwell(k, look, faces, solid, glow, lamps); }
+  tower(look, faces, solid, glow, lamps, lot);
+  belongings(building, faces, lot);
+  return merge([faces.geometry(), ...solid]);
+});
+
+const REACH = 7, WARM = '#ffe2b0', SIGHT = 45, DOORS_SEEN = 26; // how far the light of a lamp reaches, and from where one can see into a hall and the doors in it
 
 /** What the game knows that changes how the inside looks. */
 export interface Indoors {
-  /** For every flat whether its door is open. */
+  /** For every door what it is. */
   doors: ArrayLike<number>;
-  /** Numbers of the drawers and doors in the flats that stand open. */
+  /** Numbers of the drawers and doors in the flats of the mission that stand open. */
   searched: readonly number[];
   /** 1 while there is power, 0 while there is none. */
   power: number;
@@ -492,10 +378,10 @@ export interface Indoors {
   outside: THREE.Color;
 }
 
-/** The inside of all buildings as it is seen, and its light. */
 /** A light that is carried around, in the world. */
 export interface Glow { at: Point; strength: number; reach: number }
 
+/** The inside of all buildings as it is seen, and its light. */
 export class Halls {
   /** One light for all lamps, at the one nearest to the player: every light costs time in every pixel of the game. */
   light = new THREE.PointLight(WARM, 0, REACH, 1.2);
@@ -503,41 +389,39 @@ export class Halls {
   bulbs = new THREE.MeshBasicMaterial({ color: WARM });
   /** The lamp that is on: in which building, where, and whether it is a candle. */
   at: { building: number; lamp: Triple; flame: boolean };
-  /** For each building what is seen from close by, and what closes its openings from further away. */
-  views: { site: Site; open: THREE.Group; shut: THREE.Mesh }[];
+  /** For each building what is seen from close by, and whether its openings are closed now, as they are from further away. */
+  views: { site: Site; open: THREE.Group; mesh: THREE.Mesh; shut: boolean }[];
+  /** From how far away one can see into a hall. */
+  sight = SIGHT;
+  #close: (building: number, gone: boolean) => void;
   flats: FlatView;
-  /** The front doors of flats that nobody can enter, by the number of the flat. */
-  shutDoors: THREE.Mesh[];
+  doors: DoorLeaves;
+  /** What all the other lamps of the halls give, which nobody stands close to. */
+  #lamp = { value: new THREE.Color(0) };
   #time = 0;
 
-  /** @param places a group for each building, in its own axes */
-  constructor(material: THREE.Material, places: THREE.Group[], shutShape: THREE.BufferGeometry) {
-    const glow: THREE.BufferGeometry[] = [], build = (real: boolean) => madeOf('plaster', MADE, () => {
-      const faces = new Faces(), solid: THREE.BufferGeometry[] = [], light: THREE.BufferGeometry[] = real ? [] : glow, lamps: Triple[] = real ? [] : this.lamps; // both have the same lamps
-      for (let k = 0; k <= last; k++) { hall(k, faces, solid, light, lamps, real); stairwell(k, faces, solid, light, lamps); }
-      tower(faces, solid, light, lamps);
-      belongings(faces, solid, real ? REAL : DOORS, real);
-      return merge([faces.geometry(), ...solid]);
-    });
-    const shape = build(false), entered = build(true), bulbs = merge(glow);
+  /** @param places a group for each building, in its own axes  @param panes what is in the windows of each  @param close takes away what closes the openings of a building, or brings it back */
+  constructor(places: THREE.Group[], panes: Cuts[], close: (building: number, gone: boolean) => void) {
+    this.#close = close;
+    const glow: THREE.BufferGeometry[] = [], material = surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.#lamp }), shapes = places.map((_, k) => lean(k ? hallShape(k) : hallShape(k, glow, this.lamps))), bulbs = merge(glow);
     this.views = places.map((place, k) => {
-      const open = new THREE.Group(), mesh = new THREE.Mesh(k === FLAT_SITE ? entered : shape, material), shut = new THREE.Mesh(shutShape, material);
+      const open = new THREE.Group(), mesh = sparse(new THREE.Mesh(shapes[k], material));
       mesh.receiveShadow = true; // nothing here has to cast one: no sun gets in
       open.add(mesh, new THREE.Mesh(bulbs, this.bulbs));
-      place.add(open, shut);
-      return { site: SITES[k], open, shut };
+      place.add(open);
+      return { site: SITES[k], open, mesh, shut: true };
     });
     this.at = { building: 0, lamp: this.lamps[0], flame: false };
-    const { open } = this.views[FLAT_SITE];
-    this.flats = new FlatView(open, material, this.bulbs);
-    this.shutDoors = Array.from({ length: FLATS }, (_, f) => {
-      const faces = new Faces(), s = sideOf(f), k = storeyOf(f), list = s < 0 ? STOREYS[k].doors.left : STOREYS[k].doors.right;
-      madeOf('plaster', MADE, () => door(faces, wallOf(s), s * doorAt(f), floorOf(k), list[isFront(f) ? 0 : 1]));
-      const mesh = new THREE.Mesh(faces.geometry(), material);
-      mesh.receiveShadow = true;
-      open.add(mesh);
-      return mesh;
-    });
+    this.flats = new FlatView(places, panes, this.bulbs);
+    this.doors = new DoorLeaves(surfaceMaterial({ reflect: 0.15, wear: INDOORS, lamp: this.#lamp }));
+  }
+
+  /** Its gate, its windows and the door on its roof all look to the front. From behind one sees into it through a flat at most. */
+  #seen({ y, toLocal }: Site, building: number, eye: Point, doors: ArrayLike<number>) {
+    const [u, v] = toLocal(eye.x, eye.z);
+    if (v > outer || (Math.abs(u) < SHELL.hw && v > -SHELL.hl && eye.y > y - 1)) return true;
+    for (let f = 0; f < PER_STOREY * PLAN.storeys; f++) if (doors[doorOf(building, f)]) return Math.hypot(u, v) < this.flats.reach + SHELL.hw;
+    return false;
   }
 
   /**
@@ -546,28 +430,35 @@ export class Halls {
    * @param dark how dark it is outside, from 0 to 1
    */
   update(dt: number, eye: Point, body: Point, dark: number, { doors, searched, power, outside }: Indoors, lantern: Glow | null = null) {
-    const away = ({ x, z }: Site, p: Point) => Math.hypot(p.x - x, p.z - z), out = power < 0.5;
+    const away = ({ x, z }: Site, p: Point) => Math.hypot(p.x - x, p.z - z), out = power < 0.5, near: number[] = [];
     this.#time += dt;
     let home = 0;
-    this.views.forEach(({ site, open, shut }, k) => {
-      open.visible = away(site, eye) < SIGHT;
-      shut.visible = !open.visible;
+    this.views.forEach((view, k) => {
+      const { site, open, mesh } = view, far = away(site, eye), show = far < this.sight && this.#seen(site, k, eye, doors);
+      open.visible = show;
+      if (show) {
+        const [u, v] = site.toLocal(eye.x, eye.z), inside = Math.abs(u) < SHELL.hw && Math.abs(v) < SHELL.hl && eye.y - site.y < TOWER.ceiling;
+        open.renderOrder = inside ? -1 : 1; // from outside the front hides most of it, so that comes first
+        see(mesh, inside ? 0 : Math.max(0, far - SHELL.hl));
+        if (far < DOORS_SEEN) near.push(k);
+      }
+      if (view.shut === show) { view.shut = !show; this.#close(k, show); }
       if (away(site, body) < away(SITES[home], body)) home = k;
     });
-    const real = SITES[FLAT_SITE], [eu, ev] = real.toLocal(eye.x, eye.z);
-    this.shutDoors.forEach((m, f) => { m.visible = !doors[f]; });
-    this.flats.update(dt, doors, searched, [eu, eye.y - real.y, ev], outside, power);
+    this.#lamp.value.set(WARM).multiplyScalar(power * (0.05 + 0.16 * dark));
+    this.flats.update(dt, doors, searched, eye, outside, power, dark);
+    this.doors.update(dt, doors, near);
     this.bulbs.color.set(out ? '#8fa6c4' : WARM).multiplyScalar(out ? 0.35 : 1);
 
     const { y, toLocal } = SITES[home], [u, v] = toLocal(body.x, body.z), h = body.y - y, a = Math.abs(u);
     const far = (l: Triple) => Math.hypot(l[0] - u, (l[1] - 1.2 - h) * 2, l[2] - v);
-    let near = this.lamps[0], best = Infinity, flame = false;
-    const inside = home === FLAT_SITE && a > half + 0.06;
-    for (const l of this.lamps) { const d = far(l) + (inside ? 9 : 0); if (d < best) { best = d; near = l; } }
-    if (home === FLAT_SITE) for (const [f, flat] of this.flats.flats) for (const { room: [a0, a1, v0, v1], bulb, candle } of flat.lights) {
-      const l = out ? candle : bulb, here = sideOf(f) === Math.sign(u) && a > a0 && a < a1 && v > v0 && v < v1; // through a wall it would light the wrong room
+    let lamp1 = this.lamps[0], best = Infinity, flame = false;
+    const inside = a > half + 0.06;
+    for (const l of this.lamps) { const d = far(l) + (inside ? 9 : 0); if (d < best) { best = d; lamp1 = l; } }
+    for (const { door, lit, lights } of this.flats.in(home)) if (lit || out) for (const { room: [a0, a1, v0, v1], bulb, candle } of lights) {
+      const l = out ? candle : bulb, here = sideOf(door) === Math.sign(u) && a > a0 && a < a1 && v > v0 && v < v1; // through a wall it would light the wrong room
       const d = Math.hypot(l[0] - u, (bulb[1] - 1.2 - h) * 2, l[2] - v) + (here ? 0 : 9);
-      if (d < best) { best = d; near = l; flame = out; }
+      if (d < best) { best = d; lamp1 = l; flame = out; }
     }
     // Someone's lantern outside, or something that burns, when no lamp is as close: the same light, or there would be one more for every pixel.
     if (lantern) {
@@ -575,17 +466,17 @@ export class Halls {
       if (d < 40 && (best > 6 || d < best)) {
         const { light } = this, { at, strength, reach } = lantern, t = this.#time, here = this.at.building < 0;
         light.intensity += ((here ? strength * (1 + Math.sin(t * 11) * 0.05 + Math.sin(t * 17.3) * 0.05) : 0) - light.intensity) * (1 - Math.exp(-dt * 14));
-        if (!here && light.intensity < 0.3) { this.at = { building: -1, lamp: near, flame: true }; light.color.set('#ff9a4a'); light.distance = reach; }
+        if (!here && light.intensity < 0.3) { this.at = { building: -1, lamp: lamp1, flame: true }; light.color.set('#ff9a4a'); light.distance = reach; }
         if (this.at.building < 0) { light.position.set(at.x, at.y, at.z); return; }
         light.position.fromArray(SITES[this.at.building].toWorld(...this.at.lamp));
         return;
       }
     }
     // It goes out before it moves, and stays out for whoever is far away.
-    const { at, light } = this, here = at.building === home && at.lamp === near && at.flame === flame, t = this.#time;
+    const { at, light } = this, here = at.building === home && at.lamp === lamp1 && at.flame === flame, t = this.#time;
     const strength = flame ? 2.5 + Math.sin(t * 11) * 0.22 + Math.sin(t * 17.3) * 0.18 + Math.sin(t * 5.1) * 0.25 : out ? 0.7 : 2.2 + 3.3 * dark, full = best < 30 ? strength : 0;
     light.intensity += ((here ? full : 0) - light.intensity) * (1 - Math.exp(-dt * 14));
-    if (!here && light.intensity < 0.3) { this.at = { building: home, lamp: near, flame }; light.distance = REACH; light.color.set(flame ? '#ff9a4a' : out ? '#9fb6d8' : WARM); }
+    if (!here && light.intensity < 0.3) { this.at = { building: home, lamp: lamp1, flame }; light.distance = REACH; light.color.set(flame ? '#ff9a4a' : out ? '#9fb6d8' : WARM); }
     else if (here && !flame) light.color.set(out ? '#9fb6d8' : WARM);
     if (this.at.building >= 0) light.position.fromArray(SITES[this.at.building].toWorld(...this.at.lamp));
   }

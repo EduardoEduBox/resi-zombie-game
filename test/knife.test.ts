@@ -10,7 +10,7 @@ import { TICK, type CutMessage, type ServerMessage } from '../src/sim/protocol.t
 import { FIRST, GUNS, KNIFE, ORDER, castCut, type Blow, type Hit } from '../src/sim/weapons.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 /** A player and a walker that stands still, this far away and in plain view. */
 function setup(distance: number) {

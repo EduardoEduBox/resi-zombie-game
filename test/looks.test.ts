@@ -8,7 +8,7 @@ import { look, shared, surfaceMaterial } from '../src/surfaces.ts';
 import type { ZombieType } from '../src/sim/types.ts';
 
 test('street lamps, barrels and manholes stand in the open, apart, and always in the same places', async () => {
-  const { nav, home } = await loadMap('condo.glb'), start = { x: nav.cellX(home), z: nav.cellZ(home) }, props = placeProps(nav, start);
+  const { nav, home } = loadMap(), start = { x: nav.cellX(home), z: nav.cellZ(home) }, props = placeProps(nav, start);
   assert.deepEqual(placeProps(nav, start), props);
   for (const [list, apart] of [[props.lamps, 17], [props.barrels, 24], [props.manholes, 22]] as const) {
     assert.ok(list.length > 8);

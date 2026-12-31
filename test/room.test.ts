@@ -16,7 +16,7 @@ import { FOG } from '../src/sim/fog.ts';
 import { RAIN } from '../src/sim/rain.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 /** A room without a network: messages end up in `inbox`, decoded unless they are snapshots. */
 function setup(names = ['Ana']) {

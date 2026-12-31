@@ -5,6 +5,7 @@ import { Pickups } from '../src/sim/pickups.ts';
 import { Acid } from '../src/sim/acid.ts';
 import { Rocks } from '../src/sim/rocks.ts';
 import { BALL, Ball } from '../src/sim/ball.ts';
+import { Doors } from '../src/sim/doors.ts';
 import { Grenades } from '../src/sim/grenades.ts';
 import { Fog } from '../src/sim/fog.ts';
 import { Rain } from '../src/sim/rain.ts';
@@ -52,6 +53,7 @@ export class Room implements Host {
   grenades: Grenades;
   ball: Ball;
   story: Story;
+  doors: Doors;
   storm: Storm;
   storyT = 0;              // seconds until everyone hears about the mission again
   fog = new Fog();
@@ -67,6 +69,7 @@ export class Room implements Host {
     this.rocks = new Rocks(this);
     this.grenades = new Grenades(this);
     this.ball = new Ball(this);
+    this.doors = new Doors(this);
     this.story = new Story(this, this);
     this.storm = new Storm(this, this.rain);
   }
@@ -91,6 +94,7 @@ export class Room implements Host {
     this.players.push(player);
     send({ t: 'joined', code: this.code, you: id, pickups: this.pickups.list.map(({ kind, ...p }) => ({ ...p, k: kind })) });
     send({ t: 'story', s: this.story.state });
+    send({ t: 'doors', list: this.doors.list });
     player.place(at, 'join');
     this.emit({ e: 'joined', name });
     this.rosterT = 0;
@@ -165,10 +169,11 @@ export class Room implements Host {
   }
 
   /** Whatever E is for where they stand. */
-  use(player: ServerPlayer, { n }: Untrusted<UseMessage>) {
+  use(player: ServerPlayer, { n, door }: Untrusted<UseMessage>) {
     if (this.over || player.helpless) return;
     player.idle = 0;
-    this.story.use(player, 1.35, typeof n === 'number' ? n : -1); // they see everything a little late
+    if (door) this.doors.use(player, 1.35);
+    else this.story.use(player, 1.35, typeof n === 'number' ? n : -1); // they see everything a little late
   }
 
   reward(to: HostPlayer, points: number) {
@@ -221,6 +226,7 @@ export class Room implements Host {
     this.fog.reset();
     this.rain.reset();
     this.horde.clear(); this.acid.clear(); this.rocks.clear(); this.grenades.clear(); this.ball.clear(); this.pickups.clear(); this.past.clear();
+    this.doors.clear();
     this.story.clear();
     this.storm.clear();
     this.waves.reset();
@@ -242,7 +248,7 @@ export class Room implements Host {
       this.fieldT = FIELD_EVERY;
       const alive = this.players.filter((p) => p.alive);
       const { bait } = this.story;
-      if (alive.length) this.world.nav.updateField([...alive, ...(bait ? [bait] : [])].map((p) => p.pos), FIELD_REACH);
+      if (alive.length) this.doors.lead([...alive, ...(bait ? [bait] : [])].map((p) => p.pos), FIELD_REACH);
     }
     if (this.over) { this.overT -= TICK; if (this.overT <= 0) this.#restart(); }
     else {
@@ -269,6 +275,7 @@ export class Room implements Host {
     if (this.events.length) { this.#say({ t: 'ev', at: time, ev: this.events }); this.events = []; }
     this.storyT -= TICK;
     if (this.story.dirty || (this.storyT <= 0 && this.story.lively)) { this.story.dirty = false; this.storyT = STORY_EVERY; this.#say({ t: 'story', s: this.story.state }); }
+    if (this.doors.dirty) { this.doors.dirty = false; this.#say({ t: 'doors', list: this.doors.list }); }
     this.rosterT -= TICK;
     if (this.rosterT <= 0) { this.rosterT = 1; this.#say({ t: 'roster', list: this.#roster, late: Math.round(this.late), began: this.began, fog: this.fog.event, rain: this.rain.event }); this.late = 0; }
     this.#all(encodeSnapshot({

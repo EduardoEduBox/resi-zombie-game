@@ -93,6 +93,7 @@
     <nav>
       <button type="button" class="item" id="play">Jogar sozinho</button>
       <button type="button" class="item" id="multi">Jogar online</button>
+      <button type="button" class="item" id="explore">Explorar o mapa</button>
       <button type="button" class="item" data-go="options">Opções</button>
       <button type="button" class="item" data-go="controls">Controles</button>
       <button type="button" class="item" data-go="credits">Créditos</button>
@@ -180,6 +181,7 @@
     <h2 class="online">Sala <span id="pauseCode"></span></h2>
     <p class="online">O jogo continua enquanto este menu está aberto.</p>
     <div class="row"><button id="resume" class="primary">Continuar</button><button id="quit"></button></div>
+    <div class="row" id="sky" hidden></div>
     <form class="settings" onsubmit="return false">
       <label><span>Sensibilidade <span class="mouse">do mouse</span><span class="thumb">do olhar</span></span><input type="range" name="sens" min="0.2" max="3" step="0.05"></label>
       <label><span>Campo de visão <output name="degrees"></output></span><input type="range" name="fov" min="40" max="100" step="1"></label>

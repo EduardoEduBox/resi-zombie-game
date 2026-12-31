@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHELL, SITES } from './sim/building.ts';
 import { CELL } from './sim/nav.ts';
 
 // The rain that is seen: drops in a box around the eye, splashes where they land, and the lightning that lights the sky.
@@ -13,7 +14,15 @@ const REACH = 20; // metres: beyond this the rain fades out
 const AROUND = 16; // metres: the side of the square around the eye that splashes
 const BEADS = 7; // droplets of one splash
 
-const STREAK_VERTEX = /* glsl */`
+/** No drop falls inside the building next to the eye, but one sees the rain through its windows. */
+const DRY = /* glsl */`
+  uniform vec4 shelter; uniform vec3 roofed;
+  float dry(vec3 p) {
+    p.xz -= shelter.xy;
+    vec2 at = abs(vec2(p.x * shelter.z - p.z * shelter.w, p.x * shelter.w + p.z * shelter.z));
+    return at.x < roofed.x && at.y < roofed.y && p.y < roofed.z ? 0.0 : 1.0;
+  }`;
+const STREAK_VERTEX = /* glsl */`${DRY}
   uniform vec3 eye, box, wind;
   uniform float time, amount, reach;
   attribute float end; attribute vec2 seed;
@@ -24,20 +33,21 @@ const STREAK_VERTEX = /* glsl */`
     vec3 q = p - box * floor((p - eye) / box + 0.5); // the same drop, always in the box around the eye
     vec3 w = q - normalize(v) * 0.04 * length(v) * end; // a streak: its head, and a fainter tail
     vec4 m = viewMatrix * vec4(w, 1.0);
-    vA = smoothstep(seed.y - 0.05, seed.y, amount) * smoothstep(reach, reach * 0.4, length(q.xz - eye.xz)) * smoothstep(0.3, 1.5, -m.z) * (1.0 - 0.6 * end);
+    vA = smoothstep(seed.y - 0.05, seed.y, amount) * smoothstep(reach, reach * 0.4, length(q.xz - eye.xz)) * smoothstep(0.3, 1.5, -m.z) * (1.0 - 0.6 * end) * dry(q);
     gl_Position = projectionMatrix * m;
   }`;
 /** Very low graphics: tiny blue blocks that fall straight down, all of them solid, so that they cost next to nothing. */
 const BLOCKS = 3500;
-const BLOCK_VERTEX = /* glsl */`
+const BLOCK_VERTEX = /* glsl */`${DRY}
   uniform vec3 eye, box;
   uniform float time, amount, reach, pixels;
   attribute vec2 seed;
   void main() {
     vec3 p = position * box - vec3(0.0, (9.0 + 4.0 * seed.x) * time, 0.0);
-    vec4 m = viewMatrix * vec4(p - box * floor((p - eye) / box + 0.5), 1.0); // always in the box around the eye
+    p -= box * floor((p - eye) / box + 0.5); // always in the box around the eye
+    vec4 m = viewMatrix * vec4(p, 1.0);
     gl_PointSize = clamp(0.13 * pixels / max(-m.z, 0.1), 4.0, 18.0);
-    bool seen = seed.y < amount && -m.z > 1.0 && -m.z < reach;
+    bool seen = seed.y < amount && -m.z > 1.0 && -m.z < reach && dry(p) > 0.5;
     gl_Position = seen ? projectionMatrix * m : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const SPLASH_VERTEX = /* glsl */`
@@ -99,9 +109,10 @@ export class RainView {
   #uniforms = {
     eye: { value: new THREE.Vector3() }, box: { value: BOX }, wind: { value: WIND }, reach: { value: REACH },
     time: { value: 0 }, amount: { value: 0 }, pixels: { value: 1 }, light: { value: new THREE.Color() },
+    shelter: { value: new THREE.Vector4() }, roofed: { value: new THREE.Vector3() }, // which building that is, and how large
     around: { value: AROUND }, grid: { value: new THREE.Vector4(0, 0, 1 / CELL) }, ground: { value: null as THREE.DataTexture | null },
   };
-  /** How much of the rain reaches the player: none inside the buildings. */
+  /** How much of the rain is heard: little inside the buildings. */
   #open = 1;
   #bolt = 99; // seconds since the lightning
   #peak = 1;
@@ -196,7 +207,7 @@ export class RainView {
    * @param amount how hard it rains now, from 0 to 1
    * @param bright how bright it is outside, from the daylight
    * @param pixels how many pixels one metre is at a distance of one metre
-   * @param indoors whether the player is inside a building, where the rain does not come in
+   * @param indoors whether the player is inside a building, where the rain is only heard from afar
    */
   update(dt: number, time: number, eye: THREE.Vector3, amount: number, bright: THREE.Color, pixels: number, indoors: boolean) {
     this.#open += ((indoors ? 0 : 1) - this.#open) * (1 - Math.exp(-dt * 3));
@@ -204,7 +215,9 @@ export class RainView {
     if (amount > 0.4 && (this.#strikeIn -= dt) <= 0) this.#strike(); // at once full: the flash is where the strike is
     this.flash = this.#open * this.#peak * bolt(this.#bolt);
     if (dt > 0) this.#audio.rain(amount * (0.35 + 0.65 * this.#open));
-    const u = this.#uniforms, rain = amount * this.#open;
+    const u = this.#uniforms, rain = amount, near = SITES.reduce((a, b) => (Math.hypot(b.x - eye.x, b.z - eye.z) < Math.hypot(a.x - eye.x, a.z - eye.z) ? b : a));
+    u.shelter.value.set(near.x, near.z, Math.cos(near.turn), Math.sin(near.turn));
+    u.roofed.value.set(SHELL.hw, SHELL.hl, near.y + SHELL.roof);
     u.time.value = time; u.eye.value.copy(eye); u.amount.value = rain; u.pixels.value = pixels; u.light.value.copy(bright);
     this.#streaks.visible = this.#splashes.visible = rain > 0.001 && !this.plain;
     this.#blocks.visible = rain > 0.001 && this.plain;

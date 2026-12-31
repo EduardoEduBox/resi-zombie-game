@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { Game } from './main.ts';
 import type { Player } from './player.ts';
 import { BLOOD } from './blood.ts';
+import { lookOf } from './doors.ts';
 import { BULL } from './sim/bull.ts';
+import { BROKEN, SHUT } from './sim/doors.ts';
 import type { GameEvent } from './sim/host.ts';
 import { TYPES, type ZombieType } from './sim/types.ts';
 import { clamp, type Triple } from './sim/util.ts';
@@ -130,6 +132,20 @@ export function playEvent(game: Game, ev: GameEvent) {
       hud.toast(who ? `Gol de ${who}!` : 'Gol!');
       break;
     }
+    case 'door': {
+      const what = ev.s === BROKEN ? 'broken' : ev.s === SHUT ? 'shut' : 'open';
+      audio.door(what, at(ev.p, 1));
+      if (ev.s !== BROKEN) break;
+      fx.burst(at(ev.p, 1.1), { n: 30, color: lookOf(ev.n).leaf, speed: 4.5, size: 0.1, life: 0.9 });
+      fx.burst(at(ev.p, 0.8), { n: 12, color: '#3f2f22', speed: 3.4, size: 0.07, life: 0.8 });
+      jolt(player, ev.p, 0.35, 9);
+      break;
+    }
+    case 'bang':
+      game.world.halls.doors.bang(ev.n, ev.d);
+      audio.knock(at(ev.p, 1), ev.d);
+      if (Math.hypot(player.pos.x - ev.p[0], player.pos.z - ev.p[2]) < 25) fx.burst(at(ev.p, 1.2), { n: 4, color: lookOf(ev.n).leaf, speed: 2, size: 0.045, life: 0.6 });
+      break;
     case 'fog': hud.banner('Uma névoa está se aproximando.'); audio.title('fog'); break;
     case 'wave':
       if (ev.bosses) hud.banner('Luta contra chefe', describeBosses(Waves.bosses(ev.n)));

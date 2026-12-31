@@ -9,7 +9,7 @@ import type { Triple } from '../src/sim/util.ts';
 import { GRENADE, GUNS, LAUNCHER, SECONDARY, secondaryOf, type PickupKind } from '../src/sim/weapons.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 const { drop, max, rate } = SECONDARY.launcher;
 

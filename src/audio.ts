@@ -498,6 +498,31 @@ export class Audio {
     this.#tone(o, { t: 0.05, dur: 0.42, type: 'sawtooth', from: 330 * k, to: 520 * k, vol: 0.07, attack: 0.1 });
     this.#hiss(o, { t: 0.05, dur: 0.4, type: 'bandpass', from: 700 * k, to: 1300 * k, q: 5, vol: 0.5 });
   }
+  /** The front door of a flat: it creaks open, falls into its lock, or gives way for good. */
+  door(what: 'shut' | 'open' | 'broken', pos: Spot) {
+    if (!this.#ready(`door ${what}`, 0.08)) return;
+    const k = 0.85 + Math.random() * 0.3, o = this.#out(pos, what === 'broken' ? 0.5 : 0.3, what === 'broken' ? 32 : 16);
+    if (what === 'broken') { // wood splits, then the leaf lands
+      for (let i = 0; i < 5; i++) this.#hiss(o, { t: i * 0.035 + Math.random() * 0.03, dur: 0.05 + Math.random() * 0.05, type: 'bandpass', from: (2400 - i * 280) * k, to: 600, q: 2.2, vol: 0.8 });
+      this.#tone(o, { t: 0.02, dur: 0.16, from: 180 * k, to: 70, vol: 0.7 });
+      this.#tone(o, { t: 0.42, dur: 0.26, from: 125 * k, to: 38 }); this.#hiss(o, { t: 0.42, dur: 0.22, from: 1500, to: 160, vol: 0.8 });
+      return;
+    }
+    const at = what === 'open' ? 0 : 0.2;
+    if (what === 'open') { this.#hiss(o, { dur: 0.03, type: 'bandpass', from: 2600 * k, to: 1500, q: 4, vol: 0.8 }); this.#tone(o, { t: 0.02, dur: 0.05, type: 'triangle', from: 900 * k, to: 500, vol: 0.2 }); }
+    this.#hiss(o, { t: 0.05, dur: 0.38, type: 'bandpass', from: 620 * k, to: 1150 * k, q: 6, vol: 0.45 });
+    this.#tone(o, { t: 0.06, dur: 0.34, type: 'sawtooth', from: 260 * k, to: 410 * k, vol: 0.05, attack: 0.1 });
+    if (at) { this.#tone(o, { t: at, dur: 0.12, from: 150 * k, to: 60, vol: 0.9 }); this.#hiss(o, { t: at, dur: 0.07, from: 1700, to: 300, vol: 0.7 }); this.#hiss(o, { t: at + 0.05, dur: 0.03, type: 'bandpass', from: 2800, to: 1900, q: 5, vol: 0.5 }); }
+  }
+  /** Someone beats on a door from the other side, or from this one. @param harm how near it is to giving way, from 0 to 1 */
+  knock(pos: Spot, harm: number) {
+    if (!this.#ready('knock', 0.09)) return;
+    const k = 0.85 + Math.random() * 0.3, o = this.#out(pos, 0.36, 24);
+    this.#tone(o, { dur: 0.13, from: 135 * k, to: 55, vol: 0.95 });
+    this.#hiss(o, { dur: 0.06, from: 900 * k, to: 180, vol: 0.7 });
+    this.#hiss(o, { t: 0.03, dur: 0.1, type: 'bandpass', from: 1500 * k, to: 1100, q: 7, vol: 0.2 + 0.3 * harm }); // hinges
+    if (harm > 0.5) this.#hiss(o, { t: 0.01, dur: 0.05, type: 'bandpass', from: 2600 * k, to: 900, q: 2, vol: 0.6 * harm });
+  }
   /** Landing hard, harder the more it hurts. */
   fell(hurt: number) {
     if (!this.#ready('fell', 0.2)) return;

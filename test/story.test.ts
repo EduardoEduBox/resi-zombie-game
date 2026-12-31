@@ -5,7 +5,7 @@ import { Room } from '../server/room.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { dayPart } from '../src/sim/daytime.ts';
-import { SPOTS, flatOf, storeyOf } from '../src/sim/flats.ts';
+import { FLAT_SITE, SPOTS, doorOf, flatOf, storeyOf } from '../src/sim/flats.ts';
 import { TICK, type Message, type ServerMessage } from '../src/sim/protocol.ts';
 import { rainAt } from '../src/sim/rain.ts';
 import { DUSK, GENERATOR_AT, NIGHT_FROM, OUTAGE, SPOT_AT, STORY, carries, onMission, powered, skyAt, type Phase, type StoryState } from '../src/sim/story.ts';
@@ -13,7 +13,7 @@ import { LONG_MAG, WEAPONS, magOf } from '../src/sim/weapons.ts';
 import type { Point } from '../src/sim/util.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 /** A room in which nobody can be hurt, and what each of its players has heard about the mission. */
 function setup(names = ['Ana'], safe = true) {
@@ -147,8 +147,10 @@ test('the fuses are in three of the open flats, all of which can be reached, and
     const found = fuses(room), { flats } = story.state, { nav } = room.world;
     assert.equal(new Set(found.map(flatOf)).size, STORY.fuses);
     assert.ok(found.every((n) => flats.includes(flatOf(n))));
+    for (const f of flats) nav.setLived(doorOf(FLAT_SITE, f), true); // the way into a flat is only worked out while somebody is in it
     nav.updateField([p.pos]);
-    for (const f of flats) for (let n = f * SPOTS; n < (f + 1) * SPOTS; n++) assert.ok(nav.pathDistance(SPOT_AT[n].x, SPOT_AT[n].z, SPOT_AT[n].y + 0.2) < 400, `spot ${n}`);
+    for (const f of flats) for (let n = f * SPOTS; n < (f + 1) * SPOTS; n++) assert.ok(nav.pathDistance(SPOT_AT[n].x, SPOT_AT[n].z, SPOT_AT[n].y + 0.2) < 500, `spot ${n}`); // the shut door counts as a long way
+    for (const f of flats) nav.setLived(doorOf(FLAT_SITE, f), false);
     run(room, 0.1);
     assert.ok(!('hidden' in heard()) && heard().fuses.every((x) => x.is === 'lost' && !x.p));
   }
@@ -257,5 +259,5 @@ test('whoever joins hears of the mission at once, and a new game begins without 
   room.onDown(p);
   run(room, 13);
   assert.equal(story.state.phase, 'off');
-  assert.ok(room.world.open.every((o) => !o) && !room.waves.held);
+  assert.ok(room.world.doors.every((o) => !o) && !room.waves.held);
 });

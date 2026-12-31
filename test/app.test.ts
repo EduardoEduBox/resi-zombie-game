@@ -21,7 +21,7 @@ interface Client {
 let app: ReturnType<typeof createApp>, port: number, map: Collision;
 const clients: Client[] = [];
 before(async () => {
-  map = await loadMap(new URL('../condo.glb', import.meta.url));
+  map = loadMap();
   app = createApp({ map, maxRooms: 2, origins: ['https://game.test'], log: () => {} });
   port = await app.listen(0, '127.0.0.1');
 });

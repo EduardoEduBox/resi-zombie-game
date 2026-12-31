@@ -377,6 +377,19 @@ body:not([data-online]) .online,
   display: none;
 }
 
+/* Exploring the map: no weapons, no points, nothing to lose */
+[data-explore] :is(.top, .scorebox, #slots, #grenades, .arms, #cross, .life) {
+  display: none !important;
+}
+
+[data-explore] #touch :is(#fire, #aim, #reload, #throw, #x) {
+  display: none !important;
+}
+
+#sky[hidden] {
+  display: none;
+}
+
 /* On every screen, so that a screenshot tells which version it shows. Small enough to fit below the ammo. */
 #version {
   position: fixed;

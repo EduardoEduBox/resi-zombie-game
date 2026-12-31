@@ -168,6 +168,13 @@ export function agedMaterial(anisotropy: number) {
   map.anisotropy = anisotropy;
   // All buildings share one shape, but not the same stains: each begins somewhere else on the
   // texture. With these two numbers neighbours are at least 3 m apart on it.
-  material.onBeforeCompile = (s) => { weave(s); s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x += fract(modelMatrix[3].x * 0.113 + modelMatrix[3].z * 0.03);'); };
+  // The paint of some has faded more, or has gone grey, and the red differs too.
+  material.onBeforeCompile = (s) => {
+    weave(s);
+    s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x += fract(modelMatrix[3].x * 0.113 + modelMatrix[3].z * 0.03);')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        vec2 paint = fract(modelMatrix[3].xz * vec2(0.731, 0.417) + modelMatrix[3].zx * vec2(0.193, 0.577));
+        vColor.rgb *= color.r > color.g * 2.0 ? mix(vec3(0.72, 0.74, 0.78), vec3(1.14, 1.2, 1.16), paint.y) : mix(vec3(0.84, 0.86, 0.9), vec3(1.05, 1.02, 0.95), paint.x);`);
+  };
   return material;
 }

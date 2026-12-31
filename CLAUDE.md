@@ -1,6 +1,6 @@
 # Resi Game
 
-Low-poly, wave-based zombie shooter in three.js, set in a real condo (`condo.glb`). Single player runs
+Low-poly, wave-based zombie shooter in three.js, set in a real condo that is built in code. Single player runs
 entirely in the browser. Multiplayer (rooms of 16) runs the same rules on a Node.js server on AWS.
 Played at <https://almeidiano.github.io/resi-zombie-game/>.
 
@@ -11,8 +11,8 @@ Read the matching file before working on a topic:
 | Zombies, bosses, waves; adding a zombie | [docs/ZOMBIES.md](docs/ZOMBIES.md) |
 | Weapons, ammo, drops; adding a weapon | [docs/WEAPONS.md](docs/WEAPONS.md) |
 | Server, protocol, lag, anti-cheat | [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) |
-| Map, collision, pathfinding | [docs/MAP.md](docs/MAP.md) |
-| The buildings one can enter: where they stand, hall, stairs, storeys | [docs/BUILDING.md](docs/BUILDING.md) |
+| Map, collision, pathfinding, what keeps it quick | [docs/MAP.md](docs/MAP.md) |
+| The buildings one can enter: where they stand, hall, stairs, storeys, flats, doors | [docs/BUILDING.md](docs/BUILDING.md) |
 | The mission Apagão: its course, the flats, Diógenes | [docs/BLACKOUT.md](docs/BLACKOUT.md) |
 | AWS, deploying, costs, secrets | [infra/README.md](infra/README.md) |
 | Which constant tunes what | the table in [README.md](README.md) |
@@ -44,24 +44,24 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `throw.ts` hands and arms while a grenade is thrown,
   `daylight.ts` sky and light, which only follow `src/sim/daytime.ts` and change no rules,
   `credits.ts` the contributors, asked from GitHub when the credits are opened,
-  `entrance.ts` the gate, lodge and playground at the entrance of the condo, `court.ts` the sports court, the road beside it and the football,
-  `facade.ts` and `hall.ts` the outside and inside of the buildings, `weathering.ts` the stains on the outside.
-  `windows.ts` the light in the windows as seen from outside, `flats.ts` the flats with their doors and cupboards, `story.ts` Diógenes, the generator, lightning and what is said in the mission,
-  `surfaces.ts` what everything is made of, with textures drawn by `bake.ts`; `horde.ts` draws all zombies of a look at once;
+  `land.ts` the ground, trees, cars and all else around the buildings, `entrance.ts` the gate, lodge and playground at the entrance of the condo, `court.ts` the sports court, the road beside it and the football,
+  `facade.ts` and `hall.ts` the outside and inside of the buildings, `fittings.ts` awnings and air conditioners, `belongings.ts` what stands in the halls, `doors.ts` the doors of the flats, `weathering.ts` the stains on the outside.
+  `windows.ts` the light in the windows as seen from outside, `flats.ts` the flats with their furniture, `story.ts` Diógenes, the generator, lightning and what is said in the mission,
+  `surfaces.ts` what everything is made of, with textures drawn by `bake.ts`; `lighting.ts` makes the light and shadow of three.js cheaper; `horde.ts` draws all zombies of a look at once;
   `lamps.ts` lights, `props.ts` where they stand, `air.ts` fog, beams, dust and smoke, `stains.ts` blood, dirt and bullet
   holes, `shells.ts` cartridges, and `post.ts` turns the scene into the picture, on fewer pixels when it is slow.
   Very low graphics are the look from before all of these: `look.plain` in `surfaces.ts`. Whatever is added to the picture has to stay out of it,
-  except for the rain, which falls there as plain blue blocks from a cloudy sky.
-- `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` reads the map.
+  except for the rain, which falls there as plain blue blocks from a cloudy sky. Low graphics have a shader of their own as well: `look.lean`.
+- `server/`: `app.ts` connections and rooms, `room.ts` one game, `player.ts` one person, `map.ts` makes the map.
 - `test/`: `sim` rules, `room` a room without a network, `app` the real server over WebSockets, `ragdoll` who
-  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `story` the mission, `flats` the flats and what lies in them, `roof` the ways onto it, climbing zombies, falls and lightning, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
+  goes limp and when, `daytime` the day and night cycle, `reload` hands on the guns, `knife` its two blows, `moves` the recorded movements of zombies, `throw` the pin and the hands around a grenade, `hands` energy, aiming and changing weapon in the browser, `loot` guns to be found and ammo for them, `launcher` the second trigger of the SMG, `flashlight` its battery on both sides, `roll` the roll and its camera, `building` the hall and its stairs, `entrance` the land, its border and the way through the gate, `court` the sports court and its ball, `facade` where the stains go, `bull` its attacks, `touch` the stick on phones, `credits` who is named in them, `story` the mission, `flats` the flats and what lies in them, `inside` their doors and windows, and that no two are alike, `shapes` how shapes are packed and thinned out, `roof` the ways onto it, climbing zombies, falls and lightning, `looks` where props stand, what zombies are made of and the plain look, `wake` the function that starts the server.
 - `infra/`: CloudFormation and deploy script. `pages/`: the one page on GitHub Pages.
-- `ferramentas/`: tools that rebuild and measure the map, and `animacoes/` that records how zombies move, written in Portuguese.
+- `ferramentas/`: tools that measure the map, and `animacoes/` that records how zombies move, written in Portuguese.
 
 ## How it fits together
 
 - A `Host` (`src/sim/host.ts`) is what the rules run in: `Game` in single player, `Room` on the server.
-  Both own `horde, waves, pickups, acid, rocks, grenades, ball, story` and the lightning (`Storm`). A new part of the rules has to be created, updated
+  Both own `horde, waves, pickups, acid, rocks, grenades, ball, story, doors` and the lightning (`Storm`). A new part of the rules has to be created, updated
   **and** cleared in both.
 - Rules never draw or play sounds. They call `host.emit(event)`; `src/events.ts` turns events into
   effects and `src/online.ts` handles the ones only a room has.
@@ -87,7 +87,7 @@ Everything players read is in Brazilian Portuguese (`pt-BR`), with its accents. 
 
 - Compact code, single quotes, two spaces. Comments are short, in English, and say why.
 - Units are metres, seconds and radians. `y` is up.
-- Shapes are built in code from the helpers in `src/lowpoly.ts`. No model files besides the map.
+- Shapes are built in code from the helpers in `src/lowpoly.ts`. No model files.
 - Tests take numbers from `TYPES`, `WEAPONS` and `SUPPLIES` instead of repeating them. Otherwise a
   balance change breaks the tests, and with them the deploy.
 - Text from other players goes on the page through `textContent`, never as HTML.

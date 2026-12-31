@@ -12,9 +12,9 @@ SITE=$(out SiteBucket) RELEASES=$(out ReleaseBucket) DISTRIBUTION=$(out Distribu
 # The server package. Only pages of this site may connect to it.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp dist-server/server.mjs condo.glb infra/idle-check.sh "$work/"
+cp dist-server/server.mjs infra/idle-check.sh "$work/"
 printf 'ALLOWED_ORIGINS=%s\nMAX_ROOMS=%s\n' "$URL" "$(out MaxRooms)" > "$work/release.env"
-tar -czf "$work/release.tar.gz" -C "$work" server.mjs condo.glb idle-check.sh release.env
+tar -czf "$work/release.tar.gz" -C "$work" server.mjs idle-check.sh release.env
 aws s3 cp --only-show-errors "$work/release.tar.gz" "s3://$RELEASES/release.tar.gz"
 
 # The page. Assets have a hash in their name and never change; index.html points at the current ones.

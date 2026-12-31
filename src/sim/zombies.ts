@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BULL, onHorns } from './bull.ts';
 import { SHELL } from './building.ts';
+import { middleOf } from './doors.ts';
 import type { Host, HostPlayer } from './host.ts';
 import type { Hop, NavGrid, Wall } from './nav.ts';
 import { TYPES, traits, type ZombieAction, type ZombieDef, type ZombieState, type ZombieType } from './types.ts';
@@ -70,6 +71,7 @@ class Zombie implements ZombieState {
   hop: Hop | null = null;   // the low wall it is getting over, from where to where
   from = new THREE.Vector3();
   to = new THREE.Vector3();
+  door = -1;                // the front door it is beating at instead of a player
   mark: THREE.Vector3;   // where it was when it was last checked for being stuck
 
   constructor(host: Host, id: number, type: ZombieType, x: number, z: number, hpScale: number, y?: number) {
@@ -92,7 +94,7 @@ class Zombie implements ZombieState {
   /** The map as this one can walk it. */
   get nav() { return this.type === 'bull' ? this.host.world.wide : this.host.world.nav; }
   get health() { return Math.max(0, this.hp / this.maxHp); }
-  set(state: ZombieAction) { this.state = state; this.t = 0; this.hitDone = false; this.hurtDone = false; }
+  set(state: ZombieAction) { this.state = state; this.t = 0; this.hitDone = false; this.hurtDone = false; this.door = -1; }
 
   /** The nearest player still standing; the current one gets some preference. */
   pickTarget(): HostPlayer | null {
@@ -164,7 +166,7 @@ class Zombie implements ZombieState {
 
     const dx = player.pos.x - this.pos.x, dz = player.pos.z - this.pos.z, dy = player.pos.y - this.pos.y;
     const dist = Math.hypot(dx, dz);
-    const toPlayer = Math.atan2(dx, dz);
+    const beats = this.door >= 0 ? middleOf(this.door) : null, toPlayer = beats ? Math.atan2(beats[0] - this.pos.x, beats[2] - this.pos.z) : Math.atan2(dx, dz); // or to what it strikes at
     this.slow = Math.max(0, this.slow - dt);
     this.cooldown -= dt;
     this.throwT -= dt;
@@ -192,13 +194,14 @@ class Zombie implements ZombieState {
         const next = player.alive && this.chooseAttack(player, dist, dy);
         if (next) { this.set(next); break; }
         if (!(this.los && (this.def.flies || dist < 2)) && this.jumps()) { this.vault(dt, slowest); return true; }
-        if (this.def.flies) { this.circle(dt, dx, dz, dist, slowest); this.unstick(dt, dist); break; }
+        if (this.def.flies) { if (!this.los) this.batter(); this.circle(dt, dx, dz, dist, slowest); this.unstick(dt, dist); break; }
+        if (this.batter()) break;
         const way = this.type !== 'bull' && nav.wallAt(this.pos.x, this.pos.z, this.pos.y);
         if (way && !(this.los && dist < 5 && Math.abs(dy) < 1.5)) { this.wall = way.wall; this.up = way.up; this.vel.set(0, 0, 0); this.scale(dt, slowest); return true; }
         if (dist < 1.6 && this.los && Math.abs(dy) < 1.2) this.dir.set(dx / dist, 0, dz / dist);
         else if (!nav.steer(this.pos.x, this.pos.z, this.dir, this.pos.y)) this.dir.set(dx / (dist || 1), 0, dz / (dist || 1)).multiplyScalar(dist > 1 ? 1 : 0);
         const reach = this.def.radius + 0.75;
-        if (dist > reach || Math.abs(dy) > 1.6) {
+        if (dist > reach || !this.los || Math.abs(dy) > 1.6) { // or it would stop at the other side of a wall
           move.copy(this.dir).multiplyScalar(this.speed * (this.slow > 0 ? 0.35 : 1) * slowest);
           const ahead = Math.atan2(this.dir.x, this.dir.z);
           if (this.type === 'bull') move.multiplyScalar(Math.max(0.2, Math.cos(angleTo(this.yaw, ahead)))); // too long to walk sideways
@@ -210,7 +213,7 @@ class Zombie implements ZombieState {
 
       case 'claw': // walker: 0.45s wind-up, then a two-handed swipe
         this.yaw = turn(this.yaw, toPlayer, dt * 5);
-        if (this.t < 0.45) move.set(dx, 0, dz).normalize().multiplyScalar(dist > 1 ? 1.4 : 0);
+        if (this.t < 0.45 && !beats) move.set(dx, 0, dz).normalize().multiplyScalar(dist > 1 ? 1.4 : 0);
         this.strike(0.45, dist < 1.95 && Math.abs(dy) < 1.7, 12, 2);
         if (this.t > 0.95) { this.cooldown = 0.35; this.set('chase'); }
         break;
@@ -329,14 +332,15 @@ class Zombie implements ZombieState {
       case 'punch': { // brute: half a second to get away, or out of its front
         const free = this.t < 0.5;
         this.yaw = turn(this.yaw, toPlayer, dt * (free ? 5 : 0.5));
-        if (free && dist > 1.7) move.set(dx / dist, 0, dz / dist).multiplyScalar(2.5);
+        if (free && dist > 1.7 && !beats) move.set(dx / dist, 0, dz / dist).multiplyScalar(2.5);
         if (!free && !this.hitDone) {
           this.hitDone = true;
           host.emit({ e: 'punch', p: xyz(a.set(this.pos.x + Math.sin(this.yaw) * 1.7, this.pos.y + 1, this.pos.z + Math.cos(this.yaw) * 1.7)), k: this.type, ...(this.state === 'smash' && { both: true }) });
         }
         if (this.t > 0.5 + host.strikeDelay && !this.hurtDone) {
           this.hurtDone = true;
-          for (const p of players) {
+          if (beats) host.doors.hit(this.door, this.type);
+          else for (const p of players) {
             const d = flat(p.pos, this.pos), off = Math.abs(angleTo(this.yaw, Math.atan2(p.pos.x - this.pos.x, p.pos.z - this.pos.z)));
             if (p.alive && d < 3.1 && (off < 1.1 || d < 0.8) && Math.abs(p.pos.y - this.pos.y) < 2.6) p.damage(45, this.pos, 16, 7);
           }
@@ -365,7 +369,8 @@ class Zombie implements ZombieState {
         }
         if (this.t > 0.85 + host.strikeDelay && !this.hurtDone) {
           this.hurtDone = true;
-          for (const p of players) {
+          if (beats) host.doors.hit(this.door, this.type);
+          else for (const p of players) {
             if (!p.alive || flat(p.pos, this.pos) >= 4.4 || Math.abs(p.pos.y - this.pos.y) >= 2) continue;
             if (this.shaken(p)) p.damage(30, this.pos, 11);
           }
@@ -503,6 +508,20 @@ class Zombie implements ZombieState {
     if (this.t > 1.3) { this.cooldown = siege >= 0 ? 0.4 : 0.9; this.siege = -1; this.stuck = 0; this.mark.copy(this.pos); this.set('chase'); }
   }
 
+  /** Beats at the shut front door that is in its way, if there is one right here. @returns whether it stays where it is */
+  batter() {
+    const { nav, pos } = this, ahead = this.type === 'bull' ? null : nav.doorAhead(pos.x, pos.z, pos.y, this.type === 'brute' || this.type === 'bloater' ? 4 : 2);
+    if (!ahead) return false;
+    const [x, , z] = middleOf(ahead.door);
+    this.yaw = turn(this.yaw, Math.atan2(x - pos.x, z - pos.z), 0.15);
+    this.stuck = 0; this.mark.copy(pos);
+    if (this.cooldown > 0) return true;
+    if (this.type === 'flyer') { this.cooldown = 1; this.host.emit({ e: 'swipe', p: xyz(pos) }); this.host.doors.hit(ahead.door, this.type); return true; }
+    this.set(this.type === 'walker' ? 'claw' : this.type === 'runner' ? 'scratch' : this.type === 'bloater' ? 'slam' : 'punch');
+    this.door = ahead.door;
+    return true;
+  }
+
   strike(at: number, inReach: boolean, dmg: number, knock: number) {
     if (this.t >= at && !this.hitDone) {
       this.hitDone = true;
@@ -510,7 +529,8 @@ class Zombie implements ZombieState {
     }
     if (this.t >= at + this.host.strikeDelay && !this.hurtDone) {
       this.hurtDone = true;
-      if (inReach) this.target?.damage(dmg, this.pos, knock);
+      if (this.door >= 0) this.host.doors.hit(this.door, this.type);
+      else if (inReach) this.target?.damage(dmg, this.pos, knock);
     }
   }
 

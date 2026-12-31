@@ -1,53 +1,24 @@
-import { GATE, LOTS, YARD, floorUnder, type Rect } from './building.ts';
+import { GATE, covers } from './building.ts';
 import { BIKES, CASUARINAS, COURT, GENERATOR, COURT_BARS, GOAL, GOALS, MIDDLE, NET_POSTS, ROAD_POLES } from './court.ts';
+import { LAND_BARS, LAND_HOMES, landAt, within } from './land.ts';
 import { seeded, type Triple } from './util.ts';
 
 // The entrance of the condo, rebuilt from photos: gate, porter's lodge, the wall with palms along the paved road, and the
-// playground. In the scan it was a lump of molten trees. Only what is solid is here; src/entrance.ts draws it from the
-// same numbers. It is cut out of the scan like the lots of the buildings (GATE in src/sim/building.ts).
+// playground. Only what is solid is here; src/entrance.ts draws it from the same numbers. The rest of the condo is in land.ts.
 //
 // Axes: u to the right of someone who drives in, y up, v from the gate towards the street outside. Metres.
 
 export type P2 = readonly [u: number, v: number];
 
-// ---------- the ground: a height for every metre, level on the road, and joined to the scan at the edge
+// ---------- the ground: a height for every metre, level on the road, and joined to the land around it
 
-const RECTS = [...GATE.rects, ...YARD.rects];
+const RECTS = [...GATE.rects, ...GATE.court];
 const U0 = Math.min(...RECTS.map((r) => r.u0)), V0 = Math.min(...RECTS.map((r) => r.v0));
 const NU = Math.max(...RECTS.map((r) => r.u1)) - U0 + 1, NV = Math.max(...RECTS.map((r) => r.v1)) - V0 + 1;
-const covers = (u: number, v: number) => RECTS.some((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
-
-/**
- * Where a corner of the squares really is: one that would be on the lot of a building moves to its edge, so that the two meet.
- * `level` is the height of that lot. Null well inside a lot.
- */
-function place(u: number, v: number): { at: P2; level?: number } | null {
-  const [x, , z] = GATE.site.toWorld(u, 0, v), inside = (a: number, b: number, r: Rect) => a > r.u0 - 0.01 && a < r.u1 + 0.01 && b > r.v0 - 0.01 && b < r.v1 + 0.01;
-  for (const { site, rects } of LOTS) {
-    const [a, b] = site.toLocal(x, z);
-    for (const r of rects) {
-      if (!inside(a, b, r)) continue;
-      const side = (p: number, lo: number, hi: number) => (p - lo < 1.2 ? lo : hi - p < 1.2 ? hi : null), s = side(a, r.u0, r.u1), t = side(b, r.v0, r.v1);
-      if (s === null && t === null) return null;
-      const p = s ?? a, q = t ?? b, [wx, , wz] = site.toWorld(p, 0, q);
-      return { at: GATE.site.toLocal(wx, wz), level: site.y - (rects.some((o) => o !== r && inside(p, q, o)) ? 0.03 : 0) };
-    }
-  }
-  return { at: [u, v] };
-}
-const NODES = Array.from({ length: NU * NV }, (_, i) => { const u = U0 + (i % NU), v = V0 + Math.floor(i / NU); return covers(u, v) ? place(u, v) : null; });
-const nodeAt = (u: number, v: number) => NODES[(v - V0) * NU + u - U0];
-const END = 97.2; // the map ends here
 /** The squares of ground, by the corner with the lowest u and v. */
-export const SQUARES: P2[] = Array.from({ length: NU * NV }, (_, i): P2 => [U0 + (i % NU), V0 + Math.floor(i / NU)]).filter(([u, v]) => {
-  if (!covers(u + 0.5, v + 0.5) || GATE.site.toWorld(u + 0.5, 0, v + 0.5)[2] > END) return false;
-  const c = [nodeAt(u, v), nodeAt(u + 1, v), nodeAt(u + 1, v + 1), nodeAt(u, v + 1)].map((n) => n?.at);
-  let area = 0;
-  for (let i = 0; i < 4; i++) { const p = c[i], q = c[(i + 1) % 4]; if (!p || !q) return false; area += p[0] * q[1] - q[0] * p[1]; }
-  return area > 0.02;
-});
+export const SQUARES: P2[] = Array.from({ length: NU * NV }, (_, i): P2 => [U0 + (i % NU), V0 + Math.floor(i / NU)]).filter(([u, v]) => covers(u + 0.5, v + 0.5));
 /** The corners of a square: first those with the lower v. */
-export const cornersOf = (g: Heights, u: number, v: number) => [[u, v], [u + 1, v], [u, v + 1], [u + 1, v + 1]].map(([a, b]): Triple => { const [x, z] = nodeAt(a, b)!.at; return [x, g(a, b), z]; });
+export const cornersOf = (g: Heights, u: number, v: number) => [[u, v], [u + 1, v], [u, v + 1], [u + 1, v + 1]].map(([a, b]): Triple => [a, g(a, b), b]);
 
 /** Something that changes along u, in straight pieces. */
 const along = (points: readonly P2[]) => (u: number) => {
@@ -67,22 +38,18 @@ const aroundCourt = (u: number, v: number) => u > COURT.u0 - 1.3 && u < COURT.u1
 const levelled = (u: number, v: number) => aroundCourt(u, v) || (u <= 4 && ((u >= -6 && v > -50 && v <= 10) || (u >= -10 && v >= -7 && v <= 10)));
 
 export type Heights = (u: number, v: number) => number;
-/** @param scan what clearLots() left */
-export function measureGround(scan: Float32Array): Heights {
-  const y = new Float32Array(NU * NV), fixed = new Uint8Array(NU * NV).fill(1), atGate = floorUnder(GATE, scan), inYard = floorUnder(YARD.lot, scan), lowest = (u: number, v: number) => Math.min(atGate(u, v), inYard(u - YARD.at[0], v - YARD.at[1])), rim = new Set<number>();
+/** Heights for the whole map: here as measured on photos, and elsewhere those of the land. */
+export function measureGround(): Heights {
+  const y = new Float32Array(NU * NV), fixed = new Uint8Array(NU * NV).fill(1);
   for (let i = 0; i < y.length; i++) {
     const u = U0 + (i % NU), v = V0 + Math.floor(i / NU);
     if (!covers(u, v)) continue;
     fixed[i] = 0;
     y[i] = onStreet(u, v) ? streetAt(u) : aroundCourt(u, v) ? COURT.ground : roadAt(v);
-    const level = NODES[i]?.level;
-    if (level !== undefined) { y[i] = level; fixed[i] = 1; continue; }
-    let low = Infinity, edge = false;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!covers(u + a * 0.03, v + b * 0.03)) { edge = true; low = Math.min(low, lowest(u + a * 0.03, v + b * 0.03)); }
-    if (edge && low < (u > 19 && v > 15 ? 2.4 : 0.7)) { y[i] = low; fixed[i] = 1; rim.add(i); } else if (levelled(u, v) || onStreet(u, v)) fixed[i] = 1;
+    let edge = false;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!covers(u + a * 0.03, v + b * 0.03)) edge = true;
+    if (edge && !onStreet(u, v) && within(u, v)) { y[i] = landAt(u, v); fixed[i] = 1; } else if (levelled(u, v) || onStreet(u, v)) fixed[i] = 1;
   }
-  // The foot of a wall or tree that was cut through is no ground.
-  for (const i of rim) for (const o of [1, -1, NU, -NU]) if (rim.has(i + o)) y[i] = Math.min(y[i], y[i + o] + 0.35);
   // All the rest as smooth as a cloth held at those points.
   for (let n = 0; n < 250; n++) for (let i = NU; i < y.length - NU; i++) {
     if (fixed[i]) continue;
@@ -91,6 +58,7 @@ export function measureGround(scan: Float32Array): Heights {
     if (k) y[i] += (sum / k - y[i]) * 1.6;
   }
   return (u, v) => {
+    if (!covers(u, v)) return landAt(u, v);
     const a = Math.min(NU - 1.001, Math.max(0, u - U0)), b = Math.min(NV - 1.001, Math.max(0, v - V0)), i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, c = j * NU + i;
     return (y[c] * (1 - s) + y[c + 1] * s) * (1 - t) + (y[c + NU] * (1 - s) + y[c + NU + 1] * s) * t;
   };
@@ -203,14 +171,14 @@ export function entranceTriangles(g: Heights): Float32Array {
   const rect = ({ u0, u1, v0, v1 }: Omit<Block, 'h'>): P2[] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
   const post = ({ at: [u, v], r, h }: Post, n = 6) => { const y = g(u, v), ring = Array.from({ length: n }, (_, i): P2 => [u + Math.cos((i / n) * 6.2832) * r, v + Math.sin((i / n) * 6.2832) * r]); prism(ring, y - 0.4, ring.map(() => y + h)); };
 
-  for (const b of BARS) { const [s, t] = topOf(g, b); prism(outline(b), Math.min(s, t) - b.h - DEEP, [s, t, t, s]); }
+  for (const b of [...BARS, ...LAND_BARS]) { const [s, t] = topOf(g, b); prism(outline(b), Math.min(s, t) - b.h - DEEP, [s, t, t, s]); }
   const y = roadAt(0), { over, front, h } = LODGE_ROOF, L = LODGE, H = HOUSE, hy = g(H.u0, H.v0), mid = (H.v0 + H.v1) / 2;
   prism(rect(L), y - DEEP, Array(4).fill(y + L.h + h));
   prism(rect({ u0: L.u0 - over, u1: L.u1 + over, v0: L.v0 - over, v1: L.v1 + front }), y + L.h, Array(4).fill(y + L.h + h));
   prism(rect(H), hy - DEEP, Array(4).fill(hy + H.h));
   for (const v of [H.v0 - 0.4, H.v1 + 0.4]) quad([H.u0 - 0.3, hy + H.h, v], [H.u1 + 0.3, hy + H.h, v], [H.u1 + 0.3, hy + H.h + H.ridge, mid], [H.u0 - 0.3, hy + H.h + H.ridge, mid]);
   for (const p of PALMS) post({ ...p, r: p.tyre ? 0.45 : p.r, h: p.tyre ? 0.3 : p.h + 0.3 });
-  for (const o of HOMES) {
+  for (const o of [...HOMES, ...LAND_HOMES]) {
     const { a, b, deep, floors } = o, [n, m] = facing(o), low = Math.min(g(...a), g(...b)), high = Math.max(g(...a), g(...b));
     prism([a, b, [b[0] - n * deep, b[1] - m * deep], [a[0] - n * deep, a[1] - m * deep]], low - DEEP, Array(4).fill(high + floors.length * STOREY));
   }

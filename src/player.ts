@@ -260,7 +260,7 @@ export class Player implements HostPlayer, SurvivorPose {
     const rolling = this.roll > 0;
     const wantSprint = ctl.sprint && ctl.z < 0 && !ctl.aim && !ctl.fire && !ctl.second && !(ctl.xKey && secondaryOf(this.game.weapons.gun)) && !ctl.stab; // changing how a gun fires takes no time
     this.sprinting = !rolling && wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
-    if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting ? -0.17 : 0.22), 0, 1);
+    if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting && !this.game.exploring ? -0.17 : 0.22), 0, 1);
 
     const speed = this.sprinting ? SPRINT : ctl.aim ? AIM : WALK;
     const k = damp(this.onGround ? 13 : 3.5, dt);
@@ -319,7 +319,7 @@ export class Player implements HostPlayer, SurvivorPose {
     p.z += (this.vel.z + this.knock.z) * dt;
     p.y += this.vy * dt;
 
-    // Capsule against the scan's own triangles.
+    // Capsule against the triangles of the map.
     _seg.start.set(p.x, p.y + RADIUS, p.z);
     _seg.end.set(p.x, p.y + TALL - RADIUS, p.z);
     const y0 = _seg.start.y, x0 = _seg.start.x, z0 = _seg.start.z;
@@ -357,14 +357,12 @@ export class Player implements HostPlayer, SurvivorPose {
 
   #stayInWorld(dt: number) {
     const { world, hud } = this.game;
-    const { nav, bounds } = world;
-    const p = this.pos, m = 2.5;
-    p.x = clamp(p.x, bounds.min.x + m, bounds.max.x - m);
-    p.z = clamp(p.z, bounds.min.z + m, bounds.max.z - m);
+    const { nav } = world, p = this.pos;
+    world.keepIn(p);
 
     const c = nav.index(p.x, p.z, p.y);
     const h = nav.heightAt(p.x, p.z, p.y);
-    if (Number.isNaN(h) ? p.y < -8 : p.y < h - 1.2) { // slipped through a hole in the scan
+    if (Number.isNaN(h) ? p.y < -8 : p.y < h - 1.2) { // slipped through a crack
       p.copy(this.safe);
       this.drop.reset();
       this.vy = 0;

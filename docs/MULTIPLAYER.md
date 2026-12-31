@@ -63,6 +63,11 @@ A new game in the same room begins a new day.
 The server runs `Story` and sends its `state` as `story`: at once when it changes, and a few times a second while Diógenes walks or works.
 Players send `use` with what they mean, and `offerFor` checks it. Someone who joins gets the state right away.
 
+## Doors
+
+`Doors` in `src/sim/doors.ts` runs on the server. A player sends `use` with `door`, the server finds the door that is close enough and sends `doors`: every
+one that is not shut. How a door is beaten down comes as the events `door` and `bang`.
+
 ## Fog
 
 The room decides when fog starts, its duration and direction. `roster` carries the current event so that

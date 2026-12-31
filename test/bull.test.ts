@@ -13,7 +13,7 @@ import type { Point, Triple } from '../src/sim/util.ts';
 import type { Zombie } from '../src/sim/zombies.ts';
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 /** Someone in the car park, and a bull this far north of them. There are no waves. */
 function setup(far = 22) {

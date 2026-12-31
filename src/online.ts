@@ -4,6 +4,7 @@ import { Teammate, textColorOf } from './teammate.ts';
 import { Snapshots } from './sim/snapshots.ts';
 import type { Game } from './main.ts';
 import type { Net } from './net.ts';
+import { DOORWAYS } from './sim/building.ts';
 import type { GameEvent } from './sim/host.ts';
 import type { FogEvent } from './sim/fog.ts';
 import type { RainEvent } from './sim/rain.ts';
@@ -130,6 +131,10 @@ export class Online {
   }
 
   tell({ s }: Message<'story'>) { this.story.state = s; }
+  doors({ list }: Message<'doors'>) {
+    const { world } = this.game, now = new Map(list);
+    for (const d of DOORWAYS) if (world.doors[d] !== (now.get(d) ?? 0)) world.setDoor(d, now.get(d) ?? 0);
+  }
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
   mark({ head, kill }: Message<'mark'>) { this.game.weapons.landed(head, kill); }
   got({ k }: Message<'got'>) { this.game.player.collect(k); }
@@ -156,8 +161,8 @@ export class Online {
       case 'kill': hud.feed.kill(ev, { color: textColorOf(ev.by), mine: ev.by === this.id }); break;
       case 'held': if (ev.id === this.id && game.player.alive) game.player.seize(ev.by); break;
       case 'down': hud.feed.note(ev.id === this.id ? 'Você caiu' : `${ev.name} caiu`, 'bad'); break;
-      case 'joined': hud.feed.note(`${ev.name} joined`); break;
-      case 'left': hud.feed.note(`${ev.name} left`); break;
+      case 'joined': hud.feed.note(`${ev.name} entrou`); break;
+      case 'left': hud.feed.note(`${ev.name} saiu`); break;
       case 'over': hud.banner('O condomínio caiu', `Sua equipe chegou à onda ${ev.n}`); audio.title('fallen'); break;
       case 'drop': this.pickups.list.push({ id: ev.id, kind: ev.k, x: ev.p[0], y: ev.p[1], z: ev.p[2], t: 0, stays: !!ev.s }); break;
       case 'gone': this.pickups.list = this.pickups.list.filter((p) => p.id !== ev.id); break;
@@ -228,8 +233,8 @@ export class Online {
 
   toss(origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'toss', o: origin.toArray(), d: dir.toArray() }); }
 
-  /** E, for this drawer if it is for one. */
-  use(n?: number) { this.net.send({ t: 'use', n }); }
+  /** E, for this drawer if it is for one, or for the front door here. */
+  use(n?: number, door?: boolean) { this.net.send({ t: 'use', n, ...(door && { door }) }); }
 
   /** The second trigger of a gun. */
   second(gun: GunKind, origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'second', w: gun, o: round(origin), d: round(dir) }); }

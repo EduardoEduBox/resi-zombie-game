@@ -3,7 +3,7 @@ import { GATE, SITES, floorOf } from './building.ts';
 import { COURT, GENERATOR } from './court.ts';
 import { dayPart, MINUTES } from './daytime.ts';
 import { LODGE } from './entrance.ts';
-import { FLATS, FLAT_SITE, PER_STOREY, SPOTS, USABLE, flatOf, planOf, sideOf, spotOf, standAt, storeyOf } from './flats.ts';
+import { FLATS, FLAT_SITE, SPOTS, doorOf, enterable, flatOf, planOf, sideOf, spotOf, standAt, storeyOf } from './flats.ts';
 import { FOG, type Fog } from './fog.ts';
 import type { Host, HostPlayer } from './host.ts';
 import type { NavGrid } from './nav.ts';
@@ -40,7 +40,7 @@ export interface StoryState {
   /** When it began, in seconds of the game. */
   since: number;
   man: { p: Triple; yaw: number; down: boolean; walks: boolean; /** His health, from 0 to 1. */ hp: number };
-  /** The flats that are open, and the drawers and doors in them that have been searched. */
+  /** The flats in which the fuses may be, and the drawers and doors in them that have been searched. */
   flats: number[];
   searched: number[];
   fuses: Fuse[];
@@ -77,11 +77,15 @@ export const GENERATOR_AT: Point = world((GENERATOR.u0 + GENERATOR.u1) / 2, (GEN
 const WORKPLACE = world(GENERATOR.u1 + 0.75, (GENERATOR.v0 + GENERATOR.v1) / 2), POST = world((LODGE.u0 + LODGE.u1) / 2 - 0.4, LODGE.v1 + 1.3);
 
 const HOME = SITES[FLAT_SITE];
+/** Those of its flats that can be entered. */
+export const MISSION_FLATS = Array.from({ length: FLATS }, (_, f) => f).filter((f) => enterable(doorOf(FLAT_SITE, f)));
 /** Which room of a flat a point is in, or -1. */
 const roomOf = (flat: number, u: number, v: number) => (Math.sign(u) === sideOf(flat) ? planOf(flat).rooms.findIndex((r) => Math.abs(u) > r.u0 && Math.abs(u) < r.u1 && v > r.v0 && v < r.v1) : -1);
 /** Where one stands to search each drawer and cupboard. */
 export const SPOT_AT = Array.from({ length: FLATS * SPOTS }, (_, n) => {
-  const flat = flatOf(n), [u, v] = standAt(flat, spotOf(n)), [x, y, z] = HOME.toWorld(u, floorOf(storeyOf(flat)), v);
+  const flat = flatOf(n);
+  if (!MISSION_FLATS.includes(flat)) return { x: NaN, y: NaN, z: NaN, room: -1 };
+  const [u, v] = standAt(flat, spotOf(n)), [x, y, z] = HOME.toWorld(u, floorOf(storeyOf(flat)), v);
   return { x, y, z, room: roomOf(flat, u, v) };
 });
 
@@ -149,7 +153,7 @@ export class Story {
   rain: Rain;
   state!: StoryState;
   man!: Man;
-  /** What is where in the flats that are open. */
+  /** What is where in those flats. */
   hidden = new Map<number, Content>();
   /** Changed in a way that everyone has to hear of at once. */
   dirty = true;
@@ -171,7 +175,6 @@ export class Story {
     this.hidden.clear();
     this.#calm = 0;
     this.#brewed = Infinity;
-    this.host.world.setDoors([]);
     this.#place(POST);
     this.#show();
     this.host.waves.held = false;
@@ -296,11 +299,10 @@ export class Story {
     } else host.pickups.drop(content === 'pistol' ? host.pickups.anyAmmo() : content, at.x, at.z, at.y + 0.2);
   }
 
-  /** Opens some flats, two on a storey at most, and hides the fuses in three of them. */
-  #openFlats() {
-    const { state, hidden, host } = this, shuffled = <T>(list: T[]) => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
-    const each = Array(FLATS / PER_STOREY).fill(0);
-    state.flats = shuffled(Array.from({ length: FLATS }, (_, f) => f)).filter((f) => each[storeyOf(f)]++ < 2).slice(0, USABLE);
+  /** Hides the fuses in three of the flats. */
+  #hide() {
+    const { state, hidden } = this, shuffled = <T>(list: T[]) => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+    state.flats = shuffled(MISSION_FLATS);
     hidden.clear();
     const spots = (flat: number) => Array.from({ length: SPOTS }, (_, i) => flat * SPOTS + i), pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
     for (const f of state.flats.slice(0, STORY.fuses)) hidden.set(pick(spots(f)), 'fuse');
@@ -308,7 +310,6 @@ export class Story {
     for (const n of state.flats.flatMap(spots)) if (!hidden.has(n) && Math.random() < 0.45) hidden.set(n, pick<PickupKind>(['pistol', 'pistol', 'pistol', 'battery', 'battery', 'med', 'med', 'vest', 'grenade']));
     state.fuses = Array.from({ length: STORY.fuses }, () => ({ is: 'lost' }));
     state.flats = shuffled(state.flats); // or the order would tell
-    host.world.setDoors(state.flats);
   }
 
   #powerBack() { this.#calm = 0; this.#enter('idle'); }
@@ -398,7 +399,7 @@ export class Story {
       case 'call': this.#quiet(dt, this.#company()); break;
       case 'talk': if (age > STORY.talk) { this.#send(WORKPLACE); this.#enter('walk'); } break;
       case 'walk': if (this.#quiet(dt, this.#company()) && !man.goal) this.#enter('look'); break;
-      case 'look': if (age > STORY.look) { this.#openFlats(); host.onWaveCleared(0); this.#hintT = STORY.hint; this.#enter('search'); } break;
+      case 'look': if (age > STORY.look) { this.#hide(); host.onWaveCleared(0); this.#hintT = STORY.hint; this.#enter('search'); } break;
       case 'search': {
         this.#carry();
         this.#hintT -= dt;

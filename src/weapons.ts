@@ -502,8 +502,9 @@ export class Weapons {
 
   #pose(dt: number) {
     const p = this.game.player, { gun } = this;
-    this.view.visible = p.tp < 0.4 && p.alive && !this.game.storyView?.filming && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
-    for (const n of GUNS) this.fp[n].visible = this.tp[n].visible = n === gun;
+    const { exploring } = this.game;
+    this.view.visible = !exploring && p.tp < 0.4 && p.alive && !this.game.storyView?.filming && !(this.#scope && p.aim > 0.8); // at the eye it would fill the picture, also on the way back
+    for (const n of GUNS) this.fp[n].visible = this.tp[n].visible = n === gun && !exploring;
     this.knife.visible = !gun;
     p.knife.visible = !gun && !handsFull(this.throwT);
     p.grenade.visible = this.throwT < GRENADE.leaves;

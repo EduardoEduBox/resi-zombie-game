@@ -2,6 +2,7 @@ import type { Vector3 } from 'three';
 import type { Acid } from './acid.ts';
 import type { Ball } from './ball.ts';
 import type { Collision } from './collision.ts';
+import type { DoorState, Doors } from './doors.ts';
 import type { Grenades } from './grenades.ts';
 import type { Pickups } from './pickups.ts';
 import type { Rocks } from './rocks.ts';
@@ -61,6 +62,7 @@ export interface Host {
   readonly grenades: Grenades;
   readonly ball: Ball;
   readonly story: Story;
+  readonly doors: Doors;
   /** Seconds between a blow landing on screen and it hurting. */
   readonly strikeDelay: number;
   /** Tells whoever draws the game what just happened. */
@@ -92,6 +94,9 @@ export type SimEvent =
   | { e: 'fog' }
   /** The air crackles where lightning is about to strike a roof, and then it does. */
   | { e: 'static' | 'bolt'; p: Triple }
+  /** The front door of a flat: what it is now, or how much of it a blow has left, from 0 to 1 when it gives way. */
+  | { e: 'door'; n: number; s: DoorState; p: Triple }
+  | { e: 'bang'; n: number; d: number; p: Triple }
   | { e: 'ball'; p: Triple; /** How hard it was hit, in m/s. */ s: number }
   | { e: 'goal'; p: Triple; /** Who touched the ball last; nobody if it was a zombie. */ by?: number }
   | { e: 'wave'; n: number; count: number; /** Which ones is up to Waves.bosses(n). */ bosses: number }

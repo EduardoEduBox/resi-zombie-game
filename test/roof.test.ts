@@ -18,7 +18,7 @@ interface Body { pos: THREE.Vector3; safe: THREE.Vector3; yaw: number; hp: numbe
 const { Player } = await import(file) as { Player: new (game: object) => Body };
 
 let map: Collision;
-before(async () => { map = await loadMap(new URL('../condo.glb', import.meta.url)); });
+before(() => { map = loadMap(); });
 
 const { roof } = SHELL, lane = (STEEL.u1 - STEEL.mid) / 2, end = (STEEL.v0 + STEEL.v1) / 2;
 /** Up the steel stairs, corner by corner, and over the parapet. */

@@ -36,7 +36,7 @@ function walk(nav: NavGrid, home: number) {
 
 const _from = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 const HEAD = 1.9, LOW = 0.3; // nothing may be between these heights above the ground, such as the roof of a car
-// The scan has slopes that lead up into the trees. So nothing turns up this much higher than the ground this far around.
+// Some slopes lead up to where nobody walks. So nothing turns up this much higher than the ground this far around.
 const RISE = 2, AROUND = [2.5, 4, 6];
 
 /** Is there room for something on a cell, with nothing over or around it that would hide it, and not on top of anything? */

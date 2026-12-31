@@ -42,6 +42,7 @@ export class Lobby {
       mark: (m) => game.online?.mark(m),
       got: (m) => game.online?.got(m),
       story: (m) => game.online?.tell(m),
+      doors: (m) => game.online?.doors(m),
       roster: (m) => game.online?.scores(m),
       rooms: ({ list }) => this.#showRooms(list),
       joined: (m) => { this.#busy(false); this.status(''); this.#clearLog(); game.enterOnline(new Online(game, this.net, m)); },

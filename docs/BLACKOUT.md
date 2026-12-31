@@ -11,7 +11,7 @@ The first mission of the game. It runs by the same rules alone and in a room: `S
 3. He limps to the generator, but only with company (`STORY.follow`), and many zombies come for him. He falls, but never dies:
    somebody helps him up. Near the generator no more of them come, and he has time to look at it.
    While players search the flats he puts his lantern out and hides beside the generator: the horde goes for players only, and more of it comes.
-4. Three fuses are burnt. Six flats of Bloco 3 stand open, two on a storey at most, and spare fuses lie in three of them. He remembers
+4. Three fuses are burnt. Spare ones lie in three of the eight flats of Bloco 3 that can be entered. He remembers
    the storey and then the flat over the radio if nobody finds them (`STORY.hint`). A zombie waits in one of the wardrobes.
 5. Whoever carries a fuse can only fire the pistol, and drops it by falling.
 6. He repairs the generator while a big wave comes in three stages. The lantern goes out in the third, and a Brute comes.
@@ -31,7 +31,6 @@ Afterwards the power fails now and then at night. It comes back by itself, or at
   some (`breakLamps`). Lamps and `src/windows.ts` go by `Daylight.dark`, not by the stars, which rain hides.
 - `src/story.ts` draws and says everything: Diógenes, the generator, the lightning, subtitles and the task. All dialogue is
   text, without voices.
-- The flats: `src/sim/flats.ts` has rooms, doors and what can be searched, `src/flats.ts` draws them. Only the building `FLAT_SITE` has
-  them. Their doors are open only in the game they belong to, for walking, shots and looks alike.
+- The flats: see [BUILDING.md](BUILDING.md). The mission only uses those of the building `FLAT_SITE` (`MISSION_FLATS`), and only there drawers and cupboards can be searched.
 
 `npm run blackout` starts in the evening before: rain sets in after a few seconds, and lightning strikes about a minute later.
