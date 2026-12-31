@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { facadeShape, shutShape, steelShape } from './facade.ts';
+import { facadeShape, shutShape, tanksShape } from './facade.ts';
 import { entranceGround, entranceThings, signTexture, signs } from './entrance.ts';
 import { courtFloor, courtTexture, courtThings, nets } from './court.ts';
 import { Halls } from './hall.ts';
@@ -113,12 +113,12 @@ export class World extends Collision {
     material.shadowSide = outside.shadowSide = THREE.DoubleSide; // the walls are thin sheets that face outwards, and inside there has to be shade
     const leaves = surfaceMaterial({ fixed: true, side: THREE.DoubleSide });
     leaves.shadowSide = THREE.DoubleSide;
-    const steel = steelShape(), shut = shutShape(), cuts: Cuts[] = [], places = SITES.map((s, i) => {
+    const tanks = tanksShape(), shut = shutShape(), cuts: Cuts[] = [], places = SITES.map((s, i) => {
       const place = new THREE.Group(), { shape: all, open } = fittings(i), parts = new Map(open).set(HALL_SHUT, [0, shut.attributes.position.count]);
       place.position.set(s.x, s.y, s.z);
       place.rotation.y = s.turn;
       for (const [k, [from, count]] of open) parts.set(k, [from + shut.attributes.position.count, count]);
-      const whole = lean(merge([shut, all, steel]), parts);
+      const whole = lean(merge([shut, all, tanks]), parts);
       cuts.push(new Cuts(whole, parts));
       place.add(solid(shape, outside), solid(whole, leaves));
       return place;

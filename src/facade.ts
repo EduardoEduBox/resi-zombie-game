@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Faces, madeOf, type Space } from './lowpoly.ts';
 import { Aged, type Finish } from './weathering.ts';
-import { DOOR_WALL, OPENINGS, OUTLINE, PLAN, SHELL, STEEL, TANKS, TOWER, WINDOWS, around, floorOf, grown, lift, sideWall } from './sim/building.ts';
+import { DOOR_WALL, OPENINGS, OUTLINE, PLAN, SHELL, TANKS, TOWER, WINDOWS, around, floorOf, grown, lift, sideWall } from './sim/building.ts';
 import { GLASS, PARTY, PER_STOREY, WINDOWS_AT } from './sim/flats.ts';
 import type { Triple } from './sim/util.ts';
 import type { Pane } from './windows.ts';
@@ -138,7 +138,7 @@ function buildFacade() {
   out.box(plain, -tw - 0.1, tw + 0.1, tt - 0.15, tt, t0 - 0.1, t1 + 0.1, { s: CAP, t: ROOF }, true);
   out.box(plain, -door.half - 0.35, door.half + 0.35, roof + door.height + 0.1, roof + door.height + 0.18, t1, t1 + 0.55, CAP, true);
   for (const [a, b] of [[-iz + 0.34, t0], [t1 + 0.9, iz - 0.34]]) out.box(plain, -0.14, 0.14, roof, roof + 0.14, a, b, { s: SLATE, t: CAP }, true);
-  for (const [a, b] of [[-ix + 0.34, -tw], [tw, STEEL.over - 0.1]]) out.box(plain, a, b, roof, roof + 0.14, -0.14, 0.14, { s: SLATE, t: CAP }, true);
+  for (const [a, b] of [[-ix + 0.34, -tw], [tw, ix - 0.34]]) out.box(plain, a, b, roof, roof + 0.14, -0.14, 0.14, { s: SLATE, t: CAP }, true);
 
   // The slot with the entrance: lintel, joint, floor, and a block on either side.
   out.box(plain, -slot, slot, PLAN.balcony.top, H - 0.15, iz, iz + 0.4, WALL.fw, true);
@@ -156,46 +156,11 @@ function buildFacade() {
   return out.geometry();
 }
 
-/** Steel stairs in the recess on the right, and what stands on the roof. */
-export const steelShape = () => madeOf('metal', { concrete: [STEP], paint: [RAIL, TANK, TANK_LID] }, buildSteel);
-const RAIL = '#8b3a2c', BEAM = '#4a4e52', GRATE = '#6b7074', STEP = '#a59d92', TANK = '#2f6f9f', TANK_LID = '#3b83b8';
-function buildSteel() {
-  const out = new Faces(), { u0, u1, mid: m, v0, v1, turns, rise, top, rail, over } = STEEL, edge = ix - 0.33, steps = 8, deep = (2 * v0) / steps;
-  /** Sheet metal under a handrail, from one point to another along v. `lift` over the steps, so that dirt and light fall through. */
-  const railing = (u: number, a: number, ya: number, b: number, yb: number) => {
-    const w = 0.02, at = (v: number, h: number, d: number): Triple => [u + d, (v === a ? ya : yb) + h, v];
-    for (const [h0, h1, color, t] of [[0.12, rail - 0.12, RAIL, w], [rail - 0.05, rail, BEAM, 0.032]] as const) for (const s of [-1, 1]) {
-      const q = [at(a, h0, s * t), at(b, h0, s * t), at(b, h1, s * t), at(a, h1, s * t)] as const;
-      if ((b > a) === (s < 0)) out.quad(q[0], q[1], q[2], q[3], color); else out.quad(q[1], q[0], q[3], q[2], color);
-      if (s > 0) for (const [h, up] of [[h1, true], [h0, false]] as const) { const p = [at(a, h, t), at(b, h, t), at(b, h, -t), at(a, h, -t)] as const; if ((b > a) === up) out.quad(p[0], p[1], p[2], p[3], color); else out.quad(p[1], p[0], p[3], p[2], color); }
-    }
-    for (const [v, y] of [[a, ya], [b, yb]]) out.box(plain, u - 0.03, u + 0.03, y, y + rail, v - 0.03, v + 0.03, BEAM, true);
-  };
-  const across = (v: number, a: number, b: number, y: number) => { out.box(plain, a, b, y + 0.12, y + rail - 0.12, v - 0.02, v + 0.02, RAIL, true); out.box(plain, a, b, y + rail - 0.05, y + rail, v - 0.032, v + 0.032, BEAM, true); };
-  const landing = (y: number, a: number, b: number) => { out.box(plain, u0, u1, y - 0.07, y, a, b, { s: BEAM, t: GRATE }, true); };
-  /** A flight along v; `to` is 1 towards the front. */
-  const flight = (a: number, b: number, y: number, to: 1 | -1) => {
-    for (let i = 0; i < steps; i++) { const w = -to * v0 + to * i * deep, h = y + ((i + 0.5) * rise) / steps; out.box(plain, a + 0.04, b - 0.04, h - 0.035, h + 0.01, Math.min(w, w + to * deep), Math.max(w, w + to * deep), { s: BEAM, t: GRATE }, true); }
-    for (const u of [a + 0.02, b - 0.02]) for (const s of [-1, 1]) { // the beams they lie on
-      const p: Triple[] = [[u + s * 0.02, y - 0.16, -to * v0], [u + s * 0.02, y + rise - 0.16, to * v0], [u + s * 0.02, y + rise + 0.04, to * v0], [u + s * 0.02, y + 0.04, -to * v0]];
-      if ((to > 0) === (s < 0)) out.quad(p[0], p[1], p[2], p[3], BEAM); else out.quad(p[1], p[0], p[3], p[2], BEAM);
-    }
-  };
-  for (let k = 0; k < turns; k++) {
-    const y = 2 * rise * k, h = y + rise, n = h + rise;
-    flight(m, u1, y, -1); flight(u0, m, h, 1); landing(h, -v1, -v0); landing(n, v0, v1);
-    railing(u1, v0, y, -v0, h); railing(u1, -v0, h, -v1, h); railing(u1, v0, n, v1, n); railing(m, v0, y, -v0, h); railing(m, -v0, h, v0, n);
-    across(-v1, hw, u1, h); across(v1, hw, u1, n);
-  }
-  across(v0, m, u1, top);
-  for (const [u, v] of [[u1, -v1], [u1, -v0], [u1, v0], [u1, v1], [u0, -v0], [u0, v0]]) out.box(plain, u - 0.06, u + 0.06, 0, top, v - 0.06, v + 0.06, BEAM, true);
-  out.box(plain, u0, u1 + 0.35, -0.1, 0.02, v0 - 0.1, v1 + 0.1, STEP, true);
-  // Closed below, so that nobody hides there.
-  for (let i = 0; i < 12; i++) { const a = -v1 + (i * (v1 + v0)) / 12, b = a + (v1 + v0) / 12 - 0.03, h = Math.min(rise, rise * (v0 - b) / (2 * v0)) - 0.05; if (h > 0.05) out.box(plain, u1 - 0.02, u1 + 0.02, 0, h, a, b, i % 5 === 3 ? BEAM : GRATE, true); }
-  out.box(plain, u0, m, 0, 2 * rise - 0.08, v0 - 0.02, v0 + 0.02, GRATE, true); out.box(plain, ix, u1, 0, rise - 0.08, -v1 - 0.02, -v1 + 0.02, GRATE, true);
-  // Over the parapet and down again.
-  out.box(plain, edge, u0, top - 0.06, top, v0, v1, { s: BEAM, t: GRATE }, true);
-  for (let i = 0; i < 3; i++) { const h = ((top - roof) * (i + 0.6)) / 3, w = (edge - over) / 3; out.box(plain, over + i * w, over + (i + 1) * w, roof, roof + h, v0, v1, STEP, true); }
+/** The water tanks on the roof. */
+export const tanksShape = () => madeOf('paint', { concrete: [STEP] }, buildTanks);
+const STEP = '#a59d92', TANK = '#2f6f9f', TANK_LID = '#3b83b8';
+function buildTanks() {
+  const out = new Faces();
   for (const { u, v, r, h } of TANKS) {
     const ring = (i: number, k: number, y: number): Triple => { const a = (i * Math.PI) / 6; return [u + Math.cos(a) * r * k, roof + y, v - Math.sin(a) * r * k]; };
     for (let i = 0; i < 12; i++) {

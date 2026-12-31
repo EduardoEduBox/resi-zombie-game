@@ -41,7 +41,8 @@ const LOOKS: Record<DayPart, [number, Look][]> = {
 };
 
 const MOON = new THREE.Vector3(-34, 62, 26).normalize();
-const FAR = 75; // metres from the player to the light, for its shadows
+const UP = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3(), _tall = new THREE.Vector3();
+const FAR = 75, WIDE = 42; // metres from the player to the light, for its shadows, and how far those reach to each side
 const SKY = [0, 0.34, 0.49, 0.52, 1]; // 0 is straight up, 0.5 the horizon
 
 /** Colours times their strength, so that a light that fades in does not bring the colour of the last one. */
@@ -98,7 +99,7 @@ export class Daylight {
   constructor(scene: THREE.Scene) {
     const { light } = this, c = light.shadow.camera;
     light.shadow.mapSize.set(2048, 2048);
-    c.left = c.bottom = -42; c.right = c.top = 42; c.near = 1; c.far = 150;
+    c.left = c.bottom = -WIDE; c.right = c.top = WIDE; c.near = 1; c.far = 150;
     light.shadow.bias = -0.0012;
     light.shadow.normalBias = 0.14;
     const sky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({
@@ -198,9 +199,10 @@ export class Daylight {
 
     const moon = part === 'night' || (part === 'sunset' && share > SET) || (part === 'dawn' && share < RISE);
     if (moon) u.body.value.copy(MOON); else sunAt(part, share, u.body.value);
-    // Snap to shadow texels, otherwise shadow edges crawl as the player walks.
-    const snap = (v: number) => Math.round(v * 24) / 24;
-    light.target.position.set(snap(focus.x), 0, snap(focus.z));
+    // It moves by whole pixels of the shadow, along the sides of its picture. Otherwise every edge flickers as the player walks.
+    const pixel = (2 * WIDE) / light.shadow.mapSize.x, at = light.target.position.set(focus.x, 0, focus.z);
+    _side.crossVectors(UP, u.body.value).normalize(); _tall.crossVectors(u.body.value, _side).normalize();
+    for (const way of [_side, _tall]) { const far = at.dot(way); at.addScaledVector(way, Math.round(far / pixel) * pixel - far); }
     light.position.copy(light.target.position).addScaledVector(u.body.value, FAR);
   }
 }

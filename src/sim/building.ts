@@ -1,5 +1,5 @@
 import { CELLS, DOOR, FAR_V, FLATS, GLASS, NOTCH, NOTCH_V, PARTY_WALL, PER_STOREY, SIDE, buildingOf, doorAt, doorOf, doorway, enterable, flatAt, flatOpen, inFlat, isFront, planOf, shellOf, sideOf, storeyOf, windowsOf, type Slab } from './flats.ts';
-import type { Triple } from './util.ts';
+import { seeded, type Triple } from './util.ts';
 
 // The blocks of flats of the condo, which are all the same building and can all be entered. Only what is solid and
 // where one can walk is here; src/facade.ts and src/hall.ts draw it from the same numbers.
@@ -112,17 +112,54 @@ const slopeOf = (k: number) => riseOf(k) / (STEPS * TREAD);
 export const parapetAt = (v: number) => floorOf(attic) + parapet.height + Math.min(0, v - stairs) * (riseOf(last) / (stairs - landing));
 /** The tower on the roof, over the stairs, with the door that leads out: half its width, its ends along v, the inner face of the wall with the door, its ceiling and its top. */
 export const TOWER = { half: 1.95, back: back - 0.25, front: 1.95, inner: 1.7, ceiling: SHELL.roof + 2.4, top: SHELL.roof + 2.65, door: { half: gate.half, height: gate.height } };
-/**
- * The steel stairs outside, in the recess on the right: two lanes side by side, which go to and fro between two landings.
- * u0, mid, u1: its inner side, between the lanes and its outer side; v0, v1: where a landing begins and ends, on both sides of
- * the middle; rise: of a flight; turns: of two flights each; top: just over the cap of the parapet; over: where the steps on the other side of it reach the roof.
- */
-export const STEEL = (() => {
-  const turns = 4, top = SHELL.height + 0.02, u0 = SHELL.hw - SHELL.recessDepth + 0.2, u1 = u0 + 2.75;
-  return { u0, u1, mid: (u0 + u1) / 2, v0: 1.05, v1: 2.2, turns, rise: top / turns / 2, top, rail: 1, over: SHELL.hw - SHELL.recessDepth - CAP - 0.95 };
-})();
 /** Water tanks on the roof. */
 export const TANKS = [{ u: -5.7, v: 4.5, r: 0.85, h: 1.95 }, { u: -3.9, v: 5.1, r: 0.7, h: 1.9 }, { u: 5.4, v: -5.6, r: 0.85, h: 1.95 }];
+
+// ---------- the way down outside
+
+/**
+ * What one can land on while coming down a wall: a box of concrete for air conditioning, machines on a steel frame, a slab
+ * or an awning of sheet metal over a window. s: on which side of the building; v: its middle; y: its top, at the edge; w, d, h:
+ * how wide, deep and high it is; row: the storey it is on.
+ */
+export interface Ledge { s: number; v: number; y: number; w: number; d: number; h: number; row: number; kind: 'box' | 'rack' | 'slab' | 'sheet' }
+/** How much higher sheet metal is at the wall, and how many seconds something holds a person: less than the server waits before it hurts whoever is out of reach. */
+export const LEDGE = { slope: 0.12, holds: 4.5 };
+/** Along each half of a side: over one window, between the two, and over the other. */
+const COLUMNS = [3.45, 5.56, 7.64];
+/** Falls between them cost nothing, and yet nobody can jump back up. */
+const DROPS = { least: 2, most: 3 };
+/** Halves of a side where the ground is not level or something stands in the way: building, side, half. */
+const UNEVEN = ['0 1 1', '0 -1 1', '0 -1 -1', '1 -1 1', '2 -1 -1', '20 -1 1', '20 -1 -1'];
+/** Those of each building: one or two ways from the roof to the ground, on different walls and never alike. From the top down. */
+export const LEDGES: Ledge[][] = SITES.map((_, home) => {
+  const random = seeded(8100 + home * 53), out: Ledge[] = [];
+  for (const s of [1, -1]) {
+    const halves = [1, -1].filter((t) => !UNEVEN.includes(`${home} ${s} ${t}`));
+    if (random() < 0.5) halves.reverse();
+    const n = random() < 0.25 ? 2 : 1;
+    for (const t of halves.slice(0, n)) {
+      let at = Math.floor(random() * 3), above = SHELL.height;
+      for (let row = STOREYS - 1; row >= 0; row--) {
+        const over = at !== 1, lot = random(), kind = over ? (lot < 0.5 ? 'slab' : 'sheet') : lot < 0.45 ? 'box' : lot < 0.85 ? 'rack' : 'slab';
+        const y = Math.min(above - DROPS.least, Math.max(above - DROPS.most, floorOf(row) + 2.42 + random() * (over ? 0.12 : 0.3)));
+        out.push({ s, v: t * (COLUMNS[at] + (over ? 0 : (random() - 0.5) * 0.3)), y, w: (over ? 1.7 : 1.75) + random() * 0.2, d: 0.95 + random() * 0.25, h: { box: 0.62, rack: 0.5, slab: 0.11, sheet: 0.05 }[kind], row, kind });
+        above = y;
+        at = over ? 1 : random() < 0.5 ? 0 : 2;
+      }
+    }
+  }
+  return out;
+});
+/** The one somebody stands on, with the way it looks in the world. */
+export function ledgeAt({ x, y, z }: { x: number; y: number; z: number }): [ledge: Ledge, nx: number, nz: number] | undefined {
+  for (let k = 0; k < SITES.length; k++) {
+    const S = SITES[k];
+    if (Math.abs(x - S.x) > 15 || Math.abs(z - S.z) > 15) continue;
+    const [u, v] = S.toLocal(x, z), out = Math.abs(u) - SHELL.hw, on = LEDGES[k].find((l) => u * l.s > 0 && out > 0 && out < l.d + 0.35 && Math.abs(v - l.v) < l.w / 2 + 0.35 && Math.abs(y - S.y - l.y) < 0.25);
+    if (on) return [on, Math.cos(S.turn) * on.s, -Math.sin(S.turn) * on.s];
+  }
+}
 /** Under the feet the steps are a slope through the middle of each. It begins half a step early and ends half a step late. */
 const foot = stairs + TREAD / 2, head = landing - TREAD / 2;
 
@@ -224,25 +261,6 @@ function solids() {
     quad([a[0], roof, a[1]], [b[0], roof, b[1]], [b[0], roof + h, b[1]], [a[0], roof + h, a[1]]);
     out.push(u, roof + h, v, a[0], roof + h, a[1], b[0], roof + h, b[1]);
   }
-  { // the steel stairs: treads, landings, and railings of sheet metal
-    const { u0, u1, mid: m, v0, v1, turns, rise: r, top, rail, over } = STEEL;
-    const sheet = (u: number, a: number, ya: number, b: number, yb: number) => quad([u, ya, a], [u, yb, b], [u, yb + rail, b], [u, ya + rail, a]);
-    for (let k = 0; k < turns; k++) {
-      const y = 2 * r * k, half = y + r, next = half + r;
-      deck(m, u1, v0, y, -v0, half); deck(u0, u1, -v1, half, -v0); deck(u0, m, -v0, half, v0, next); deck(u0, u1, v0, next, v1);
-      sheet(u1, v0, y, -v0, half); sheet(u1, -v0, half, -v1, half); sheet(u1, v0, next, v1, next);
-      sheet(m, v0, y, -v0, half); sheet(m, -v0, half, v0, next);
-      across(-v1, u0, u1, half, half + rail); across(v1, u0, u1, next, next + rail);
-    }
-    across(v0, m, u1, top, top + rail);
-    // Below the first flight it is closed, or one could hide there.
-    across(v0, u0, m, 0, 2 * r); along(u1, -v1, -v0, 0, r); quad([u1, 0, -v0], [u1, 0, v0], [u1, 0, v0], [u1, r, -v0]); across(-v1, hw - recessDepth, u1, 0, r);
-    // Over the parapet and down to the roof.
-    const edge = ix - CAP;
-    deck(edge, u0, v0, top, v1);
-    quad([over, roof, v0], [over, roof, v1], [edge, top, v1], [edge, top, v0]);
-    for (const v of [v0, v1]) out.push(over, roof, v, edge, roof, v, edge, top, v);
-  }
   deck(-slot, slot, inside, PLAN.ground, end + 0.45);
   deck(-slot, slot, end + 0.45, 0.06, hl + 0.45);
 
@@ -308,7 +326,7 @@ const glazed = (w: Slab) => w.a1 - w.a0 < 0.06 && w.a0 >= NOTCH;
 
 /** What differs from one building to the next: the walls of its hall, with a hole for each door that opens, and the flats behind those. */
 function dwellings(building: number) {
-  const out: number[] = [], { deck, across, along, block } = shapes(out), top = floorOf(last) + room, list = Array.from({ length: FLATS }, (_, f) => doorOf(building, f)).filter(enterable);
+  const out: number[] = [], { quad, deck, across, along, block } = shapes(out), top = floorOf(last) + room, list = Array.from({ length: FLATS }, (_, f) => doorOf(building, f)).filter(enterable);
   for (const s of [-1, 1]) for (let k = 0; k <= last; k++) {
     const [y0, y1] = [k ? floorOf(k) : 0, k < last ? floorOf(k + 1) : top];
     let at = back;
@@ -344,6 +362,13 @@ function dwellings(building: number) {
     const [p, q] = [Math.min(u, u - s * SHELL.wall), Math.max(u, u - s * SHELL.wall)];
     for (const y of [y0, y1]) deck(p, q, v0, y, v1);
     for (const v of [v0, v1]) across(v, p, q, y0, y1);
+  }
+  for (const { s, v, y, w, d, h, kind } of LEDGES[building]) {
+    const { hw } = SHELL, p = s * hw, q = s * (hw + d), a = v - w / 2, b = v + w / 2, up = kind === 'sheet' ? LEDGE.slope : 0;
+    quad([p, y + up, a], [q, y, a], [q, y, b], [p, y + up, b]);
+    deck(Math.min(p, q), Math.max(p, q), a, y - h, b);
+    along(q, a, b, y - h, y);
+    for (const e of [a, b]) across(e, Math.min(p, q), Math.max(p, q), y - h, y);
   }
   for (const d of list) {
     const s = sideOf(d), y = floorOf(storeyOf(d)), { walls, pieces, spots } = planOf(d), to = isFront(d) ? 1 : -1, party = isFront(d) ? PARTY_WALL.v1 : PARTY_WALL.v0;
@@ -393,8 +418,8 @@ export interface House {
   exit(k: number, u: number, v: number): readonly [du: number, dv: number] | undefined;
   /** The building it belongs to, counted as in SITES. */
   home: number;
-  /** Not the storeys inside but something over or next to them. */
-  part?: 'steel' | 'roof';
+  /** Not the storeys inside but what is over them. */
+  part?: 'roof';
   /** Where its walls can be climbed: points on them, and which way they look. */
   walls?: readonly Climb[];
   /** The number of the door that has to be open for someone to be here, or -1. Only where there are flats. */
@@ -434,61 +459,29 @@ const HALLS: House[] = SITES.map(({ x, y: ground, z, turn, toLocal, toWorld }, h
   within(u, v) {
     const { hw, hl, recess, recessDepth } = SHELL, a = Math.abs(u), b = Math.abs(v), m = BODY;
     if (a <= gate.half - BODY && v > hl) return false; // at the entrance both grids overlap, or there would be a gap between them
-    if (u > hw - recessDepth && u < STEEL.u1 + m && b < STEEL.v1 + m) return !onSteel(u, v);
     return a < hw - recessDepth + m && b < hl + m || (a < hw + m && b < hl + m && b > recess - m);
   },
-  near: (u, v, slack) => Math.abs(u) < STEEL.u1 + BODY + slack && Math.abs(v) < SHELL.hl + BODY + slack,
+  near: (u, v, slack) => Math.abs(u) < SHELL.hw + BODY + slack && Math.abs(v) < SHELL.hl + BODY + slack,
   exit: (k, _u, v) => (k === attic ? (v > SILL - CELL ? [0, CELL * 1.5] : undefined) : v > OUT - CELL ? [0, CELL * 1.5] : undefined),
 }));
 
-/** In front of the first step of the steel stairs, where the grid outdoors and theirs overlap. */
-const onSteel = (u: number, v: number) => u > STEEL.u1 && v > STEEL.v0 + BODY && v < STEEL.v1 - BODY;
-/** The steel stairs. A storey is one landing on the side of the front and the two flights that lead on from there. */
-const STEELS: House[] = HALLS.map((hall) => {
-  const { u0, u1, mid: m, v0, v1, turns, rise } = STEEL, ground = hall.toWorld(0, 0, 0)[1], slope = rise / (2 * v0);
-  return {
-    ...hall, part: 'steel', u0, v0: -2.25, w: Math.ceil((u1 + BODY - u0) / CELL), h: 18, storeys: turns + 1,
-    level(k, u, v) {
-      const y = ground + 2 * rise * k;
-      if (Math.abs(v) > v1 || u < u0) return NaN;
-      if (u > u1) return k || v < v0 || u > u1 + BODY + CELL ? NaN : ground;
-      if (v >= v0) return y;
-      if (k === turns) return NaN;
-      if (v <= -v0) return y + rise;
-      return u > m ? y + (v0 - v) * slope : y + rise + (v + v0) * slope;
-    },
-    open(k, u, v) {
-      if (Math.abs(v) > v1 - BODY) return false;
-      if (u > u1 - BODY) return !k && v > v0 + BODY;
-      if (k === turns) return v > v0 + (u > m - BODY ? BODY : 0);
-      if (u < u0 + BODY) return false;
-      if (v >= v0) return k > 0 || u > m + BODY || v > v0 + BODY;
-      return Math.abs(u - m) > BODY || v < -v0 - BODY;
-    },
-    exit: (k, u) => (!k && u > u1 + BODY - CELL ? [CELL * 1.5, 0] : k === turns && u < u0 + CELL ? [-CELL * 1.5, 0] : undefined),
-  };
-});
-
 /** A place where a wall can be climbed: a point on it, and which way it looks. In the axes of the building. */
 export interface Climb { u: number; v: number; nu: number; nv: number }
-const CLIMBS: Climb[] = [0, 1, 5, 6, 10, 11, 13, 15, 16].flatMap((i) => { // not in the slots, and not behind the steel stairs
+const CLIMBS: Climb[] = [0, 1, 3, 5, 6, 10, 11, 13, 15, 16].flatMap((i) => { // not in the slots
   const [u, v] = OUTLINE[i], [p, q] = OUTLINE[(i + 1) % OUTLINE.length], [nu, nv] = NORMALS[i], long = Math.hypot(p - u, q - v), n = Math.floor((long - 1) / 1.1);
   return Array.from({ length: n + 1 }, (_, k) => { const t = (0.5 + ((long - 1) * k) / n) / long; return { u: u + (p - u) * t, v: v + (q - v) * t, nu, nv }; });
 });
 /** The roof, in larger cells: there is little in the way up there. */
 const ROOFS: House[] = HALLS.map((hall) => {
   const { hw, hl, slot, slotDepth, recess, recessDepth, roof } = SHELL, ix = hw - recessDepth, iz = hl - slotDepth, ground = hall.toWorld(0, 0, 0)[1];
-  const { v0, v1, u0: gap, top, over } = STEEL, edge = ix - CAP;
   const inside = (u: number, v: number, m: number) => Math.abs(u) < hw - m && Math.abs(v) < hl - m && !(Math.abs(u) < slot + m && Math.abs(v) > iz - m) && !(Math.abs(u) > ix - m && Math.abs(v) < recess + m);
   return {
-    ...hall, part: 'roof', cell: 2 * CELL, u0: -9.5, v0: -8.75, w: 38, h: 35, storeys: 1, walls: CLIMBS,
+    ...hall, part: 'roof', cell: 2 * CELL, u0: -9.5, v0: -8.75, w: 38, h: 35, storeys: 1, walls: CLIMBS.filter((c) => !LEDGES[hall.home].some((l) => c.nu === l.s && Math.abs(c.v - l.v) < l.w / 2 + 0.55)), // not through what sticks out
     level(_k, u, v) {
-      if (v > v0 && v < v1 && u > over && u < gap + BODY) return ground + (u > edge ? top : roof + ((u - over) / (edge - over)) * (top - roof));
       if (Math.abs(u) < TOWER.half && v > TOWER.back && v < TOWER.front) return NaN; // or it would hide the last steps from whoever comes from above
       return inside(u, v, 0) ? ground + roof : NaN;
     },
     open(_k, u, v) {
-      if (u > over - BODY && v > v0 - BODY && v < v1 + BODY) return v > v0 + BODY && v < v1 - BODY && u < gap;
       if (Math.abs(u) < TOWER.half + BODY && v > TOWER.back - BODY && v < TOWER.front + BODY) return false;
       return inside(u, v, CAP + BODY) && TANKS.every((t) => Math.hypot(u - t.u, v - t.v) > t.r + BODY);
     },
@@ -514,8 +507,8 @@ function withFlats(hall: House): House {
     flat: (k, u, v) => { const f = Math.max(way(k, u, v), flat(k, u, v)); return f < 0 ? -1 : doorOf(hall.home, f); },
   };
 }
-/** First the inside of every building, in the order of SITES, then what leads up outside, then the roofs. */
-export const HOUSES: House[] = [...HALLS.map(withFlats), ...STEELS, ...ROOFS];
+/** First the inside of every building, in the order of SITES, then the roofs. */
+export const HOUSES: House[] = [...HALLS.map(withFlats), ...ROOFS];
 
 /** How many doors there are, whether they open or not. */
 export const DOOR_COUNT = SITES.length * FLATS;

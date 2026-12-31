@@ -1,4 +1,4 @@
-import { GATE, HOUSES, SHELL, SITES, covers, type Rect, type Site } from './building.ts';
+import { GATE, HOUSES, LEDGES, SHELL, SITES, covers, type Rect, type Site } from './building.ts';
 import type { Bar, Heights, Home, P2, Post } from './entrance.ts';
 import { clamp, lerp, seeded, type Triple } from './util.ts';
 
@@ -196,11 +196,13 @@ export const PATHS: [P2, P2][] = (() => {
 const beside = (u: number, v: number, far: number) => PATHS.some(([[a, b], [c, d]]) => { const t = clamp(((u - a) * (c - a) + (v - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1); return Math.hypot(u - a - (c - a) * t, v - b - (d - b) * t) < far; });
 /** Places on the walls that the horde climbs: nothing solid in front of those. */
 const CLIMBED = HOUSES.flatMap((h) => (h.walls ?? []).map(({ u, v, nu, nv }): P2 => { const [x, , z] = h.toWorld(u + nu, 0, v + nv); return [x, z]; }));
+/** Below the lowest thing on a wall, where whoever comes down that way lands. */
+export const LANDINGS = SITES.flatMap((s, k) => LEDGES[k].filter((l) => !l.row).map((l): P2 => { const [x, , z] = s.toWorld(l.s * (SHELL.hw + l.d + 0.5), 0, l.v); return [x, z]; }));
 /** Is there room for something this wide? */
 function vacant(u: number, v: number, r: number, solid: boolean) {
   const [x, z] = toWorld(u, v), box: P2[] = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
   return within(u, v) && toBorder(u, v).far > r + 0.5 && !inHouse(u, v, 0.3 + r) && !beside(u, v, 0.65 + r) && !(Math.abs(u - WALL_U) < r + 0.4) && ![...taken, ...CLEAR].some((o) => overlap(o, box))
-    && !(solid && CLIMBED.some(([a, b]) => Math.hypot(a - x, b - z) < r + 0.55)) && (!covers(u, v) || (u > 14 && v > -41 && v < 9)) && !SITES.some((s) => { const [a, b] = local(s, u, v); return a > SHELL.hw - 2.6 && a < SHELL.hw + 2.6 + r && Math.abs(b) < 3.6 + r; }); // the steel stairs
+    && !(solid && CLIMBED.some(([a, b]) => Math.hypot(a - x, b - z) < r + 0.55)) && (!covers(u, v) || (u > 14 && v > -41 && v < 9)) && !(solid && LANDINGS.some(([a, b]) => Math.hypot(a - x, b - z) < r + 1.3));
 }
 const SOLID: Partial<Record<PlantKind, [r: number, h: number]>> = { palm: [0.14, 3], areca: [0.42, 2.4], tree: [0.15, 2.6], pot: [0.3, 0.55], tyre: [0.45, 0.32] };
 export const PLANTS: Plant[] = (() => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ALONG, BETWEEN, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, festive, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
-import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, lockedDoor, lookOf } from './doors.ts';
+import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, doorSill, lockedDoor, lookOf } from './doors.ts';
 import { FlatView } from './flats.ts';
 import { Faces, ball, lean, madeOf, merge, see, sparse, tube, type Cuts, type Space } from './lowpoly.ts';
 import { DOOR, PER_STOREY, doorAt, doorOf, enterable, sideOf } from './sim/flats.ts';
@@ -160,7 +160,7 @@ function hall(building: number, k: number, look: Look, faces: Faces, solid: THRE
       const open = enterable(door), its = lookOf(door);
       piece(at, a - w);
       wall(faces, m, a - w, a + w, y + (open ? DOOR.height : 0), top, walls, [], o);
-      if (open) doorFrame(faces, m, a, y, its.frame, -0.13, true); else lockedDoor(faces, m, a, y, its); // the frame goes through the whole wall
+      if (open) { doorFrame(faces, m, a, y, its.frame, -0.13, true); doorSill(faces, m, a, y, its.frame); } else lockedDoor(faces, m, a, y, its); // the frame goes through the whole wall
       doorPlate(faces, m, a, y, door);
       at = a + w;
     }
@@ -413,7 +413,7 @@ export class Halls {
     });
     this.at = { building: 0, lamp: this.lamps[0], flame: false };
     this.flats = new FlatView(places, panes, this.bulbs);
-    this.doors = new DoorLeaves(surfaceMaterial({ reflect: 0.15, wear: INDOORS, lamp: this.#lamp }));
+    this.doors = new DoorLeaves(surfaceMaterial({ moves: true, reflect: 0.15, wear: INDOORS, lamp: this.#lamp }));
   }
 
   /** Its gate, its windows and the door on its roof all look to the front. From behind one sees into it through a flat at most. */

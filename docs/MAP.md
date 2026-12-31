@@ -58,7 +58,7 @@ Between the car park and the buildings west of it, around x -28, z -14. It belon
 - `world.wide` is the same grid for the Bull (`nav.roomy`): no way into the buildings, and narrow places cost extra. They
   are not closed, because that cuts the map apart: east of the wall there would be a refuge.
 - Zombies climb ledges and cars up to `CLIMB` and fall up to `DROP`.
-- The roofs of the blocks can be reached: by the stairs in the hall, by the steel stairs outside, and by zombies straight up the walls
+- The roofs of the blocks can be reached: by the stairs in the hall, and by zombies straight up the walls
   (`nav.wallAt`). Other rooftops and cars are out of their reach. Players who stay there lose health after 5 seconds, so that
   they are not a refuge.
 - A fall of more than `FALL.free` hurts (`src/sim/fall.ts`): by the page alone, by the server in a room. While it rains, lightning strikes

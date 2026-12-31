@@ -1,5 +1,6 @@
 import type { NavGrid } from './sim/nav.ts';
-import { GATE, SHELL, SITES, STEEL } from './sim/building.ts';
+import { GATE, SHELL, SITES } from './sim/building.ts';
+import { LANDINGS } from './sim/land.ts';
 import { LAMPS as AT_GATE } from './sim/entrance.ts';
 import type { Point } from './sim/util.ts';
 
@@ -22,8 +23,7 @@ const mix = (c: number) => { const h = Math.imul(c ^ (c >>> 15), 0x2c1b3c6d); re
 
 export function placeProps(nav: NavGrid, start: { x: number; z: number }): Props {
   const { w, ground, ceiling, outdoors } = nav, edge: [Prop, number][] = [], open: [Point, number][] = [];
-  const stairs = SITES.map((s) => s.toWorld(STEEL.u1 + 0.6, 0, (STEEL.v0 + STEEL.v1) / 2)); // nothing in the way of those either
-  const free = (c: number) => c >= 0 && c < outdoors && nav.playable(c) && stairs.every(([x, , z]) => Math.hypot(nav.cellX(c) - x, nav.cellZ(c) - z) > 2.4) && ceiling[c] - ground[c] < 0.35;
+  const free = (c: number) => c >= 0 && c < outdoors && nav.playable(c) && LANDINGS.every(([x, z]) => Math.hypot(nav.cellX(c) - x, nav.cellZ(c) - z) > 1.6) && ceiling[c] - ground[c] < 0.35;
   const clear = (c: number, step: number, n: number) => { for (let i = 1; i <= n; i++) if (!free(c + step * i)) return false; return true; };
   for (let c = 0; c < outdoors; c++) {
     if (!free(c)) continue;

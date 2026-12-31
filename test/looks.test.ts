@@ -39,7 +39,7 @@ test('very low graphics use the simple shader, and going back finds the textures
     const rich = build(false), plain = build(true);
     assert.notEqual(rich.key, plain.key, 'or three.js would take one for the other');
     assert.ok(rich.fragmentShader.includes('surfColor') && !plain.fragmentShader.includes('surfColor'));
-    assert.ok(plain.fragmentShader.endsWith(lambert.fragmentShader) && plain.fragmentShader.startsWith('#undef STANDARD'));
+    assert.ok(plain.fragmentShader.endsWith(lambert.fragmentShader.slice(lambert.fragmentShader.indexOf('#include <color_fragment>') + 25)) && plain.fragmentShader.startsWith('#undef STANDARD'));
     for (const s of [rich, plain]) assert.equal(s.uniforms.surfColor, shared.surfColor);
   } finally { look.plain = false; }
 });

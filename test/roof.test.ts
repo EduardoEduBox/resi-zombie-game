@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import { Room } from '../server/room.ts';
-import { SHELL, SITES, STEEL, TANKS, TOWER } from '../src/sim/building.ts';
+import { LEDGE, LEDGES, SHELL, SITES, TANKS, TOWER, ledgeAt, type Ledge } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { FALL, hurtOf } from '../src/sim/fall.ts';
 import { groundSpots } from '../src/sim/loot.ts';
@@ -20,15 +20,11 @@ const { Player } = await import(file) as { Player: new (game: object) => Body };
 let map: Collision;
 before(() => { map = loadMap(); });
 
-const { roof } = SHELL, lane = (STEEL.u1 - STEEL.mid) / 2, end = (STEEL.v0 + STEEL.v1) / 2;
-/** Up the steel stairs, corner by corner, and over the parapet. */
-const STEPS: Triple[] = [[STEEL.u1 + 0.9, 0, end], [STEEL.mid + lane, 0, end]];
-for (let k = 0; k < STEEL.turns; k++) {
-  const y = 2 * k * STEEL.rise, half = y + STEEL.rise, next = half + STEEL.rise;
-  STEPS.push([STEEL.mid + lane, half, -end], [STEEL.mid - lane, half, -end], [STEEL.mid - lane, next, end]);
-  if (k < STEEL.turns - 1) STEPS.push([STEEL.mid + lane, next, end]);
-}
-STEPS.push([STEEL.over - 0.8, roof, end]);
+const { roof, height, hw } = SHELL;
+/** The middle of something on a wall, in the axes of its building. */
+const on = (l: Ledge): Triple => [l.s * (hw + l.d / 2), l.y + (l.kind === 'sheet' ? LEDGE.slope / 2 : 0), l.v];
+/** The ways down each building, from the top to the bottom. */
+const WAYS = LEDGES.map((list) => list.reduce<Ledge[][]>((ways, l, i) => { if (!i || l.row > list[i - 1].row) ways.push([]); ways.at(-1)!.push(l); return ways; }, []));
 
 /** The player of the browser without a browser. */
 function walker(at: Triple, { y: ground, toLocal, toWorld } = SITES[0]) {
@@ -38,13 +34,13 @@ function walker(at: Triple, { y: ground, toLocal, toWorld } = SITES[0]) {
   player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos);
   const input = { x: 0, z: 0, sprint: false, jump: false, fire: false, aim: false };
   const place = (): Triple => { const [u, v] = toLocal(player.pos.x, player.pos.z); return [u, player.pos.y - ground, v]; };
-  const go = (to: Triple, limit = 8) => {
+  const go = (to: Triple, limit = 8, jump = false) => {
     const [tx, , tz] = toWorld(...to);
     for (let t = 0; t < limit; t += 1 / 60) {
       const dx = tx - player.pos.x, dz = tz - player.pos.z;
       if (Math.hypot(dx, dz) < 0.25 && Math.abs(place()[1] - to[1]) < 0.35) return true;
       player.yaw = Math.atan2(-dx, -dz);
-      player.update(1 / 60, { ...input, z: -1 });
+      player.update(1 / 60, { ...input, z: -1, jump });
     }
     return false;
   };
@@ -52,19 +48,52 @@ function walker(at: Triple, { y: ground, toLocal, toWorld } = SITES[0]) {
   return { player, place, go, wait };
 }
 
-test('the steel stairs of every building lead a player from the ground onto the roof and down again, unhurt', () => {
+test('every building has a way down its walls that costs nothing, and none is like another', () => {
   for (const [i, site] of SITES.entries()) {
-    const { go, place, player } = walker(STEPS[0], site);
-    for (const to of [...STEPS.slice(1), ...(i % 5 ? [] : [...STEPS].reverse())]) assert.ok(go(to), `building ${i}: stuck at ${place().map((n) => n.toFixed(2))} on the way to ${to.map((n) => n.toFixed(2))}`);
-    assert.equal(player.hp, 100);
+    assert.ok(WAYS[i].length, `none on building ${i}`);
+    for (const way of WAYS[i]) {
+      const [{ s, v }] = way, { go, place, player, wait } = walker([s * (hw - 1), roof, v], site), at = () => `building ${i}, ${place().map((n) => n.toFixed(2))}, ${player.hp} left`;
+      wait(0.3);
+      assert.ok(go([s * (hw - 0.1), height, v], 3, true), `not on the parapet: ${at()}`);
+      for (const l of way) assert.ok(go(on(l), 3), `missed the ${l.kind} at ${on(l).map((n) => n.toFixed(2))}: ${at()}`);
+      assert.ok(go([s * (hw + 2.4), 0, way.at(-1)!.v], 3), `not on the ground: ${at()}`);
+      assert.equal(player.hp, 100, at());
+    }
+  }
+  assert.equal(new Set(LEDGES.map((l) => JSON.stringify(l))).size, SITES.length);
+});
+
+test('nobody gets up there from outside', () => {
+  for (const [i, site] of SITES.entries()) for (const way of WAYS[i]) for (const [k, l] of way.entries()) {
+    const next = k ? way[k - 1] : null, to = next ? on(next) : [l.s * (hw - 0.1), height, l.v] as Triple;
+    for (const from of [0, 0.3]) {
+      const { player, place, wait } = walker(on(l), site), [tx, , tz] = site.toWorld(...to);
+      wait(0.1);
+      let top = 0;
+      for (let t = 0; t < 1.2; t += 1 / 60) { player.yaw = Math.atan2(player.pos.x - tx, player.pos.z - tz); wait(1 / 60, { z: t >= from ? -1 : 0, jump: true, sprint: true }); top = Math.max(top, place()[1]); }
+      assert.ok(top < to[1] - 0.2, `building ${i}: ${top.toFixed(2)} of ${to[1].toFixed(2)}`);
+    }
   }
 });
 
-test('every roof and the foot of all steel stairs can be reached on foot', () => {
+test('what hangs on the walls holds nobody for long, in the browser and on the server', () => {
+  const l = LEDGES[3][1], { place, wait } = walker(on(l), SITES[3]);
+  wait(LEDGE.holds - 0.5);
+  assert.ok(Math.abs(place()[1] - on(l)[1]) < 0.15, 'not at once');
+  wait(3);
+  assert.ok(place()[1] < l.y - 2, `still at ${place()}`);
+  const game = new Room({ code: 'TEST2', map }), p = game.join('Ana', () => {}) as ServerPlayer, [x, y, z] = SITES[3].toWorld(...on(l));
+  assert.equal(ledgeAt({ x, y, z })?.[0], l);
+  let t = 0;
+  for (; t < 20 && p.hp === 100; t += TICK) { p.pos.set(x, y, z); p.onGround = true; p.idle = 0; game.tick(); }
+  assert.ok(t > LEDGE.holds + 0.3 && t < LEDGE.holds + 3, `after ${t.toFixed(1)} s`);
+});
+
+test('every roof can be reached on foot, through the building', () => {
   const { nav, home } = map, only = nav.fork();
   only.walls = new Map(); // without climbing
   only.updateField([{ x: nav.cellX(home), z: nav.cellZ(home) }]);
-  for (const [i, s] of SITES.entries()) for (const at of [STEPS[0], ...STEPS.slice(1), [-4, roof, 0]] as Triple[]) {
+  for (const [i, s] of SITES.entries()) for (const at of [[-4, roof, 0], [6, roof, 5]] as Triple[]) {
     const [x, y, z] = s.toWorld(...at);
     assert.ok(only.pathDistance(x, z, y + 0.1) < Infinity, `no way to ${at.map((n) => n.toFixed(1))} of building ${i}`);
   }
@@ -129,7 +158,7 @@ test('bulls and people do not climb', () => {
   assert.ok(map.nav.walls.size > SITES.length * 40);
 });
 
-test('nothing lies on the roofs or on the steel stairs', () => {
+test('nothing lies on the roofs', () => {
   assert.ok(groundSpots(map).every((c) => !map.nav.onTop(c)));
 });
 
@@ -175,9 +204,9 @@ test('lightning strikes on roofs while it rains, after a warning, and nowhere el
   assert.equal(try_([0, 0, SHELL.hl + 3], true).warned, -1, 'not on the ground');
 });
 
-test('the tanks stand clear of the walls, the tower and the steps', () => {
+test('the tanks stand clear of the walls and the tower', () => {
   for (const { u, v, r } of TANKS) {
     assert.ok(Math.abs(u) + r < SHELL.hw - 0.5 && Math.abs(v) + r < SHELL.hl - 0.5);
-    assert.ok(Math.abs(u) - r > TOWER.half && !(u + r > STEEL.over && Math.abs(v) - r < STEEL.v1));
+    assert.ok(Math.abs(u) - r > TOWER.half);
   }
 });

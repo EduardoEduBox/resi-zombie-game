@@ -5,6 +5,7 @@ import type { Game, Input } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { Held } from './throw.ts';
+import { LEDGE, ledgeAt, type Ledge } from './sim/building.ts';
 import { onHorns } from './sim/bull.ts';
 import type { HostPlayer } from './sim/host.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
@@ -73,6 +74,8 @@ export class Player implements HostPlayer, SurvivorPose {
   held = -1;                   // the zombie that carries the player along
   dazed = 0;                   // seconds of being unable to do anything
   outside = 0;                 // seconds out of the horde's reach
+  ledge: Ledge | undefined;    // what they stand on while coming down a wall
+  stood = 0;                   // and for how many seconds
   deadT = 0;
 
   phase = 0;
@@ -375,8 +378,24 @@ export class Player implements HostPlayer, SurvivorPose {
     // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge.
     const refuge = !this.game.mapOnly && !this.game.gunsOnly && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
     this.outside = refuge ? this.outside + dt : 0;
+    if (this.#sag(dt)) return;
     hud.warn(this.outside > 0.5 ? `Volte para o condomínio${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
     if (this.outside > 5 && !this.game.online) { this.outside -= 0.5; this.damage(6, null); } // online, the server does this
+  }
+
+  /** What hangs on the walls holds nobody for long: the horde cannot get there. @returns whether it says so on the screen */
+  #sag(dt: number) {
+    if (!this.onGround || this.game.mapOnly || this.game.gunsOnly) return false;
+    const [ledge, nx, nz] = ledgeAt(this.pos) ?? [];
+    this.stood = ledge && ledge === this.ledge ? this.stood + dt : 0;
+    this.ledge = ledge;
+    if (this.stood < 1) return false;
+    this.game.hud.warn(`Não vai aguentar seu peso · ${Math.max(1, Math.ceil(LEDGE.holds - this.stood))}`);
+    if (this.stood < LEDGE.holds) return true;
+    this.knock.set(nx! * 7, 0, nz! * 7); // off it, and off again for whoever gets back on
+    this.vy = 2;
+    this.onGround = false;
+    return true;
   }
 
   updateCamera(camera: THREE.PerspectiveCamera, dt: number) {

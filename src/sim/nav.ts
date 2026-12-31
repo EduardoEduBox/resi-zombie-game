@@ -64,7 +64,7 @@ export class NavGrid {
   dist: Int32Array;
   /** What `dist` was last worked out for. */
   goal = '';
-  /** Whether anyone is on a roof or on the steel stairs. As long as nobody is, no way there has to be worked out. */
+  /** Whether anyone is on a roof. As long as nobody is, no way there has to be worked out. */
   roofs = true;
   /** Whether whoever walks here can get over low walls. */
   hops = true;
@@ -248,7 +248,7 @@ export class NavGrid {
     }
     return c;
   }
-  /** Is the cell on a roof or on the steel stairs, under the open sky? */
+  /** Is the cell on a roof, under the open sky? */
   onTop(c: number) { return c >= this.outdoors && !!this.houseOf(c).part; }
 
   /** The cell a point is in, or -1 outside the grid. Without a height, the lowest storey. */

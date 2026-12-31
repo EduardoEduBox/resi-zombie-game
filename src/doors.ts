@@ -27,6 +27,8 @@ export function doorFrame(out: Faces, m: Space, a: number, y: number, color: str
   for (const [l, r] of [[a - W, a - W + RIM], [a + W - RIM, a + W]]) out.box(m, l, r, y, y + H, d0, 0.05, color, back);
   out.box(m, a - W, a + W, y + H - RIM, y + H, d0, 0.05, color, back);
 }
+/** The floor under a door that opens, right through the wall. */
+export function doorSill(out: Faces, m: Space, a: number, y: number, color: string) { out.box(m, a - W, a + W, y - 0.02, y + 0.006, -0.13, 0.02, color); }
 /** One that never opens, with the barred gate most people here have in front of it. */
 export function lockedDoor(out: Faces, m: Space, a: number, y: number, { leaf, frame, grille, glass }: DoorLook) {
   const w = W - RIM, h = H - RIM;
@@ -72,13 +74,18 @@ export class DoorLeaves {
   group = new THREE.Group();
   #leaves = new Map<number, Leaf>();
   #meshes: THREE.InstancedMesh[];
+  /** Where on the pattern of the wood each is. It turns with the door. */
+  #spots: THREE.InstancedBufferAttribute[];
   /** The buildings whose doors are drawn now. */
   #shown = '';
   #time = 0;
 
+  /** @param material one made for things that move */
   constructor(material: THREE.Material) {
+    this.#spots = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1));
     this.#meshes = [false, true].map((glass) => {
       const mesh = new THREE.InstancedMesh(leafShape(glass), material, MOST);
+      mesh.geometry.setAttribute('spot', this.#spots[+glass]);
       mesh.setColorAt(0, _c.set(WHITE)); // so that there is room for the colours before the shader is built
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
@@ -125,8 +132,9 @@ export class DoorLeaves {
       if (l.fallen) { const f = l.fallen; _m.multiply(_n.makeTranslation(0, 0.03 * f, -0.12 * f)).multiply(_n.makeRotationY(l.lean * 0.5 * f)).multiply(_n.makeRotationX(-1.55 * f)); }
       else _m.multiply(_n.makeTranslation(-w, 0, 0)).multiply(_n.makeRotationY(swing)).multiply(_n.makeRotationZ(l.open ? 0 : l.harm * 0.012 * Math.sign(l.lean))).multiply(_n.makeTranslation(w, 0, 0));
       mesh.setMatrixAt(i, _m);
+      this.#spots[+l.look.glass].setX(i, (l.door * 0.618) % 1);
       mesh.setColorAt(i, _c.set(l.look.leaf).multiplyScalar(1 - 0.35 * clamp(l.fallen || l.harm, 0, 1)));
     }
-    this.#meshes.forEach((m, k) => { m.count = counts[k]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+    this.#meshes.forEach((m, k) => { m.count = counts[k]; m.instanceMatrix.needsUpdate = this.#spots[k].needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
   }
 }

@@ -51,7 +51,7 @@ export const shared = {
   envHigh: { value: new THREE.Color() }, envLow: { value: new THREE.Color() }, envFloor: { value: new THREE.Color() },
 };
 
-/** The look the game began with, for very low graphics: colours and light, without any of the textures and wear below. */
+/** The look the game began with, for very low graphics: colours and light, without any of the textures and wear below, only the stones of the car park. */
 export const look = {
   plain: false,
   /** Low graphics: the same look with a shader that works out less. Nothing is glossy there but puddles. */
@@ -63,6 +63,9 @@ const VERTEX_PARS = /* glsl */`
   const vec2 surfB[${rows.length}] = vec2[](${rows.map(([, , , , wear, relief]) => `vec2(${wear.toFixed(4)},${relief.toFixed(4)})`)}); // not uniforms, which would be sent again for every material
   attribute float surf;
   attribute vec4 edge;
+  #ifdef OWN_SPOT
+    attribute float spot;
+  #endif
   flat varying vec4 vSurf;
   flat varying vec3 vWear;
   varying vec3 vPlace;
@@ -77,7 +80,9 @@ const VERTEX = /* glsl */`
   vSurf = surfA[made];
   vWear = vec3(surfB[made], 0.0);
   vEdge = edge;
-  #ifdef USE_INSTANCING
+  #ifdef OWN_SPOT
+    vWear.z = spot;
+  #elif defined(USE_INSTANCING)
     vWear.z = fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.73);
   #endif
   #ifdef PLACE_WORLD
@@ -251,6 +256,8 @@ export interface SurfaceOptions {
   of?: Surface;
   /** Never moves: the pattern goes by the place in the world. */
   fixed?: boolean;
+  /** One of many that moves: where on the pattern each is stands in the attribute `spot`, or else it would go by where they are now. */
+  moves?: boolean;
   /** How much finer the pattern is, for small things. */
   detail?: number;
   /** How worn it is, compared to others of its kind. */
@@ -270,20 +277,38 @@ export interface SurfaceOptions {
 
 export type SurfaceMaterial = THREE.MeshStandardMaterial;
 
-export function surfaceMaterial({ map = null, color = '#fff', of, fixed, detail = 1, wear = 1, reflect = 1, puddles, held, lamp, vertexColors = true, flat = true, side = THREE.FrontSide }: SurfaceOptions = {}) {
+export function surfaceMaterial({ map = null, color = '#fff', of, fixed, moves, detail = 1, wear = 1, reflect = 1, puddles, held, lamp, vertexColors = true, flat = true, side = THREE.FrontSide }: SurfaceOptions = {}) {
   const m = new THREE.MeshStandardMaterial({ map, color, vertexColors, flatShading: flat, side });
-  Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, lamp && { LAMPLIT: '' }, of && { MADE_OF: surfaceId(of) });
+  Object.assign((m.defines ??= {}), { DETAIL: detail.toFixed(3), REFLECT: reflect.toFixed(3), WEAR: wear.toFixed(3) }, fixed && { PLACE_WORLD: '' }, moves && { OWN_SPOT: '' }, puddles && { PUDDLES: '' }, held && { HELD: '' }, lamp && { LAMPLIT: '' }, of && { MADE_OF: surfaceId(of) });
   m.onBeforeCompile = lamp ? (s) => { weave(s); s.uniforms.lampLight = lamp; } : weave;
   m.customProgramCacheKey = () => `${m.onBeforeCompile}${look.plain}${look.lean}`;
   return m;
 }
+
+// The one pattern of the plain look: without its stones the car park is a bare sheet of one colour. No two rows have stones of the same length.
+const PAVED_PARS = /* glsl */`#if defined(PUDDLES) && !defined(MADE_OF)
+  flat varying float vPaved; varying vec2 vGround;
+`;
+const PAVED_VERTEX = /* glsl */`#if defined(PUDDLES) && !defined(MADE_OF)
+  vPaved = 1.0 - min(abs(surf - ${surfaceId('cobble')}.0), 1.0); vGround = (modelMatrix * vec4(position, 1.0)).xz;
+#endif`;
+const PAVED = /* glsl */`#if defined(PUDDLES) && !defined(MADE_OF)
+  vec2 laid = vGround * vec2(3.1, 4.6) + 0.08 * sin(vGround.yx * vec2(1.3, 1.9)), blur = fwidth(laid);
+  if (vPaved > 0.5) {
+    float row = floor(laid.y), any = fract(sin(row * 12.9898) * 437.585); laid.x = laid.x * (0.8 + 0.4 * any) + any * 7.0;
+    vec3 one = fract(vec3(floor(laid.x), row, floor(laid.x)) * vec3(0.1031, 0.1030, 0.0973)); one += dot(one, one.yzx + 33.33);
+    vec2 side = abs(fract(laid) - 0.5), gap = smoothstep(vec2(0.45, 0.43) - blur, vec2(0.45, 0.43) + blur, side);
+    diffuseColor.rgb *= mix((0.74 + 0.24 * fract((one.x + one.y) * one.z)) * (1.0 - 0.4 * max(gap.x, gap.y)), 0.77, clamp(max(blur.x, blur.y) * 1.6 - 0.35, 0.0, 1.0)); // from afar only their colour is left
+  }
+#endif`;
 
 /** Puts all of the above into the shader of a material. */
 export function weave(s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, shared); // for the plain look as well: three.js keeps them when it goes back to a shader it has already built
   if (look.plain) {
     const { vertexShader, fragmentShader } = THREE.ShaderLib.lambert, simple = '#undef STANDARD\n'; // which the material defines, and which asks for more than this has
-    s.vertexShader = simple + vertexShader; s.fragmentShader = simple + fragmentShader;
+    s.vertexShader = simple + vertexShader.replace('#include <common>', `#include <common>\n${PAVED_PARS}attribute float surf;\n#endif`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PAVED_VERTEX}`);
+    s.fragmentShader = simple + fragmentShader.replace('#include <common>', `#include <common>\n${PAVED_PARS}#endif`).replace('#include <color_fragment>', `#include <color_fragment>\n${PAVED}`);
     return;
   }
   if (look.lean) {

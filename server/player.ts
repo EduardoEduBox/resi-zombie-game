@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ledgeAt } from '../src/sim/building.ts';
 import { Drop } from '../src/sim/fall.ts';
 import type { HostPlayer } from '../src/sim/host.ts';
 import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, magOf, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
@@ -253,9 +254,9 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     if (this.held >= 0) this.eye.copy(this.pos).setY(this.pos.y + EYE);
     this.idle += TICK;
 
-    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge.
+    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge. Nor is what hangs on the walls, which the page lets them fall off before this hurts.
     const { nav } = this.room.world, c = nav.index(this.pos.x, this.pos.z, this.pos.y);
-    const refuge = !nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0;
+    const refuge = (!nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0) || (this.onGround && !!ledgeAt(this.pos));
     this.outside = refuge && this.held < 0 ? this.outside + TICK : 0;
     if (this.outside > 5) { this.outside -= 0.5; this.damage(6, null); }
   }

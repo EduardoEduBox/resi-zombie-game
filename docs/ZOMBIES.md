@@ -60,8 +60,8 @@ so what can be hit always matches what is drawn. Keep randomness and frame-by-fr
 
 ### Climbing walls
 
-All but the Bull, which is too big, and the Harpy, which flies, climb the walls of the blocks when someone is on a roof or
-on the steel stairs (`Zombie.scale`, speeds in `SCALE`). They are slow, slower still when hit, and wait below one another. On a wall they do
+All but the Bull, which is too big, and the Harpy, which flies, climb the walls of the blocks when someone is on a roof
+(`Zombie.scale`, speeds in `SCALE`). They are slow, slower still when hit, and wait below one another. On a wall they do
 not strike. Shot there, they fall. To follow someone down they jump off the roof unharmed.
 
 ### Movements

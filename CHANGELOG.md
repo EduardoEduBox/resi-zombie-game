@@ -18,6 +18,9 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
   decoration of their own. The other two are locked.
 - Doors: E opens and shuts them. Zombies beat them down after a while.
 - One can look out of the windows of a flat, also while it rains.
+- The steel stairs outside the blocks are gone: the only way up to a roof is inside. The way down is over the walls, from one air conditioner,
+  slab or awning to the next, which is different on every block and begins where the parapet has yellow paint. None of them holds anyone for long.
+- Shadows no longer flicker while one moves, the pattern of a door stays in place while it opens, and very low graphics show the stones of the car park.
 - "Explorar o mapa" in the menu: walk around the condo by day or by night, without zombies, waves and weapons.
 - Low graphics are quicker than before, and the game no longer stutters at the first explosion or puddle of acid.
 - The highest graphics have finer, more realistic textures: sand with pebbles, hewn paving stones with moss, rough plaster that chips off, bark and leaves.
