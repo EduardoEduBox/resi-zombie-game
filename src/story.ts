@@ -22,6 +22,7 @@ const LINES: Partial<Record<Phase, [at: number, text: string][]>> = {
   talk: [[0, 'Ainda bem que você veio! Viu o clarão? O raio caiu bem no gerador da quadra.'], [5, 'Sem luz, essas coisas ficam piores. Eu sei consertar, mas a minha perna está ruim.'], [10.5, 'Vou andando até lá, devagar. Não me deixe sozinho no caminho!'], [15, 'Se eu cair, me ajude a levantar. Vamos!']],
   look: [[0, 'Deixa eu ver… Queimou tudo. Os três fusíveis já eram.'], [4, 'Tem fusível guardado nos apartamentos do Bloco 3, mas escada eu não subo.'], [7.8, 'Procure nas gavetas, nos armários, até na geladeira. E cuidado com o que tem lá dentro!'], [11.8, 'Eu apago o lampião e fico escondido aqui do lado do gerador. Assim eles não me acham.']],
 };
+const TYPING = 28; // letters in a second
 const STAGES = ['É isso! Agora preciso de um minuto e meio. Segurem eles!', 'Estou quase na metade! Tem coisa voando e coisa inchada vindo aí!', 'Está tudo escuro! Alguma coisa grande está vindo!'];
 const NTH = ['primeiro', 'segundo', 'terceiro', 'quarto'];
 /** What E does, as the prompt says it. */
@@ -245,6 +246,19 @@ export class StoryView {
     }
   }
 
+  #typed = 0;
+  /** Shows what is said letter by letter. All of it is on the page from the start, so that the lines do not jump and a screen reader reads it once. */
+  #type(said: string, dt: number) {
+    const before = Math.floor(this.#typed), now = Math.floor((this.#typed = Math.min(said.length, this.#typed + dt * TYPING)));
+    if (now === before) return;
+    if (said.slice(before, now).trim()) this.game.audio.key();
+    const words = $('speechText').firstChild;
+    if (!words || !('highlights' in CSS)) return; // an older browser shows it all at once
+    const rest = new Range();
+    rest.setStart(words, now); rest.setEnd(words, said.length);
+    CSS.highlights.set('unsaid', new Highlight(rest));
+  }
+
   #text(id: string, text: string) { if (this.#texts[id] !== text) { this.#texts[id] = text; $(id).textContent = text; } }
 
   update(dt: number) {
@@ -285,8 +299,10 @@ export class StoryView {
     const waits = s.phase === 'walk' && !s.foes && !s.man.walks && !s.man.down && age > 2;
     const said = this.#line.left > 0 ? this.#line.text : line && age - line[0] < 6.5 ? line[1] : waits ? 'Ei! Me espera! Sozinho eu não vou nesse escuro.' : '';
     this.speaks = !!said;
+    if (this.#texts.speechText !== said) this.#typed = 0;
     this.#text('speechText', said);
     $('speech').hidden = !said;
+    this.#type(said, dt);
     const { goal, offer } = this, meters = goal ? Math.round(Math.hypot(goal.x - player.pos.x, goal.z - player.pos.z)) : 0, mission = (onMission(s) && !watching(s)) || s.phase === 'outage';
     this.task = mission ? this.#task(s, id, meters > 4 ? ` (${meters} m)` : '') : '';
     $('prompt').hidden = !offer && this.#door < 0;

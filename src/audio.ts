@@ -15,6 +15,7 @@ const VOICES = {
   leap: 'pulo', swoop: 'mergulho', spit: 'acido', punch: 'soco', death: 'morte', bossDeath: 'morte-chefe',
   fists: 'punhos', claws: 'garras', wings: 'asas', chest: 'peito', huff: 'peito-voz', gorilla: 'rugido-gorila', beast: 'rugido-touro',
   gallop: 'galope', snort: 'bufo', crack: 'estalo', snarl: 'rosnado', tear: 'arranca', tread: 'pisada', retch: 'ansia', belly: 'barriga', joint: 'juntas', dig: 'levantar',
+  fell: 'queda-leve', crashed: 'queda-feia', key: 'tecla',
   wave: 'titulo-onda', won: 'titulo-vencida', bossTitle: 'titulo-chefe', fallen: 'titulo-caiu', fog: 'titulo-nevoa', coward: 'titulo-covardia',
   splash: 'respingo', swipe: 'golpe', slam: 'pancada', pain: 'gemido', blow: 'dano', crash: 'pedra',
   thunder: 'trovao', farThunder: 'trovao-longe',
@@ -35,7 +36,8 @@ const VOICE_VOLUME: Record<Voice, number> = {
   leap: 0.2, swoop: 0.2, spit: 0.24, punch: 0.34, death: 0.17, bossDeath: 0.38,
   fists: 0.5, claws: 0.12, wings: 0.13, chest: 0.32, huff: 0.2, gorilla: 0.42, beast: 0.4,
   gallop: 0.24, snort: 0.12, crack: 0.26, snarl: 0.16, tear: 0.32, tread: 0.17, retch: 0.26, belly: 0.08, joint: 0.08, dig: 0.14,
-  wave: 0.3, won: 0.22, bossTitle: 0.42, fallen: 0.3, fog: 0.2, coward: 0.3,
+  fell: 0.5, crashed: 0.55, key: 0.3,
+  wave: 0.3, won: 0.24, bossTitle: 0.42, fallen: 0.3, fog: 0.2, coward: 0.3,
   splash: 0.4, swipe: 0.32, slam: 0.8, pain: 0.26, blow: 0.13, crash: 0.6,
   thunder: 1, farThunder: 0.9,
   ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.8, knife: 0.3,
@@ -138,6 +140,8 @@ export class Audio {
   }
   /** Someone speaks, in writing: the music makes room, and comes back slowly. */
   talk(on: boolean) { if (on !== this.#speech) { this.#speech = on; this.#playMusic(on ? 0.5 : 1.6); } }
+  /** What is said appears letter by letter, to the keys of a typewriter. */
+  key() { if (this.#ready('key', 0.075 + Math.random() * 0.06)) this.#play('key', null, 0.95 + Math.random() * 0.2, 30, 0, 0.6 + Math.random() * 0.4); }
   setMusicVolume(v: number) { this.musicVolume = v; this.#playMusic(0.03); }
   /** Music level for the menus or for a game. */
   scene(inGame: boolean) { this.inGame = inGame; this.#speech = false; this.#playMusic(); }
@@ -526,7 +530,9 @@ export class Audio {
   /** Landing hard, harder the more it hurts. */
   fell(hurt: number) {
     if (!this.#ready('fell', 0.2)) return;
-    const k = Math.min(1, hurt / 80), o = this.#out(null, 0.25 + 0.2 * k);
+    const k = Math.min(1, hurt / 80);
+    if (this.#play(k > 0.4 ? 'crashed' : 'fell', null, 1, 30, 0, 0.8 + 0.3 * k)) { this.#ready('pain'); return; } // one groans in it already
+    const o = this.#out(null, 0.25 + 0.2 * k);
     this.#tone(o, { dur: 0.28, from: 120 - 30 * k, to: 34 });
     this.#hiss(o, { dur: 0.16 + 0.1 * k, from: 1300 + Math.random() * 500, to: 180, vol: 0.8 });
     if (k > 0.35) this.#hiss(o, { t: 0.03, dur: 0.05, type: 'bandpass', from: 1700, to: 800, q: 4 });

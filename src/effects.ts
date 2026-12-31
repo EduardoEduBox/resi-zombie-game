@@ -11,7 +11,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 0, 1);
 
 interface Particle { life: number; p: THREE.Vector3; v: THREE.Vector3; size: number; max: number; g: number; spin: number }
-type Tracer = THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial> & { life: number };
+type Tracer = THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial> & { life: number; muzzle?: THREE.Object3D; to: THREE.Vector3 };
 type BasicMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 interface Ring { m: BasicMesh; t: number; radius: number }
 interface Puddle extends Point { m: BasicMesh; r: number; t: number; bubble: number }
@@ -70,7 +70,7 @@ export class Effects {
     const tracerGeo = new THREE.BoxGeometry(0.009, 0.009, 1);
     tracerGeo.translate(0, 0, 0.5);
     this.tracers = Array.from({ length: MAX_TRACERS }, () => {
-      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0 });
+      const m = Object.assign(new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), { life: 0, to: new THREE.Vector3() });
       m.visible = false;
       scene.add(m);
       return m;
@@ -110,19 +110,22 @@ export class Effects {
     this.mesh.instanceColor!.needsUpdate = true;
   }
 
-  tracer(from: THREE.Vector3, to: THREE.Vector3) {
+  tracer(muzzle: THREE.Object3D, to: THREE.Vector3) {
     const t = this.tracers[this.tracerNext];
     this.tracerNext = (this.tracerNext + 1) % MAX_TRACERS;
-    _v.subVectors(to, from);
-    const len = _v.length();
-    if (len < 1) return;
-    t.position.copy(from);
-    t.quaternion.setFromUnitVectors(_up, _v.multiplyScalar(1 / len));
-    const wide = look.plain ? 2 : 1;
+    t.muzzle = muzzle;
+    t.to.copy(to);
     t.material.color.set('#ffd98a').multiplyScalar(look.plain ? 1 : 5);
-    t.scale.set(wide, wide, len);
     t.life = 0.07;
-    t.visible = true;
+    this.#stretch(t);
+  }
+  /** From the muzzle as it is now to where the bullet went. A trail that stayed where it began would hang beside the gun of whoever moves. */
+  #stretch(t: Tracer) {
+    const len = _v.subVectors(t.to, t.muzzle!.getWorldPosition(t.position)).length(), wide = look.plain ? 2 : 1;
+    t.visible = len >= 1;
+    if (!t.visible) return;
+    t.quaternion.setFromUnitVectors(_up, _v.multiplyScalar(1 / len));
+    t.scale.set(wide, wide, len);
   }
 
   muzzleFlash(pos: THREE.Vector3, power = 1) {
@@ -221,7 +224,7 @@ export class Effects {
     for (const t of this.tracers) if (t.visible) {
       t.life -= dt;
       t.material.opacity = Math.max(0, t.life / 0.07);
-      if (t.life <= 0) t.visible = false;
+      if (t.life <= 0) t.visible = false; else this.#stretch(t);
     }
     this.flash.intensity = this.flash.intensity < 0.05 ? 0 : this.flash.intensity * Math.exp(-dt * 28);
 

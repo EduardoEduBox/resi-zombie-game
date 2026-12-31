@@ -145,9 +145,9 @@ export class Online {
       case 'shot': {
         const mate = this.team.get(ev.by);
         if (!mate) return; // this player's own shots are already on screen
-        mate.fire(ev.w, _muzzle, ev.two);
-        for (const p of ev.to) fx.tracer(_muzzle, _to.fromArray(p));
-        fx.muzzleFlash(_muzzle, ev.two ? 2.2 : ev.w === 'shotgun' || ev.w === 'sniper' ? 1.4 : 0.8);
+        const muzzle = mate.fire(ev.w, ev.two);
+        for (const p of ev.to) fx.tracer(muzzle, _to.fromArray(p));
+        fx.muzzleFlash(muzzle.getWorldPosition(_muzzle), ev.two ? 2.2 : ev.w === 'shotgun' || ev.w === 'sniper' ? 1.4 : 0.8);
         audio.shot(ev.w, mate.pos, ev.two);
         break;
       }

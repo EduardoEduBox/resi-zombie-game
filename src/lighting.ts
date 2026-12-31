@@ -33,7 +33,17 @@ change('lights_fragment_begin',
 /** Five places on a round patch, which three.js works out again for every pixel. */
 const disk = Array.from({ length: 5 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 5), a = i * 2.399963229728653; return `vec2( ${(Math.cos(a) * r).toFixed(6)}, ${(Math.sin(a) * r).toFixed(6)} )`; });
 const TURN = 'mat2 turned = mat2( cos( phi ), sin( phi ), - sin( phi ), cos( phi ) );';
+/**
+ * The edge of a shadow, evenly soft over five pixels of its picture, from nine looks at it whose places and weights follow
+ * from where between the pixels one is ("Shadow Mapping Summary" by Ignacio Castaño). With the grain of the disk, or less
+ * soft, one sees the pixels: as the sun moves, the edge jumps from one to the next, and trembles.
+ */
+const [SOFT_AT, SOFT_WEIGHT] = [(s: string) => `vec3( ( 3.0 - 2.0 * ${s} ) / ( 4.0 - 3.0 * ${s} ) - 2.0, ( 3.0 + ${s} ) / 7.0, ${s} / ( 1.0 + 3.0 * ${s} ) + 2.0 )`, (s: string) => `vec3( 4.0 - 3.0 * ${s}, 7.0, 1.0 + 3.0 * ${s} )`];
+const SOFT = `vec2 spot = shadowCoord.xy * shadowMapSize + 0.5, whole = floor( spot ), part = spot - whole;
+				whole -= 0.5;
+				vec3 atX = ( whole.x + ${SOFT_AT('part.x')} ) * texelSize.x, atY = ( whole.y + ${SOFT_AT('part.y')} ) * texelSize.y, weightX = ${SOFT_WEIGHT('part.x')}, weightY = ${SOFT_WEIGHT('part.y')};
+				shadow = ( ${['x', 'y', 'z'].map((y) => `weightY.${y} * ( ${['x', 'y', 'z'].map((x) => `weightX.${x} * textureLod( shadowMap, vec3( atX.${x}, atY.${y}, shadowCoord.z ), 0.0 )`).join(' + ')} )`).join(' + ')} ) / 144.0;`;
 change('shadowmap_pars_fragment',
-  [/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[\s\S]*?\) \* 0\.2;/, `${TURN}\n\t\t\t\tshadow = ( ${disk.map((d) => `textureLod( shadowMap, vec3( shadowCoord.xy + turned * ${d} * radius, shadowCoord.z ), 0.0 )`).join(' + ')} ) * 0.2;`],
+  [/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[\s\S]*?\) \* 0\.2;/, `if ( shadowRadius <= 1.0 ) {\n\t\t\t\t${SOFT}\n\t\t\t\t} else {\n\t\t\t\t${TURN}\n\t\t\t\tshadow = ( ${disk.map((d) => `textureLod( shadowMap, vec3( shadowCoord.xy + turned * ${d} * radius, shadowCoord.z ), 0.0 )`).join(' + ')} ) * 0.2;\n\t\t\t\t}`],
   [/for \( int i = 0; i < 5; i \+\+ \) \{\s*vec2 offset = vogelDiskSample\( i, 5, phi \);/, `${TURN}\n\t\t\tvec2 disk[ 5 ] = vec2[]( ${disk.join()} );\n\t\t\tfor ( int i = 0; i < 5; i ++ ) {\n\t\t\t\tvec2 offset = turned * disk[ i ];`],
   ['shadow += texture( shadowMap, vec4( direction, dp ) );', 'shadow += textureGrad( shadowMap, vec4( direction, dp ), vec3( 0.0 ), vec3( 0.0 ) );']);

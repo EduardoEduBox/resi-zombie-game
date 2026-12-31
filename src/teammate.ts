@@ -121,11 +121,11 @@ export class Teammate implements SurvivorPose {
     tag.material.opacity = s.alive ? 0.95 : 0.5;
   }
 
-  /** Shows a shot; returns where the muzzle is. */
-  fire(weapon: GunKind, out: THREE.Vector3, two = false) {
+  /** Shows a shot; returns the muzzle. */
+  fire(weapon: GunKind, two = false) {
     this.recoil += costOf(weapon, two).kick;
     this.flashT = 0.05;
-    return this.guns[weapon].userData.muzzle.getWorldPosition(out);
+    return this.guns[weapon].userData.muzzle;
   }
 
   /** Shows a round leaving the launcher; returns where that is. */

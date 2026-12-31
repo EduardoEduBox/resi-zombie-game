@@ -415,7 +415,7 @@ export class Weapons {
     const hitTest: HitTest = (o, dir, far) => zombieView.hitTest(o, dir, far);
     const draw = (pellet: Pellet) => {
       const { i, end, hit, wall } = pellet;
-      if (i % 2 === 0) fx.tracer(_muzzle, end);
+      if (i % 2 === 0) fx.tracer(gun.userData.muzzle, end);
       this.#blood(pellet);
       if (hit || !wall) return;
       if (look.plain) fx.burst(end, { n: d.pellets > 1 ? 2 : 4, color: '#cdbf9f', speed: 1.8, size: 0.04, life: 0.45 });

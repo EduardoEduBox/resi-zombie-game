@@ -41,7 +41,7 @@ const LOOKS: Record<DayPart, [number, Look][]> = {
 };
 
 const MOON = new THREE.Vector3(-34, 62, 26).normalize();
-const UP = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3(), _tall = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3(), _tall = new THREE.Vector3(), _way = new THREE.Vector3();
 const FAR = 75, WIDE = 42; // metres from the player to the light, for its shadows, and how far those reach to each side
 const SKY = [0, 0.34, 0.49, 0.52, 1]; // 0 is straight up, 0.5 the horizon
 
@@ -200,9 +200,13 @@ export class Daylight {
     const moon = part === 'night' || (part === 'sunset' && share > SET) || (part === 'dawn' && share < RISE);
     if (moon) u.body.value.copy(MOON); else sunAt(part, share, u.body.value);
     // It moves by whole pixels of the shadow, along the sides of its picture. Otherwise every edge flickers as the player walks.
-    const pixel = (2 * WIDE) / light.shadow.mapSize.x, at = light.target.position.set(focus.x, 0, focus.z);
+    // They are counted from where it was last, so that the pixels turn about the player as the sun moves. Counted from the
+    // middle of the condo they would rush past anyone far from there, and every edge would tremble.
+    const pixel = (2 * WIDE) / light.shadow.mapSize.x, at = light.target.position;
     _side.crossVectors(UP, u.body.value).normalize(); _tall.crossVectors(u.body.value, _side).normalize();
-    for (const way of [_side, _tall]) { const far = at.dot(way); at.addScaledVector(way, Math.round(far / pixel) * pixel - far); }
+    _way.set(focus.x, 0, focus.z).sub(at);
+    const right = _way.dot(_side), up = _way.dot(_tall);
+    at.addScaledVector(_side, Math.round(right / pixel) * pixel).addScaledVector(_tall, Math.round(up / pixel) * pixel).addScaledVector(u.body.value, _way.dot(u.body.value));
     light.position.copy(light.target.position).addScaledVector(u.body.value, FAR);
   }
 }

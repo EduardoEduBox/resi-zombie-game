@@ -1357,6 +1357,15 @@ body.film #hud::after {
   text-align: center;
 }
 
+/* What Diógenes has not said yet. A shadow would give it away. */
+#speechText {
+  text-shadow: none;
+}
+
+::highlight(unsaid) {
+  color: transparent;
+}
+
 #speech b {
   margin-right: .5em;
   color: var(--lamp);
