@@ -20,6 +20,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 - One can look out of the windows of a flat, also while it rains.
 - The steel stairs outside the blocks are gone: the only way up to a roof is inside. The way down is over the walls, from one air conditioner,
   slab or awning to the next, which is different on every block and begins where the parapet has yellow paint. None of them holds anyone for long.
+- The stairs from the car park to the terrace are walked up without having to jump at the top.
 - Shadows no longer flicker while one moves, the pattern of a door stays in place while it opens, and very low graphics show the stones of the car park.
 - "Explorar o mapa" in the menu: walk around the condo by day or by night, without zombies, waves and weapons.
 - Low graphics are quicker than before, and the game no longer stutters at the first explosion or puddle of acid.

@@ -130,7 +130,7 @@ function retaining(out: Faces) {
 /** White stairs with posts and two rails of steel on either side. */
 function stairs(out: Faces) {
   STAIRS.forEach(({ v, half, u0 }, k) => {
-    const y = landAt(u0, v), e = WALL_U + 0.25, n = 12, deep = (e - u0) / n, rise = (TERRACE - y) / n, cheek = 0.16, inner = half - cheek, tone = (i: number) => 0.9 + hash(i, k * 9) * 0.13;
+    const y = landAt(u0, v), e = WALL_U + 0.02, n = 12, deep = (e - u0) / n, rise = (TERRACE - y) / n, cheek = 0.16, inner = half - cheek, tone = (i: number) => 0.9 + hash(i, k * 9) * 0.13;
     for (let i = 0; i < n; i++) { const a = u0 + i * deep, h = y + (i + 1) * rise; out.box(plain, a, a + deep + 0.02, h - rise - 0.02, h, v - inner, v + inner, { s: i % 3 ? WHITE : WORN, t: WORN }); out.quad([a, h - rise, v - inner], [a, h - rise, v + inner], [a, h, v + inner], [a, h, v - inner], WHITE, tone(i)); }
     for (const s of [-1, 1]) {
       const [lo, hi] = [Math.min(v + s * inner, v + s * half), Math.max(v + s * inner, v + s * half)], side = (z: number, d: 1 | -1) => { const p: Triple[] = [[u0 - 0.05, y - 0.3, z], [e, y - 0.3, z], [e, TERRACE + 0.1, z], [u0 - 0.05, y + 0.16, z]]; if (d < 0) p.reverse(); out.quad(p[0], p[1], p[2], p[3], WHITE, tone(20 + s)); };

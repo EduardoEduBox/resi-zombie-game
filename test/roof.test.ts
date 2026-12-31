@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import { Room } from '../server/room.ts';
-import { LEDGE, LEDGES, SHELL, SITES, TANKS, TOWER, ledgeAt, type Ledge } from '../src/sim/building.ts';
+import { GATE, LEDGE, LEDGES, SHELL, SITES, TANKS, TOWER, ledgeAt, type Ledge } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { FALL, hurtOf } from '../src/sim/fall.ts';
+import { STAIRS, TERRACE, WALL_U, landAt } from '../src/sim/land.ts';
 import { groundSpots } from '../src/sim/loot.ts';
 import { TICK, type Move } from '../src/sim/protocol.ts';
 import { BOLT } from '../src/sim/storm.ts';
@@ -61,6 +62,14 @@ test('every building has a way down its walls that costs nothing, and none is li
     }
   }
   assert.equal(new Set(LEDGES.map((l) => JSON.stringify(l))).size, SITES.length);
+});
+
+test('the stairs to the terrace are walked up and down without a jump', () => {
+  const { site } = GATE;
+  for (const { v, half, u0 } of STAIRS) for (const side of [-0.6, 0, 0.6]) {
+    const low: Triple = [u0 - 1.2, landAt(u0 - 1.2, v) - site.y, v + side * half], high: Triple = [WALL_U + 1.5, TERRACE - site.y, v + side * half];
+    for (const [from, to] of [[low, high], [high, low]]) { const { go, place } = walker(from, site); assert.ok(go(to, 3), `stuck at ${place().map((n) => n.toFixed(2))}`); }
+  }
 });
 
 test('nobody gets up there from outside', () => {

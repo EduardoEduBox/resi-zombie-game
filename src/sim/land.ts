@@ -284,7 +284,7 @@ export function landTriangles(g: Heights): { ground: Float32Array; things: Float
     prism(walls, [[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]]], [low[0] - 0.4, low[1] - 0.4, low[1] - 0.4, low[0] - 0.4], [top[0], top[1], top[1], top[0]]);
   }
   for (const { v, half, u0 } of STAIRS) { // under the feet the steps are a slope
-    const y = carPark(u0, v), e = WALL_U + 0.25, base: P2[] = [[u0, v - half], [e, v - half], [e, v + half], [u0, v + half]];
+    const y = carPark(u0, v), e = WALL_U, base: P2[] = [[u0, v - half], [e, v - half], [e, v + half], [u0, v + half]]; // up to where the terrace begins: any further, and its edge stands out of the slope
     prism(things, base, Array(4).fill(y - 0.4), [y, TERRACE, TERRACE, y], true);
     for (const s of [-1, 1]) quad(walls, [u0, y, v + s * (half - 0.08)], [e, TERRACE, v + s * (half - 0.08)], [e, TERRACE + 0.95, v + s * (half - 0.08)], [u0, y + 0.95, v + s * (half - 0.08)]);
   }
