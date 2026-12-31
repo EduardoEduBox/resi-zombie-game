@@ -37,7 +37,8 @@ One Node.js process with up to `MAX_ROOMS` rooms of 16 players. Hosting is in
 All in `src/sim/protocol.ts`. Snapshots and movement are binary, everything else is JSON named by `t`.
 
 **Raise `PROTOCOL` when an open page could no longer talk to the server**: a different byte layout, or a change
-in the order or number of `TYPES`, `STATES` or `ORDER`. Old pages are then asked to reload.
+in the order or number of `TYPES`, `STATES` or `ORDER`. Old pages are then asked to reload. A flag in a bit that was
+always 0 does not need it, such as `torch`: old pages just do not show it.
 
 ## A game
 
