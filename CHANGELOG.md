@@ -7,6 +7,21 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.37.0
+
+- The whole condo is new: built from photos instead of the old scan from the air, without its molten walls and trees. The car park of
+  paving stones, the terrace with its wall of stones, ramps and stairs, gardens, round trees, parked cars, posts and cables. Walls, houses, woods and mist close it off.
+- The game loads much faster, as there is no map to download any more.
+- Every block looks different: awnings, air conditioners, bars and flower pots on the outside, and other plants, bicycles, pictures and
+  boxes in every hall.
+- All halls are open, and in every block two flats on each floor can be entered, with rooms a little larger than before and furniture, colours and
+  decoration of their own. The other two are locked.
+- Doors: E opens and shuts them. Zombies beat them down after a while.
+- One can look out of the windows of a flat, also while it rains.
+- "Explorar o mapa" in the menu: walk around the condo by day or by night, without zombies, waves and weapons.
+- Low graphics are quicker than before, and the game no longer stutters at the first explosion or puddle of acid.
+- The highest graphics have finer, more realistic textures: sand with pebbles, hewn paving stones with moss, rough plaster that chips off, bark and leaves.
+
 ## 0.36.0
 
 - The first mission, Apagão: rain sets in during the wave before the first night, then lightning strikes the generator before everyone's eyes and the condo goes dark. Meet Diógenes at the entrance,
