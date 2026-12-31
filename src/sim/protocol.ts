@@ -95,7 +95,7 @@ export type ServerMessage =
   | { t: 'place'; why: PlaceReason; seq: number; p: Triple }
   | { t: 'hurt'; n: number; hp: number; armor: number; from: Triple | null; knock: number; lift: number }
   | { t: 'daze'; /** For how many seconds. */ s: number }
-  | { t: 'mark'; head: boolean; kill: boolean }
+  | { t: 'mark'; head: boolean; kill: boolean; knife?: boolean }
   | { t: 'story'; s: StoryState }
   /** Every front door that is not shut. */
   | { t: 'doors'; list: DoorList }

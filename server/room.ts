@@ -155,7 +155,7 @@ export class Room implements Host {
     this.ball.struck(cut.origin, cut.dir, KNIFE[cut.blow].reach, BALL.cut, player.id, 0.25);
     if (!result) return;
     this.#credit(player, 'knife', result.kills);
-    player.send({ t: 'mark', head: result.head, kill: result.kills.length > 0 });
+    player.send({ t: 'mark', head: result.head, kill: result.kills.length > 0, knife: true });
   }
 
   toss(player: ServerPlayer, m: Untrusted<TossMessage>) {

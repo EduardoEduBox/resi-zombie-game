@@ -92,7 +92,7 @@ test('a kill with the knife is scored, and takes no ammunition', () => {
   assert.ok(player.score > 0);
   assert.deepEqual(player.ammo, had);
   assert.ok(events().some((e) => e.e === 'kill' && e.w === 'knife'));
-  assert.ok(inbox.some((m) => m.t === 'mark' && m.kill));
+  assert.ok(inbox.some((m) => m.t === 'mark' && m.kill && m.knife));
 });
 
 test('a blow sweeps to the sides, takes the middle first, and stops at walls', () => {

@@ -373,9 +373,9 @@ export class Weapons {
     game.zombieView.flash(hit.id);
   }
   /** Single player only: online, the server counts. */
-  #count({ head, kills }: Outcome) {
+  #count({ head, kills }: Outcome, knife = false) {
     for (const k of kills) this.game.onKill(k.zombie, k.head);
-    this.landed(head, kills.length > 0);
+    this.landed(head, kills.length > 0, knife);
   }
 
   #cut(blow: Blow) {
@@ -394,7 +394,7 @@ export class Weapons {
     } else {
       const result = landCut(cut, world, hitTest, game.horde, player, draw);
       game.ball.struck(_o, _base, d.reach, BALL.cut, undefined, 0.25);
-      if (result) this.#count(result);
+      if (result) this.#count(result, true);
     }
     player.recoil += d.kick;
   }
@@ -495,9 +495,9 @@ export class Weapons {
   }
 
   /** Feedback for an attack that hit. */
-  landed(head: boolean, kill: boolean) {
+  landed(head: boolean, kill: boolean, knife = false) {
     this.game.hud.hitmarker(head, kill);
-    this.game.audio.hit(head);
+    this.game.audio.hit(head, knife);
   }
 
   #pose(dt: number) {

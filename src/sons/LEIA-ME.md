@@ -65,8 +65,9 @@ Outros efeitos, em `efeitos/`: do OpenGameArt e do Freesound, também em domíni
 - `equipar*`: LFA, https://opengameart.org/content/equipment-clicks-iii, com artisticdude, https://opengameart.org/content/rpg-sound-pack
 - `passo*`: HaelDB, https://opengameart.org/content/footsteps-leather-cloth-armor
 - `acerto*`: qubodup, https://opengameart.org/content/8-wet-squish-slurp-impacts e https://opengameart.org/content/punch
-- `cabeca*`: Zane Little Music, https://opengameart.org/content/deep-bone-crackbreak-sfx
+- `cabeca*`: MadPanCake, https://freesound.org/s/660769/
 - `faca*`: qubodup, https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
+- `lamina*` (a faca acertando): jawbutch, https://freesound.org/s/344404/
 
 - `trovao1`, `trovao2` e `trovao-longe1`: jzielke011, https://freesound.org/s/338088/, https://freesound.org/s/338089/
   e https://freesound.org/s/338090/

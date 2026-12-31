@@ -136,7 +136,7 @@ export class Online {
     for (const d of DOORWAYS) if (world.doors[d] !== (now.get(d) ?? 0)) world.setDoor(d, now.get(d) ?? 0);
   }
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
-  mark({ head, kill }: Message<'mark'>) { this.game.weapons.landed(head, kill); }
+  mark({ head, kill, knife }: Message<'mark'>) { this.game.weapons.landed(head, kill, knife); }
   got({ k }: Message<'got'>) { this.game.player.collect(k); }
 
   #play(ev: GameEvent) {

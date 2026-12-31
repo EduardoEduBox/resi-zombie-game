@@ -19,7 +19,7 @@ const VOICES = {
   wave: 'titulo-onda', won: 'titulo-vencida', bossTitle: 'titulo-chefe', fallen: 'titulo-caiu', fog: 'titulo-nevoa', coward: 'titulo-covardia',
   splash: 'respingo', swipe: 'golpe', slam: 'pancada', pain: 'gemido', blow: 'dano', crash: 'pedra',
   thunder: 'trovao', farThunder: 'trovao-longe',
-  ammo: 'municao', med: 'vida', gear: 'equipar', step: 'passo', hit: 'acerto', head: 'cabeca', knife: 'faca',
+  ammo: 'municao', med: 'vida', gear: 'equipar', step: 'passo', hit: 'acerto', head: 'cabeca', knife: 'faca', stab: 'lamina',
   magOut: 'pente-tira', magIn: 'pente-poe', pull: 'ferrolho-puxa', release: 'ferrolho-solta', shell: 'cartucho', back: 'bomba-tras', forward: 'bomba-frente',
 } as const;
 type Voice = keyof typeof VOICES;
@@ -40,7 +40,7 @@ const VOICE_VOLUME: Record<Voice, number> = {
   wave: 0.3, won: 0.24, bossTitle: 0.42, fallen: 0.3, fog: 0.2, coward: 0.3,
   splash: 0.4, swipe: 0.32, slam: 0.8, pain: 0.26, blow: 0.13, crash: 0.6,
   thunder: 1, farThunder: 0.9,
-  ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.8, knife: 0.3,
+  ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.8, knife: 0.3, stab: 0.5,
   magOut: 0.24, magIn: 0.28, pull: 0.24, release: 0.28, shell: 0.26, back: 0.3, forward: 0.3,
 };
 const HEAVY: Partial<Record<GunKind, number>> = { rifle: 0.86, sniper: 0.82 }; // how much deeper the parts of a big gun sound
@@ -343,8 +343,8 @@ export class Audio {
   reload(kind: GunKind) {
     if (this.#ready('reload')) this.#clicks(kind, RELOAD[kind].clicks, WEAPONS[kind].reload);
   }
-  hit(head: boolean) {
-    if (!this.#ready('hit', 0.03) || this.#play(head ? 'head' : 'hit', null, 1, 30, head ? 0.05 : 0)) return; // a moment later, or the shot would drown it
+  hit(head: boolean, knife = false) {
+    if (!this.#ready('hit', 0.03) || this.#play(knife ? 'stab' : head ? 'head' : 'hit', null, 1, 30, head && !knife ? 0.05 : 0)) return; // a moment later, or the shot would drown it
     const o = this.#out(null, head ? 0.25 : 0.14);
     this.#hiss(o, { dur: 0.07, from: 1800, to: 300 });
     if (head) this.#tone(o, { dur: 0.09, type: 'triangle', from: 1500, to: 900, vol: 0.6 });
