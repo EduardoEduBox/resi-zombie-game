@@ -174,7 +174,7 @@ function buildTanks() {
   return out.geometry();
 }
 
-/** What closes the gate and the windows of the hall while nobody is close enough to look in. */
+/** What closes the gate and the windows of the hall on very low graphics, while nobody is close enough to look in. */
 export const shutShape = () => madeOf('glass', {}, buildShut);
 function buildShut() {
   const out = new Faces(), dark = '#1c2126', g = OPENINGS[0];

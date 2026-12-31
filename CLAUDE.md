@@ -45,7 +45,7 @@ CI runs typecheck, tests and both builds on every pull request. Run them before 
   `sandbox.ts` what `npm run sandbox` adds, never in a build,
   `land.ts` the ground, trees, cars and all else around the buildings, `entrance.ts` the gate, lodge and playground at the entrance of the condo, `court.ts` the sports court, the road beside it and the football,
   `facade.ts` and `hall.ts` the outside and inside of the buildings, `fittings.ts` awnings and air conditioners, `belongings.ts` what stands in the halls, `doors.ts` the doors of the flats, `weathering.ts` the stains on the outside.
-  `windows.ts` the light in the windows as seen from outside, `flats.ts` the flats with their furniture, `story.ts` Diógenes, the generator, lightning and what is said in the mission,
+  `windows.ts` the light in the windows as seen from outside, `flats.ts` the flats with their furniture, `afar.ts` halls and flats from further away, `story.ts` Diógenes, the generator, lightning and what is said in the mission,
   `surfaces.ts` what everything is made of, with textures drawn by `bake.ts`; `lighting.ts` makes the light and shadow of three.js cheaper; `horde.ts` draws all zombies of a look at once;
   `lamps.ts` lights, `torches.ts` the flashlights of teammates, `props.ts` where they stand, `air.ts` fog, beams, dust and smoke, `stains.ts` blood, dirt and bullet
   holes, `shells.ts` cartridges, and `post.ts` turns the scene into the picture, on fewer pixels when it is slow.

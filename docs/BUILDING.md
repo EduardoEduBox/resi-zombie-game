@@ -39,6 +39,7 @@ south. There are 2 single buildings, 4 pairs and 4 rows of three.
 | `src/fittings.ts` | Awnings, air conditioners, window bars and pots on the outside, other ones on every building |
 | `src/hall.ts` | Draws the halls from reusable pieces, and holds the light of all of them (`Halls`) |
 | `src/flats.ts`, `src/doors.ts` | Draw the flats around the player, and the doors |
+| `src/afar.ts` | The same flats and halls from further away, in few shapes, and what takes the place of what (`Behind`) |
 | `src/belongings.ts` | What people left in the halls: plants, bicycles, gas bottles, shoes, pictures |
 | `src/windows.ts` | The light in the windows as seen from outside |
 | `src/sim/nav.ts` | The navigation grid, with cells of their own for each storey |
@@ -149,9 +150,12 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
   both, and each begins somewhere else on the texture, or all would have the same stains.
 - The colours are not those of the picture: the light of the game makes dark ones darker and red ones redder. They were
   chosen so that a sunny afternoon in the game shows what the picture shows. Compare pictures, not numbers.
-- **What is drawn when.** From far away dark plates close the gate and the windows of the hall, which are part of the shape of the outside. Closer than
-  `Halls.sight`, and only from where one can see in, they are cut out of it (`Cuts`) and the hall is drawn. Flats are made one at a time, when the player gets
-  closer than `reach`, and forgotten later. Both distances depend on the graphics.
+- **What is drawn when.** From far away one sees simple rooms through the windows and the gate: `insideAfar` in `src/afar.ts` makes them for each building while
+  the game loads, in one shape. Closer than `Halls.sight`, and only from where one can see in, the hall is cut out of that (`Cuts`) and drawn in full. Flats are
+  made in full one at a time, when the player gets closer than `reach`, and forgotten later. Both distances depend on the graphics. Very low graphics have no
+  simple rooms: there, dark plates close all openings. Windows of the flats that stay locked are dark glass or curtains everywhere.
+- **The simple rooms have to match.** They take walls, colours and places from the same code as the full ones (`tasteOf`, `placeOf`, `lookOfHall`), or one would see
+  them change. New furniture needs its blocks in `blocksFor`. The sun is kept out of them in the shader (`sunless`), as its shadows do not reach that far.
 - **Doors.** `Collision.doors` says how each one is, for walking, shots and looks alike. A shut one costs a zombie `BEATEN` on its way, so it goes around if that is
   shorter, and beats the door down if somebody is behind it. In a room the server sends the doors that are not shut.
 - **Everything about a flat follows from its number:** `planOf` gives the rooms and the furniture, always the same ones, so that nothing has to be sent.

@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { facadeShape, shutShape, tanksShape } from './facade.ts';
 import { entranceGround, entranceThings, signTexture, signs } from './entrance.ts';
 import { courtFloor, courtTexture, courtThings, nets } from './court.ts';
+import { HALL_PART } from './afar.ts';
 import { Halls } from './hall.ts';
 import { fittings } from './fittings.ts';
 import { Cuts, lean, merge, see, sparse } from './lowpoly.ts';
 import { landGround, landThings, lampsOf, mist, woods } from './land.ts';
-import { SURFACES, surfaceMaterial, type SurfaceMaterial } from './surfaces.ts';
+import { SURFACES, look, surfaceMaterial, type SurfaceMaterial } from './surfaces.ts';
 import { GATE, SITES } from './sim/building.ts';
 import { Collision } from './sim/collision.ts';
-import { FLATS } from './sim/flats.ts';
 import { CARS } from './sim/land.ts';
 import { Windows } from './windows.ts';
 import type { Prop } from './props.ts';
@@ -35,8 +35,6 @@ function blocksOf(whole: THREE.BufferGeometry, side: number): Map<string, THREE.
     return [key, part];
   }));
 }
-/** Part of the fittings of a building: what closes the openings of its hall while nobody can look in. */
-const HALL_SHUT = FLATS;
 
 /** A picture of the map from above; x0, z0 and span place it in the world, in metres. */
 export interface Minimap { canvas: HTMLCanvasElement; x0: number; z0: number; span: number }
@@ -98,7 +96,7 @@ export class World extends Collision {
     for (const { box, near, far } of this.#trees) far.visible = !(near.visible = box.distanceToPoint(eye) < this.leaves);
   }
   /** After another quality was chosen. */
-  rearrange() { this.#eye.setX(Infinity); }
+  rearrange() { this.#eye.setX(Infinity); this.halls.afar.plain = look.plain; }
 
   /** Lamps at the front of parked cars, a few of which were left on. */
   headlights(): Prop[] { return CARS.filter((_, i) => i % 9 === 2).slice(0, 6).flatMap((c) => lampsOf(c, this.heights)); }
@@ -114,7 +112,7 @@ export class World extends Collision {
     const leaves = surfaceMaterial({ fixed: true, side: THREE.DoubleSide });
     leaves.shadowSide = THREE.DoubleSide;
     const tanks = tanksShape(), shut = shutShape(), cuts: Cuts[] = [], places = SITES.map((s, i) => {
-      const place = new THREE.Group(), { shape: all, open } = fittings(i), parts = new Map(open).set(HALL_SHUT, [0, shut.attributes.position.count]);
+      const place = new THREE.Group(), { shape: all, open } = fittings(i), parts = new Map(open).set(HALL_PART, [0, shut.attributes.position.count]);
       place.position.set(s.x, s.y, s.z);
       place.rotation.y = s.turn;
       for (const [k, [from, count]] of open) parts.set(k, [from + shut.attributes.position.count, count]);
@@ -124,7 +122,7 @@ export class World extends Collision {
       return place;
     });
     await step(0.6);
-    this.halls = new Halls(places, cuts, (k, gone) => { cuts[k].out(HALL_SHUT, gone); this.windows.openHall(k, gone); });
+    this.halls = new Halls(places, cuts, (k, gone) => this.windows.openHall(k, gone));
     const gate = new THREE.Group(), sign = surfaceMaterial({ fixed: true, of: 'tile', map: signTexture(aniso), vertexColors: false }), court = courtThings(this.heights), land = landThings(this.heights);
     gate.position.set(GATE.site.x, 0, GATE.site.z);
     gate.rotation.y = GATE.site.turn;
