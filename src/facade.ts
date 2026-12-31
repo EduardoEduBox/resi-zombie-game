@@ -174,14 +174,5 @@ function buildTanks() {
   return out.geometry();
 }
 
-/** What closes the gate and the windows of the hall on very low graphics, while nobody is close enough to look in. */
-export const shutShape = () => madeOf('glass', {}, buildShut);
-function buildShut() {
-  const out = new Faces(), dark = '#1c2126', g = OPENINGS[0];
-  out.plate(facing(iz - 0.12), -g.half, g.half, 0, g.y1, 0, dark);
-  out.plate(facing(TOWER.front - 0.1), -TOWER.door.half, TOWER.door.half, roof, roof + TOWER.door.height, 0, dark);
-  for (const h of WINDOWS) out.plate(facing(PLAN.outer - 0.06), -h.half, h.half, h.y0, h.y1, 0, dark);
-  return out.geometry();
-}
 /** The light of the hall behind them. */
 export const litShut = (): Pane[] => [corners(facing(iz - 0.12), -OPENINGS[0].half, OPENINGS[0].half, 0, OPENINGS[0].y1, 0.006), ...WINDOWS.map((h) => corners(facing(PLAN.outer - 0.06), -h.half, h.half, h.y0, h.y1, 0.006))];

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { Cuts, Faces } from '../src/lowpoly.ts';
 import { DOORWAYS, SHELL, SITES, frontDoor } from '../src/sim/building.ts';
 import { DOOR, FLATS, GLASS, HALL, NEAR, NOTCH, SIDE, buildingOf, doorAt, planOf, sideOf, storeyOf, windowsOf } from '../src/sim/flats.ts';
 import { floorOf } from '../src/sim/building.ts';
@@ -15,7 +14,7 @@ const { FlatView } = await import(flatsFile) as { FlatView: new (places: THREE.G
 const { lookOf, DoorLeaves } = await import(doorsFile) as { lookOf: (door: number) => { leaf: string }; DoorLeaves: new (m: THREE.Material) => { group: THREE.Group; bang(d: number, harm: number): void; update(dt: number, states: ArrayLike<number>, near: number[]): void } };
 
 interface Behind { mesh: THREE.Mesh; bare: number; out(part: number, gone: boolean): void }
-const { Afar, HALL_PART, insideAfar } = await import(afarFile) as { HALL_PART: number; insideAfar: (building: number) => { shape: THREE.BufferGeometry; parts: Map<number, [from: number, count: number]>; bare: number }; Afar: new (places: THREE.Group[], plates: Cuts[]) => { behind: Behind[]; plain: boolean; update(eye: { x: number; y: number; z: number }, lamps: THREE.Color[]): void } };
+const { Afar, HALL_PART, insideAfar } = await import(afarFile) as { HALL_PART: number; insideAfar: (building: number) => { shape: THREE.BufferGeometry; parts: Map<number, [from: number, count: number]>; bare: number }; Afar: new (places: THREE.Group[]) => { behind: Behind[]; update(eye: { x: number; y: number; z: number }, lamps: THREE.Color[]): void } };
 
 const white = new THREE.Color(1, 1, 1);
 function view() {
@@ -111,19 +110,14 @@ test('from afar one sees the rooms of a flat through its windows, and never past
   }
 });
 
-test('what is drawn in full is cut out of what one sees from afar, and very low graphics have dark plates instead', () => {
-  const plates = SITES.map(() => { const f = new Faces(), parts = new Map<number, [number, number]>(); for (let part = 0; part <= HALL_PART; part++) { parts.set(part, [part * 6, 6]); f.quad([part, 0, 1], [part + 1, 0, 1], [part + 1, 1, 1], [part, 1, 1], '#111111'); } return new Cuts(f.geometry(), parts); });
-  const afar = new Afar(SITES.map(() => new THREE.Group()), plates), there = afar.behind[4], door = DOORWAYS.find((d) => buildingOf(d) === 4)!, flat = door % FLATS;
-  const { parts } = insideAfar(4), seen = (g: THREE.BufferGeometry, [from, count]: [number, number]) => { const { array } = g.attributes.position; for (let i = from * 3; i < (from + count) * 3; i++) if (array[i]) return true; return false; };
-  const room = (part: number) => seen(there.mesh.geometry, parts.get(part)!), plate = (part: number) => seen(plates[4].shape, [part * 6, 6]);
-  afar.plain = false;
-  assert.ok(there.mesh.visible && room(flat) && room(HALL_PART) && !plate(flat) && !plate(HALL_PART), 'rooms, and nothing dark in front of them');
+test('what is drawn in full is cut out of what one sees from afar', () => {
+  const afar = new Afar(SITES.map(() => new THREE.Group())), there = afar.behind[4], door = DOORWAYS.find((d) => buildingOf(d) === 4)!, flat = door % FLATS, { parts } = insideAfar(4);
+  const seen = (part: number) => { const [from, count] = parts.get(part)!, { array } = there.mesh.geometry.attributes.position; for (let i = from * 3; i < (from + count) * 3; i++) if (array[i]) return true; return false; };
+  assert.ok(seen(flat) && seen(flat + FLATS + 1) && seen(HALL_PART));
   there.out(flat, true);
-  assert.ok(!room(flat) && !room(flat + FLATS + 1) && room(HALL_PART), 'only this flat is gone, with its furniture');
-  afar.plain = true;
-  assert.ok(!there.mesh.visible && !plate(flat) && plate(HALL_PART), 'dark, but for the flat that is drawn');
-  there.out(flat, false);
-  assert.ok(plate(flat) && room(flat));
+  assert.ok(!seen(flat) && !seen(flat + FLATS + 1) && seen(HALL_PART), 'only this flat is gone, with its furniture');
+  there.out(flat, false); there.out(HALL_PART, true);
+  assert.ok(seen(flat) && seen(flat + FLATS + 1) && !seen(HALL_PART), 'and comes back');
   const lamps = [white, white, white], drawn = (d: number) => { afar.update({ x: SITES[4].x + d, y: 2, z: SITES[4].z }, lamps); return there.mesh.geometry.drawRange.count; };
   assert.equal(drawn(20), Infinity);
   assert.equal(drawn(500), there.bare, 'without furniture from very far away');

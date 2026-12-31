@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { facadeShape, shutShape, tanksShape } from './facade.ts';
+import { facadeShape, tanksShape } from './facade.ts';
 import { entranceGround, entranceThings, signTexture, signs } from './entrance.ts';
 import { courtFloor, courtTexture, courtThings, nets } from './court.ts';
-import { HALL_PART } from './afar.ts';
 import { Halls } from './hall.ts';
 import { fittings } from './fittings.ts';
-import { Cuts, lean, merge, see, sparse } from './lowpoly.ts';
+import { lean, merge, see, sparse } from './lowpoly.ts';
 import { landGround, landThings, lampsOf, mist, woods } from './land.ts';
-import { SURFACES, look, surfaceMaterial, type SurfaceMaterial } from './surfaces.ts';
+import { SURFACES, surfaceMaterial, type SurfaceMaterial } from './surfaces.ts';
 import { GATE, SITES } from './sim/building.ts';
 import { Collision } from './sim/collision.ts';
 import { CARS } from './sim/land.ts';
@@ -96,7 +95,7 @@ export class World extends Collision {
     for (const { box, near, far } of this.#trees) far.visible = !(near.visible = box.distanceToPoint(eye) < this.leaves);
   }
   /** After another quality was chosen. */
-  rearrange() { this.#eye.setX(Infinity); this.halls.afar.plain = look.plain; }
+  rearrange() { this.#eye.setX(Infinity); }
 
   /** Lamps at the front of parked cars, a few of which were left on. */
   headlights(): Prop[] { return CARS.filter((_, i) => i % 9 === 2).slice(0, 6).flatMap((c) => lampsOf(c, this.heights)); }
@@ -111,18 +110,15 @@ export class World extends Collision {
     material.shadowSide = outside.shadowSide = THREE.DoubleSide; // the walls are thin sheets that face outwards, and inside there has to be shade
     const leaves = surfaceMaterial({ fixed: true, side: THREE.DoubleSide });
     leaves.shadowSide = THREE.DoubleSide;
-    const tanks = tanksShape(), shut = shutShape(), cuts: Cuts[] = [], places = SITES.map((s, i) => {
-      const place = new THREE.Group(), { shape: all, open } = fittings(i), parts = new Map(open).set(HALL_PART, [0, shut.attributes.position.count]);
+    const tanks = tanksShape(), places = SITES.map((s, i) => {
+      const place = new THREE.Group();
       place.position.set(s.x, s.y, s.z);
       place.rotation.y = s.turn;
-      for (const [k, [from, count]] of open) parts.set(k, [from + shut.attributes.position.count, count]);
-      const whole = lean(merge([shut, all, tanks]), parts);
-      cuts.push(new Cuts(whole, parts));
-      place.add(solid(shape, outside), solid(whole, leaves));
+      place.add(solid(shape, outside), solid(lean(merge([fittings(i), tanks])), leaves));
       return place;
     });
     await step(0.6);
-    this.halls = new Halls(places, cuts, (k, gone) => this.windows.openHall(k, gone));
+    this.halls = new Halls(places, (k, gone) => this.windows.openHall(k, gone));
     const gate = new THREE.Group(), sign = surfaceMaterial({ fixed: true, of: 'tile', map: signTexture(aniso), vertexColors: false }), court = courtThings(this.heights), land = landThings(this.heights);
     gate.position.set(GATE.site.x, 0, GATE.site.z);
     gate.rotation.y = GATE.site.turn;

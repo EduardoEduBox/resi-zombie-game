@@ -22,8 +22,8 @@ change('lights_pars_begin',
 
 change('lights_fragment_begin',
   [/(get(?:Point|Spot|Directional)LightInfo\([^;]*;)/g, '$1\n\t\tdirectLight.visible = directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0;'],
-  // From afar the rooms are drawn beyond the reach of the shadows, where nothing would keep the sun out of them.
-  [/(getDirectionalLightInfo\([^;]*;)/, '$1\n#ifdef SUNLESS\n\t\tdirectLight.visible = false;\n#endif'],
+  // From afar the rooms are drawn beyond the reach of the shadows, where nothing would keep the sun out of them. Graphics without shadows have it in all rooms.
+  [/(getDirectionalLightInfo\([^;]*;)/, '$1\n#if defined( SUNLESS ) && defined( USE_SHADOWMAP )\n\t\tdirectLight.visible = false;\n#endif'],
   [/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? ([^;]*) : 1\.0;/g, 'if ( directLight.visible && receiveShadow ) directLight.color *= $1;'],
   [/spotLightCoord = vSpotLightCoord\[ i \][^#]*directLight\.color;\n/, `if ( directLight.visible ) {
 				spotLightCoord = vSpotLightCoord[ i ].xyz / vSpotLightCoord[ i ].w;

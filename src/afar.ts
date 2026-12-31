@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { flatAfar } from './flats.ts';
 import { hallAfar } from './hall.ts';
-import { Cuts, Faces, detail, lean, merge } from './lowpoly.ts';
+import { Cuts, Faces, lean, merge } from './lowpoly.ts';
 import { SITES } from './sim/building.ts';
 import { FLATS, doorOf, enterable } from './sim/flats.ts';
 import type { Point } from './sim/util.ts';
@@ -35,34 +35,23 @@ export function insideAfar(building: number) {
   return { shape: lean(merge(shapes), parts), parts, bare };
 }
 
-/** What is behind the openings of one building where nothing is drawn in full: the above, or on very low graphics dark plates, as in the look the game began with. */
+/** The above for one building. */
 class Behind {
   mesh: THREE.Mesh;
   bare: number;
-  #plates: Cuts;
   #rooms: Cuts;
-  #gone = new Set<number>();
-  #plain = true;
 
-  constructor(building: number, plates: Cuts, material: THREE.Material) {
+  constructor(building: number, material: THREE.Material) {
     const { shape, parts, bare } = insideAfar(building);
     shape.computeBoundingSphere(); // before anything is cut out
-    this.#plates = plates; this.#rooms = new Cuts(shape, parts); this.bare = bare;
+    this.#rooms = new Cuts(shape, parts); this.bare = bare;
     this.mesh = new THREE.Mesh(shape, material);
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 1; // the outside hides most of it, so that comes first
   }
 
   /** Takes a flat or the hall away while it is drawn in full, or brings it back. */
-  out(part: number, gone: boolean) {
-    if (gone) this.#gone.add(part); else this.#gone.delete(part);
-    this.#plates.out(part, gone || !this.#plain);
-    this.#rooms.out(part, gone); this.#rooms.out(part + THINGS, gone);
-  }
-  set plain(on: boolean) {
-    this.#plain = on; this.mesh.visible = !on;
-    for (let part = 0; part <= HALL_PART; part++) this.#plates.out(part, this.#gone.has(part) || !on);
-  }
+  out(part: number, gone: boolean) { this.#rooms.out(part, gone); this.#rooms.out(part + THINGS, gone); }
 }
 
 export class Afar {
@@ -70,16 +59,15 @@ export class Afar {
   behind: Behind[];
   #lamps = { value: [new THREE.Color(0), new THREE.Color(0), new THREE.Color(0)] };
 
-  /** @param places the axes of each building  @param plates what closes its openings on very low graphics */
-  constructor(places: THREE.Group[], plates: Cuts[]) {
+  /** @param places the axes of each building */
+  constructor(places: THREE.Group[]) {
     const material = surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.#lamps, sunless: true });
-    this.behind = places.map((place, k) => { const b = new Behind(k, plates[k], material); place.add(b.mesh); return b; });
+    this.behind = places.map((place, k) => { const b = new Behind(k, material); place.add(b.mesh); return b; });
   }
-  set plain(on: boolean) { for (const b of this.behind) b.plain = on; }
 
   /** @param lamps what lights flats without and with a lamp on, and the halls */
   update(eye: Point, lamps: [day: THREE.Color, lit: THREE.Color, hall: THREE.Color]) {
     lamps.forEach((c, i) => this.#lamps.value[i].copy(c));
-    this.behind.forEach(({ mesh, bare }, k) => { mesh.geometry.setDrawRange(0, Math.hypot(SITES[k].x - eye.x, SITES[k].z - eye.z) * detail.coarse < FURNISHED ? Infinity : bare); });
+    this.behind.forEach(({ mesh, bare }, k) => { mesh.geometry.setDrawRange(0, Math.hypot(SITES[k].x - eye.x, SITES[k].z - eye.z) < FURNISHED ? Infinity : bare); });
   }
 }

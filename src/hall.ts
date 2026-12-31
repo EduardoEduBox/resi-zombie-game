@@ -3,7 +3,7 @@ import { Afar, HALL_PART } from './afar.ts';
 import { ALONG, BETWEEN, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, festive, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
 import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, doorSill, lockedDoor, lookOf } from './doors.ts';
 import { FlatView } from './flats.ts';
-import { Faces, ball, lean, madeOf, merge, see, sparse, tube, type Cuts, type Space } from './lowpoly.ts';
+import { Faces, ball, lean, madeOf, merge, see, sparse, tube, type Space } from './lowpoly.ts';
 import { DOOR, PER_STOREY, doorAt, doorOf, enterable, sideOf } from './sim/flats.ts';
 import { LEAVES, PLAN, SHELL, SITES, TOWER, WINDOWS, around, floorOf, parapetAt, riseOf, type Site } from './sim/building.ts';
 import { seeded, type Point, type Triple } from './sim/util.ts';
@@ -441,10 +441,10 @@ export class Halls {
   #lamp = { value: new THREE.Color(0) };
   #time = 0;
 
-  /** @param places a group for each building, in its own axes  @param plates what closes the openings of each on very low graphics  @param dim takes away the light in them at night, or brings it back */
-  constructor(places: THREE.Group[], plates: Cuts[], dim: (building: number, gone: boolean) => void) {
+  /** @param places a group for each building, in its own axes  @param dim takes away the light in them at night, or brings it back */
+  constructor(places: THREE.Group[], dim: (building: number, gone: boolean) => void) {
     this.#dim = dim;
-    this.afar = new Afar(places, plates);
+    this.afar = new Afar(places);
     const glow: THREE.BufferGeometry[] = [], material = surfaceMaterial({ fixed: true, reflect: 0.15, wear: INDOORS, lamp: this.#lamp }), shapes = places.map((_, k) => lean(k ? hallShape(k) : hallShape(k, glow, this.lamps))), bulbs = merge(glow);
     this.views = places.map((place, k) => {
       const open = new THREE.Group(), mesh = sparse(new THREE.Mesh(shapes[k], material));

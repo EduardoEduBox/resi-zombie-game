@@ -118,14 +118,13 @@ function panes(out: Faces, w: SideWindow, random: () => number) {
 }
 
 const made = <T>(build: () => T) => madeOf('concrete', { glass: [...PANES, ...VEILS], cloth: [...CLOTHS.flat(), ...LINEN], paint: [...BARS, UNIT, UNIT_OLD, POT, DARK, WORN, '#c9c7c1'], metal: [GRILL, AERIAL, FRAME, RUST, ...ZINC], rubber: [CORD], leaf: [...LEAF, ...BLOOM] }, build);
-/** What is on this building, in its axes. open: the panes of the flats one can enter, by their number on it, with their first corner and how many. */
-export function fittings(index: number): { shape: THREE.BufferGeometry; open: Map<number, [from: number, count: number]> } {
+/** What is on this building, in its axes. */
+export function fittings(index: number): THREE.BufferGeometry {
   return made(() => {
-    const random = seeded(4001 + index * 77), out = new Faces(), { hw, recessDepth, roof, hl } = SHELL, wealth = 0.5 + random() * 0.8, fear = 0.12 + random() * 0.5, open = new Map<number, [number, number]>();
+    const random = seeded(4001 + index * 77), out = new Faces(), { hw, recessDepth, roof, hl } = SHELL, wealth = 0.5 + random() * 0.8, fear = 0.12 + random() * 0.5;
     for (let flat = 0; flat < FLATS; flat++) {
-      const from = out.pos.length / 3;
-      for (const w of [1, -1].flatMap(sideWindows)) if (w.flat === flat) panes(out, w, random);
-      if (enterable(doorOf(index, flat))) open.set(flat, [from, out.pos.length / 3 - from]);
+      const to = enterable(doorOf(index, flat)) ? new Faces() : out; // one sees the rooms of those: their lots are drawn all the same, or all buildings would look different
+      for (const w of [1, -1].flatMap(sideWindows)) if (w.flat === flat) panes(to, w, random);
     }
     for (const s of [1, -1]) {
       const w = side(s, hw), inside = side(s, hw - recessDepth);
@@ -153,6 +152,6 @@ export function fittings(index: number): { shape: THREE.BufferGeometry; open: Ma
     }
     const { half, back, front } = TOWER;
     for (let i = 0; i < 2 + random() * 3; i++) { const u = (random() < 0.5 ? -1 : 1) * (half + 1.2 + random() * 3), v = (random() < 0.5 ? back - 0.6 - random() * 2 : front + 1.2 + random() * 2.4); if (Math.abs(v) < hl - 1) (random() < 0.7 ? aerial : dish)(out, u, roof, v, random); }
-    return { shape: out.geometry(), open };
+    return out.geometry();
   });
 }

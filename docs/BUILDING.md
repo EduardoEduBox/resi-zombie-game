@@ -152,10 +152,11 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
   chosen so that a sunny afternoon in the game shows what the picture shows. Compare pictures, not numbers.
 - **What is drawn when.** From far away one sees simple rooms through the windows and the gate: `insideAfar` in `src/afar.ts` makes them for each building while
   the game loads, in one shape. Closer than `Halls.sight`, and only from where one can see in, the hall is cut out of that (`Cuts`) and drawn in full. Flats are
-  made in full one at a time, when the player gets closer than `reach`, and forgotten later. Both distances depend on the graphics. Very low graphics have no
-  simple rooms: there, dark plates close all openings. Windows of the flats that stay locked are dark glass or curtains everywhere.
+  made in full one at a time, when the player gets closer than `reach`, and forgotten later. Both distances depend on the graphics.
+  Windows of the flats that stay locked are dark glass or curtains.
 - **The simple rooms have to match.** They take walls, colours and places from the same code as the full ones (`tasteOf`, `placeOf`, `lookOfHall`), or one would see
   them change. New furniture needs its blocks in `blocksFor`. The sun is kept out of them in the shader (`sunless`), as its shadows do not reach that far.
+  Low and very low graphics have no shadows, so there the sun shines into all rooms, simple or full.
 - **Doors.** `Collision.doors` says how each one is, for walking, shots and looks alike. A shut one costs a zombie `BEATEN` on its way, so it goes around if that is
   shorter, and beats the door down if somebody is behind it. In a room the server sends the doors that are not shut.
 - **Everything about a flat follows from its number:** `planOf` gives the rooms and the furniture, always the same ones, so that nothing has to be sent.
