@@ -24,6 +24,7 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 - Shadows have softer edges and no longer tremble while the sun moves or one walks, the pattern of a door stays in place while it opens, and very low graphics show the stones of the car park.
 - The trail of a bullet stays at the muzzle of the gun, also while one runs.
 - New sounds for shots in the head, for the knife going in, for a hard fall and for a wave that is won. What Diógenes says is typed out letter by letter, to the keys of a typewriter.
+- Zombies also come for whoever stays on the upper storeys of a block, during the search for the fuses as well, and no longer fall off the side of the stairs to the terrace.
 - "Explorar o mapa" in the menu: walk around the condo by day or by night, without zombies, waves and weapons.
 - Low graphics are quicker than before, and the game no longer stutters at the first explosion or puddle of acid.
 - The highest graphics have finer, more realistic textures: sand with pebbles, hewn paving stones with moss, rough plaster that chips off, bark and leaves.

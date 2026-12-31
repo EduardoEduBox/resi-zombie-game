@@ -101,7 +101,7 @@ Zombies and players that die turn into ragdolls (`src/ragdoll.ts`), moved by the
 - Normal zombies get more health with each wave. Bosses get more health with each extra player
   instead, and stay the same on every wave.
 - The queue is taken from its **end**, so whatever comes last in the list spawns first.
-- They spawn 20 to 60 m away on foot, out of sight if possible.
+- They spawn 20 to 60 m away on foot, out of sight if possible. For someone on an upper storey it may be further, as the stairs alone take most of that.
 
 ### Boss waves
 

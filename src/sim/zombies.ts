@@ -704,12 +704,12 @@ class Zombie implements ZombieState {
     if (this.stuck < 5) return;
     const { nav } = this.host.world;
     const lost = !(this.def.flies && this.los) && dist > 4 && this.mark.distanceTo(this.pos) < 0.7;
-    const far = !this.los && nav.pathDistance(this.pos.x, this.pos.z, this.pos.y) > 75;
+    const way = nav.pathDistance(this.pos.x, this.pos.z, this.pos.y), far = !this.los && way > 75;
     this.stuck = 0;
     this.mark.copy(this.pos);
     if (!lost && !far) return;
     const p = this.host.waves.findSpawn();
-    if (!p) return;
+    if (!p || (!lost && nav.pathDistance(p.x, p.z) > way - 10)) return; // the way to someone high up is long from everywhere
     this.pos.set(p.x, nav.heightAt(p.x, p.z), p.z);
     this.set('spawn');
   }
@@ -762,7 +762,7 @@ export class Horde {
     }
     const shift = (z: Zombie, x: number, k: number) => {
       const nx = z.pos.x + x, nz = z.pos.z + k;
-      if (z.nav.canWalk(nx, nz, z.pos.y)) { z.pos.x = nx; z.pos.z = nz; }
+      if (z.nav.canStep(z.pos, nx, nz)) { z.pos.x = nx; z.pos.z = nz; }
     };
     // Personal space, so a crowd surrounds the player instead of stacking up.
     for (let i = 0; i < L.length; i++) {

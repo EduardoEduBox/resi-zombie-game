@@ -72,6 +72,25 @@ test('the stairs to the terrace are walked up and down without a jump', () => {
   }
 });
 
+test('zombies do not fall off the side of these stairs once they are up', () => {
+  const { site } = GATE;
+  for (const { v, u0 } of STAIRS) for (const side of [-14, 14]) {
+    const room = new Room({ code: 'TEST2', map }), player = room.join('Ana', () => {})!, at = (u: number, w: number) => site.toWorld(u, 0, w), [px, , pz] = at(WALL_U + 6, v + side);
+    player.damage = () => {};
+    player.place(player.pos.clone().set(px, TERRACE, pz), 'fix');
+    room.waves.phase = 'break'; room.waves.timer = 1e9;
+    room.tick();
+    const up = new Set<object>();
+    for (let i = 0; i < 6; i++) { const [x, , z] = at(u0 - 2 - (i % 3), v + (i < 3 ? 0.5 : -0.5)); room.horde.spawn('walker', x, z, 1); }
+    for (let t = 0; t < 14; t += TICK) {
+      player.idle = 0;
+      room.tick();
+      for (const z of room.horde.list) if (z.pos.y > TERRACE - 0.3) up.add(z); else assert.ok(!up.has(z) || z.pos.y > TERRACE - 1, `down again beside the stairs at ${v}`);
+    }
+    assert.ok(up.size > 3, `${up.size} came up at ${v}`);
+  }
+});
+
 test('nobody gets up there from outside', () => {
   for (const [i, site] of SITES.entries()) for (const way of WAYS[i]) for (const [k, l] of way.entries()) {
     const next = k ? way[k - 1] : null, to = next ? on(next) : [l.s * (hw - 0.1), height, l.v] as Triple;

@@ -104,19 +104,24 @@ export class Waves implements WaveStatus {
     const { world, players } = this.host, nav = world.nav;
     const alive = players.filter((p) => p.alive);
     const watch = alive.length ? alive : players;
-    let fallback: THREE.Vector3 | null = null;
+    let fallback: THREE.Vector3 | null = null, far: THREE.Vector3 | null = null, least = Infinity;
     for (let i = 0; i < 160; i++) {
       const c = nav.spawnCells[Math.floor(Math.random() * nav.spawnCells.length)];
       const x = nav.cellX(c), z = nav.cellZ(c);
       const path = nav.pathDistance(x, z);
-      if (path < 20 || path > 60) continue;
+      if (path < 20 || path >= Math.max(60, least)) continue;
       const straight = Math.min(...watch.map((p) => Math.hypot(x - p.pos.x, z - p.pos.z)));
       if (straight < 15) continue;
       _a.set(x, nav.ground[c] + 1.2, z);
-      if (!watch.some((p) => world.hasLineOfSight(p.eye, _a))) return _a;
+      if (!watch.some((p) => world.hasLineOfSight(p.eye, _a))) {
+        if (path <= 60) return _a;
+        far = _a.clone(); least = path; // from the upper storeys the stairs alone take most of the way
+        continue;
+      }
+      if (path > 60) continue;
       if (!fallback && straight > 24) fallback = _a.clone();
       if (i > 70 && fallback) break;
     }
-    return fallback;
+    return fallback ?? far;
   }
 }

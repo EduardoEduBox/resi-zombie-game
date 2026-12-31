@@ -421,6 +421,8 @@ export class NavGrid {
         if (d & 1 && (blocked[c + offsets[d - 1]] || blocked[c + offsets[(d + 1) & 7]])) continue;
         const dy = ground[n] - ground[c];
         if (dy > CLIMB || dy < -DROP) continue;
+        // Nor that of a drop: whoever falls there has the whole way up again before them.
+        if (d & 1 && Math.min(ground[c + offsets[d - 1]], ground[c + offsets[(d + 1) & 7]]) < Math.min(ground[c], ground[n]) - CLIMB) continue;
         let k = (d & 1 ? 1.414 : 1) * CELL * COST_PER_METRE;
         if (dy > STEP) k += 40 + dy * 40;
         else if (dy < -STEP) k += 12;
@@ -533,8 +535,9 @@ export class NavGrid {
     }
     if (n === c) return false;
     towards(this, n, x, z, out);
-    // Not across the corner of a ledge too high to climb: that is what the way goes around.
-    return this.canStand(x + out.x * CELL, z + out.z * CELL, y ?? this.ground[c]) || towards(this, first, x, z, out);
+    // Not across the corner of a ledge too high to climb, up or down: that is what the way goes around.
+    const ax = x + out.x * CELL, az = z + out.z * CELL, at = this.index(ax, az, y);
+    return (this.canStand(ax, az, y ?? this.ground[c]) && this.ground[at] >= Math.min(this.ground[c], this.ground[n]) - CLIMB) || towards(this, first, x, z, out);
   }
 
   /** The shut door on the way to the target, and how many cells away it is; null if there is none so close. */
@@ -581,13 +584,22 @@ export class NavGrid {
     return this.canStand(x, z, y) && !(this.indoors(c) && this.ground[c] < y - 2); // harpies fly well over steep stairs
   }
 
+  /** The same from where something stands: not over an edge too high to climb back either, unless the way leads down there. */
+  canStep(p: Vector3, x: number, z: number) {
+    if (!this.canWalk(x, z, p.y)) return false;
+    const n = this.index(x, z, p.y);
+    if (this.indoors(n) || this.ground[n] >= p.y - CLIMB) return true;
+    const c = this.index(p.x, p.z, p.y);
+    return c < 0 || this.ground[c] < p.y - CLIMB || this.dist[n] < this.dist[c]; // in the air already, or on its way down
+  }
+
   /** Moves something standing on the ground, along the wall when there is one in the way. False when it cannot move. */
   slide(p: Vector3, dx: number, dz: number) {
-    if (this.canWalk(p.x + dx, p.z + dz, p.y)) { p.x += dx; p.z += dz; return true; }
+    if (this.canStep(p, p.x + dx, p.z + dz)) { p.x += dx; p.z += dz; return true; }
     // Walls and cells of the building are not in line with the outdoor ones.
     const c = this.index(p.x, p.z, p.y), H = this.indoors(c) ? this.houseOf(c) : this.atHouse(p.x + dx, p.z + dz), [ax, az] = H?.axis ?? EAST, s = dx * ax + dz * az, t = dz * ax - dx * az;
-    if (this.canWalk(p.x + ax * s, p.z + az * s, p.y)) { p.x += ax * s; p.z += az * s; return true; }
-    if (this.canWalk(p.x - az * t, p.z + ax * t, p.y)) { p.x -= az * t; p.z += ax * t; return true; }
+    if (this.canStep(p, p.x + ax * s, p.z + az * s)) { p.x += ax * s; p.z += az * s; return true; }
+    if (this.canStep(p, p.x - az * t, p.z + ax * t)) { p.x -= az * t; p.z += ax * t; return true; }
     return false;
   }
 

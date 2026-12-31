@@ -8,7 +8,7 @@ import { dayPart } from '../src/sim/daytime.ts';
 import { FLAT_SITE, SPOTS, doorOf, flatOf, storeyOf } from '../src/sim/flats.ts';
 import { TICK, type Message, type ServerMessage } from '../src/sim/protocol.ts';
 import { rainAt } from '../src/sim/rain.ts';
-import { DUSK, GENERATOR_AT, NIGHT_FROM, OUTAGE, SPOT_AT, STORY, carries, onMission, powered, skyAt, type Phase, type StoryState } from '../src/sim/story.ts';
+import { DUSK, GENERATOR_AT, MISSION_FLATS, NIGHT_FROM, OUTAGE, SPOT_AT, STORY, carries, onMission, powered, skyAt, type Phase, type StoryState } from '../src/sim/story.ts';
 import { LONG_MAG, WEAPONS, magOf } from '../src/sim/weapons.ts';
 import type { Point } from '../src/sim/util.ts';
 
@@ -109,6 +109,18 @@ test('nobody of the horde comes while he speaks, and none finds him while he hid
   man.hp = man.maxHp;
   run(room, 60);
   assert.ok(room.horde.aliveCount > 10 && man.hp === man.maxHp && !story.bait);
+});
+
+test('zombies find a way to whoever searches a flat, on every storey', () => {
+  const { room, people: [{ player: p }] } = setup();
+  room.waves.phase = 'break'; room.waves.timer = 1e9;
+  for (const flat of MISSION_FLATS) {
+    to(p, SPOT_AT[flat * SPOTS]);
+    run(room, 0.5);
+    let found = 0;
+    for (let i = 0; i < 40; i++) if (room.waves.findSpawn()) found++;
+    assert.ok(found > 30, `${found} of 40 for flat ${flat}`);
+  }
 });
 
 test('nobody is attacked by a wave before the night, and the mission does not come by day', () => {
