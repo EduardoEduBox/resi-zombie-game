@@ -20,7 +20,7 @@ function setup(distance: number) {
   for (let a = 0; a < 6.3; a += 0.2) {
     const x = player.pos.x + Math.cos(a) * distance, z = player.pos.z + Math.sin(a) * distance;
     if (!nav.canStand(x, z, player.pos.y) || Math.abs(nav.heightAt(x, z) - player.pos.y) > 0.2) continue;
-    const zombie = room.horde.spawn('walker', x, z, 1), chest = zombie.pos.clone().setY(zombie.pos.y + 1.1);
+    const zombie = room.horde.spawn('walker', x, z, 1), chest = zombie.pos.clone().setY(zombie.pos.y + 0.8); // low, as some walk with their head hanging before it
     if (room.world.hasLineOfSight(player.eye, chest)) {
       zombie.update = () => true;
       zombie.set('chase');
