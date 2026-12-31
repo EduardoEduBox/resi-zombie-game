@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.40.0
+
+- Windows and gates are no longer black from far away: one sees the rooms of the flats that can be entered, with their colours, doors and furniture, and the halls with their stairs. This goes for all graphics, very low included.
+- The windows of the locked flats stay dark or have their curtains drawn, so one can tell from outside which flats can be entered.
+
 ## 0.39.0
 
 - In a room, whoever runs out of health is knocked out for 40 seconds instead of being out at once: zombies leave them alone and nothing hurts them, but they can only crawl, slowly.
