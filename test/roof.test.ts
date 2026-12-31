@@ -81,13 +81,19 @@ test('zombies do not fall off the side of these stairs once they are up', () => 
     room.waves.phase = 'break'; room.waves.timer = 1e9;
     room.tick();
     const up = new Set<object>();
+    let most = 0;
     for (let i = 0; i < 6; i++) { const [x, , z] = at(u0 - 2 - (i % 3), v + (i < 3 ? 0.5 : -0.5)); room.horde.spawn('walker', x, z, 1); }
     for (let t = 0; t < 14; t += TICK) {
       player.idle = 0;
       room.tick();
-      for (const z of room.horde.list) if (z.pos.y > TERRACE - 0.3) up.add(z); else assert.ok(!up.has(z) || z.pos.y > TERRACE - 1, `down again beside the stairs at ${v}`);
+      for (const z of room.horde.list) {
+        if (z.state === 'spawn') up.delete(z); // `unstick` has moved it somewhere else
+        else if (z.pos.y > TERRACE - 0.3) up.add(z);
+        else assert.ok(!up.has(z) || z.pos.y > TERRACE - 1, `down again beside the stairs at ${v}`);
+      }
+      most = Math.max(most, up.size);
     }
-    assert.ok(up.size > 3, `${up.size} came up at ${v}`);
+    assert.ok(most > 3, `${most} came up at ${v}`);
   }
 });
 
