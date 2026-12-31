@@ -220,7 +220,7 @@ export class Online {
     if (this.sendT > 0 && rolling === this.reportedRolling) return;
     this.sendT = rolling !== this.reportedRolling ? TICK : Math.max(this.sendT + TICK, 0);
     if (p.alive && p.held < 0) { // on the horns of a bull, the server knows better
-      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery }));
+      this.net.send(encodeMove(this.seq, { alive: true, onGround: p.onGround, sprinting: p.sprinting, aiming: weapons.aiming, reloading: weapons.reloading > 0, weapon: weapons.current, pos: p.pos, yaw: p.yaw, pitch: p.pitch, roll: p.roll, rollYaw: p.rollYaw, rollFacing: p.rollFacing, battery: p.battery, torch: p.torch }));
       this.reportedRolling = rolling;
     }
   }

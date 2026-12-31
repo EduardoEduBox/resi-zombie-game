@@ -26,7 +26,7 @@ const ANGLE = 65536 / (Math.PI * 2), ROUND = ANGLE / LAPS;
 const CELL = 25;                      // steps per cell of the battery, so that whole ones arrive whole
 const PHASES: WaveStatus['phase'][] = ['break', 'fight', 'over'];
 
-export interface PlayerFlags { alive: boolean; onGround: boolean; sprinting: boolean; aiming: boolean; reloading: boolean; vest: boolean; weapon: WeaponKind }
+export interface PlayerFlags { alive: boolean; onGround: boolean; sprinting: boolean; aiming: boolean; reloading: boolean; vest: boolean; /** The flashlight is on. */ torch: boolean; weapon: WeaponKind }
 interface Placement { pos: Point; yaw: number; pitch: number; roll: number; rollYaw: number; rollFacing: number }
 export interface PlayerState extends PlayerFlags, Placement { id: number; hp: number }
 /** What a player reports about themselves. */
@@ -111,8 +111,8 @@ const getPos = (v: DataView, o: number): Point => ({ x: v.getInt16(o, true) / PO
 const byte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 
 // Two bytes: the weapon has the second one to itself.
-const putFlags = (p: Partial<PlayerFlags> & { weapon: WeaponKind }) => (p.alive ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.aiming ? 8 : 0) | (p.reloading ? 16 : 0) | (p.vest ? 32 : 0) | (ORDER.indexOf(p.weapon) << 8);
-const getFlags = (f: number): PlayerFlags => ({ alive: !!(f & 1), onGround: !!(f & 2), sprinting: !!(f & 4), aiming: !!(f & 8), reloading: !!(f & 16), vest: !!(f & 32), weapon: ORDER[f >> 8] ?? FIRST });
+const putFlags = (p: Partial<PlayerFlags> & { weapon: WeaponKind }) => (p.alive ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.aiming ? 8 : 0) | (p.reloading ? 16 : 0) | (p.vest ? 32 : 0) | (p.torch ? 64 : 0) | (ORDER.indexOf(p.weapon) << 8);
+const getFlags = (f: number): PlayerFlags => ({ alive: !!(f & 1), onGround: !!(f & 2), sprinting: !!(f & 4), aiming: !!(f & 8), reloading: !!(f & 16), vest: !!(f & 32), torch: !!(f & 64), weapon: ORDER[f >> 8] ?? FIRST });
 
 export function encodeSnapshot({ time, phase, wave, timer, remaining, players, zombies, balls }: Snapshot) {
   const v = new DataView(new ArrayBuffer(HEAD + players.length * PLAYER + zombies.length * ZOMBIE));

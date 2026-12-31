@@ -206,8 +206,10 @@ The flashlight (F) takes from its battery while it is on, and goes out when that
 - Every kind of zombie can leave a battery behind, and a Brute always does. Whoever has all cells left leaves it on the ground.
 - A new game and coming back from being down bring a full one. Nothing else recharges it, also not clearing a wave.
 - The HUD shows the cells above health and armor, only while the light is on (`#torch` in `index.html`).
-- The light is only on its owner's screen, so the page keeps count (`Player.battery`) and reports it with every move. The
-  server only uses it to tell whether a drop is wanted.
+- The page keeps count (`Player.battery`) and reports it with every move, together with whether the light is on. The server uses
+  the battery to tell whether a drop is wanted, and passes the light on to everyone in the snapshot (`torch`).
+- `src/torches.ts` draws the flashlights of teammates: a lamp on the chest, its beam in the dark, and real light for the nearest few,
+  whose number depends on the graphics (`LIGHTS`). They have no shadow, so the light ends a little behind the wall it points at.
 - `npm run map` and `npm run guns` use up nothing, as no zombies are there to drop any.
 
 ## Trying weapons

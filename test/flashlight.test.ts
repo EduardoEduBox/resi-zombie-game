@@ -5,13 +5,15 @@ import { loadMap } from '../server/map.ts';
 import { Room } from '../server/room.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { BATTERY, DROP_SHARE, cellsLeft, lifeOf } from '../src/sim/pickups.ts';
-import { decodeMove, encodeMove, type ServerMessage } from '../src/sim/protocol.ts';
+import { decodeMove, decodeSnapshot, encodeMove, type ServerMessage } from '../src/sim/protocol.ts';
 import type { ZombieType } from '../src/sim/types.ts';
 import type { PickupKind } from '../src/sim/weapons.ts';
 
 interface Body { battery: number; torch: boolean; hp: number; reset(x: number, z: number): void; toggleTorch(): void; collect(kind: PickupKind): void; update(dt: number, input: object): void }
-const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
-const [{ Player }, { Weapons }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => object }];
+interface Bearer { torch: boolean; lamp: THREE.Object3D; yaw: number; pitch: number }
+interface Lights { slots: { light: THREE.SpotLight }[]; quality: number; update(dt: number, mates: Bearer[], eye: THREE.Vector3, power: number, dark: number): void }
+const files = ['../src/player.ts', '../src/weapons.ts', '../src/torches.ts']; // in variables, because the types behind them need a browser and these files are checked without
+const [{ Player }, { Weapons }, { Torches }] = await Promise.all(files.map((f) => import(f))) as [{ Player: new (game: object) => Body }, { Weapons: new (game: object) => object }, { Torches: new (scene: THREE.Scene, map: object) => Lights }];
 
 let map: Collision;
 before(() => { map = loadMap(); });
@@ -41,7 +43,7 @@ function room() {
   r.pickups.spread = () => {};
   const player = r.join('Ana', (m) => { if (!(m instanceof ArrayBuffer)) inbox.push(typeof m === 'string' ? JSON.parse(m) : structuredClone(m)); });
   const drop = () => { r.pickups.drop('battery', player.pos.x, player.pos.z); r.tick(); };
-  const report = (battery: number) => player.move(decodeMove(new Uint8Array(encodeMove(player.seq, { alive: true, onGround: true, weapon: 'pistol', pos: player.pos, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery })))!);
+  const report = (battery: number, torch = false) => player.move(decodeMove(new Uint8Array(encodeMove(player.seq, { alive: true, onGround: true, weapon: 'pistol', pos: player.pos, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, battery, torch })))!);
   return { room: r, player, inbox, drop, report };
 }
 
@@ -122,4 +124,44 @@ test('every kind of zombie may leave a battery behind', () => {
   for (const type of ['walker', 'runner', 'flyer', 'bloater'] as const) { const s = share(type); assert.ok(s > 0.02 * DROP_SHARE && s < 0.4, `${type}: ${s}`); }
   assert.equal(share('brute', 50), 1);
   assert.equal(lifeOf('battery'), lifeOf('pistol'), 'it stays as long as ammunition');
+});
+
+test('everyone in the room hears whose light is on', () => {
+  const { room: r, player, report } = room();
+  let seen: boolean | undefined;
+  r.join('Bia', (m) => { if (m instanceof ArrayBuffer) seen = decodeSnapshot(m)!.players.find((p) => p.id === player.id)!.torch; });
+  const told = () => { r.tick(); return seen; };
+  assert.equal(told(), false);
+  report(cells, true);
+  assert.equal(told(), true);
+  report(0, true);
+  assert.equal(told(), false, 'there is no light without a battery');
+  report(cells, true);
+  player.place(player.pos.clone(), 'restart');
+  assert.equal(told(), false, 'a new game begins with the light off');
+});
+
+test('the lights of the nearest teammates shine where they look, and not through walls', () => {
+  const WALL = 6, torches = new Torches(new THREE.Scene(), { raycast: () => ({ distance: WALL }) }), eye = new THREE.Vector3();
+  const mates = [30, 5, 20, 10, 15].map((x): Bearer => { const lamp = new THREE.Object3D(); lamp.position.set(x, 1.3, 0); return { torch: true, lamp, yaw: 0, pitch: 0 }; });
+  const run = () => { for (let i = 0; i < 20; i++) torches.update(STEP, mates, eye, 5, 1); };
+  const lit = () => torches.slots.filter(({ light }) => light.visible && light.intensity > 0).map(({ light }) => light.position.x).sort((a, b) => a - b);
+  torches.quality = 2;
+  run();
+  assert.deepEqual(lit(), [5, 10, 15]);
+  for (const { light } of torches.slots) {
+    assert.ok(light.target.position.z < light.position.z - 5, 'yaw 0 looks along -z');
+    assert.ok(light.distance > WALL && light.distance < WALL * 2);
+  }
+  mates[1].torch = false;
+  torches.update(STEP, mates, eye, 5, 1);
+  assert.ok(!lit().includes(5), 'it goes out at once');
+  run();
+  assert.deepEqual(lit(), [10, 15, 20], 'and the next one gets its light');
+  torches.quality = 0;
+  run();
+  assert.deepEqual(lit(), [10]);
+  mates.length = 0;
+  run();
+  assert.deepEqual(lit(), []);
 });

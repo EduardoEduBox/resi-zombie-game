@@ -38,6 +38,7 @@ import { Air } from './air.ts';
 import { RainView } from './rain.ts';
 import { Stains } from './stains.ts';
 import { Lamps, switchedOn } from './lamps.ts';
+import { TORCH, Torches, setLens } from './torches.ts';
 import { obstaclesOf, placeProps, type Obstacle, type Props } from './props.ts';
 import { Daylight, type Storm } from './daylight.ts';
 import { Effects } from './effects.ts';
@@ -118,6 +119,8 @@ export class Game implements Host, LiveView {
   fx!: Effects;
   lamps!: Lamps;
   air!: Air;
+  /** The flashlights of the others in a room. */
+  torches!: Torches;
   stains!: Stains;
   /** What stands about that the rules do not know of. */
   obstacles: Obstacle[] = [];
@@ -181,7 +184,7 @@ export class Game implements Host, LiveView {
   #light() {
     this.daylight = new Daylight(this.scene);
     // No inverse-square decay: it would white-out the gun in the player's hands.
-    const torch = (this.torch = new THREE.SpotLight('#ffe2b0', 5, 46, 0.47, 0.65, 0.25));
+    const torch = (this.torch = new THREE.SpotLight(TORCH.color, 5, TORCH.far, TORCH.angle, TORCH.soft, TORCH.decay));
     torch.position.set(0.15, -0.1, 0.1);
     torch.target.position.set(0, 0, -10);
     this.camera.add(torch, torch.target);
@@ -193,6 +196,7 @@ export class Game implements Host, LiveView {
     look.plain = daylight.uniforms.plain.value = settings.quality === 'verylow';
     look.lean = !look.plain && level === 0;
     setStar(look.plain);
+    setLens(look.plain);
     renderer.setPixelRatio((picture.ratio = Math.min(devicePixelRatio || 1, [1, 1.25, 1.75][level])));
     renderer.shadowMap.enabled = daylight.light.castShadow = level > 0;
     daylight.quality = picture.quality = shared.fine.value = level;
@@ -211,7 +215,7 @@ export class Game implements Host, LiveView {
     halls.flats.reach = reach; halls.sight = sight; this.world.leaves = leaves;
     Object.assign(detail, { coarse, cast });
     this.world.rearrange();
-    this.lamps.quality = this.air.quality = this.zombieView.view.quality = this.rainView.quality = level;
+    this.lamps.quality = this.torches.quality = this.air.quality = this.zombieView.view.quality = this.rainView.quality = level;
     this.fx.flash.castShadow = level > 1;
     this.scene.traverse((o) => { const { material } = o as Partial<THREE.Mesh>; if (material) for (const m of [material].flat()) m.needsUpdate = true; });
     renderer.setAnimationLoop(null);
@@ -243,6 +247,7 @@ export class Game implements Host, LiveView {
     const props = this.#props = placeProps(nav, { x: nav.cellX(this.world.home), z: nav.cellZ(this.world.home) });
     this.lamps = new Lamps(this.scene, props);
     this.air = new Air(this.scene, this.lamps, props.manholes, this.world.headlights());
+    this.torches = new Torches(this.scene, this.world, this.air);
     this.rainView = new RainView(this.audio);
     this.rainView.ground = this.world.nav;
     this.stains = new Stains(this.scene, this.world, props.manholes);
@@ -709,7 +714,9 @@ export class Game implements Host, LiveView {
     this.rainView.update(held ? 0 : dt, this.time, this.camera.position, this.rainAmount, this.daylight.bright, pixels, indoors); // before the sky: the lightning lights it
     this.daylight.update(this.mapOnly ? (this.mapSky.noon ? NOON : NIGHT) : dayPart(Math.max(0, skyAt(this.live.story.state, this.live.clock))), f, this.fogAmount, this.storm);
     this.audio.ambience(this.daylight.dark, this.rainAmount, indoors);
-    this.torch.intensity = this.player.torch ? this.daylight.torch * this.storyView.torch : 0; // never hidden: with another number of lights every shader would be built again
+    const shine = this.daylight.torch * this.storyView.torch;
+    this.torch.intensity = this.player.torch ? shine : 0; // never hidden: with another number of lights every shader would be built again
+    this.torches.update(dt, this.online?.team.values() ?? [], this.camera.position, shine, switchedOn(this.daylight.dark));
     const { power } = this.storyView;
     this.world.halls.update(dt, this.camera.position, seen, this.daylight.dark, { doors: this.world.doors, searched: this.live.story.state.searched, power, outside: this.daylight.bright }, this.storyView.glow);
     this.world.windows.update(switchedOn(this.daylight.dark) * power);

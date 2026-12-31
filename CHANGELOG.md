@@ -7,6 +7,11 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.38.0
+
+- In a room, everyone sees the flashlights of the others: the lamp on the chest, its beam in the dark, and the light it throws on the ground, walls and zombies.
+- Players who come back after being down, or begin another game, no longer hold their guns backwards and upside down in third person and in rooms.
+
 ## 0.37.0
 
 - The whole condo is new: built from photos instead of the old scan from the air, without its molten walls and trees. The car park of

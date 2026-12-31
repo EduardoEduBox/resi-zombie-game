@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ZombieView } from '../src/zombies.ts';
 import type { Push, Ragdolls } from '../src/ragdoll.ts';
 import type { NavGrid } from '../src/sim/nav.ts';
+import { makeSurvivor, poseSurvivor, type SurvivorPose } from '../src/survivor.ts';
 import { TYPE_NAMES, type ZombieState, type ZombieType } from '../src/sim/types.ts';
 
 const zombie = (type: ZombieType, over: Partial<ZombieState> = {}): ZombieState => ({ id: 1, type, state: 'chase', t: 0, pos: new THREE.Vector3(), yaw: 0, gait: 0, phase: 0, climb: false, fall: 1, size: 1, speed: 2, look: 0, health: 1, ...over });
@@ -52,4 +53,15 @@ test('a body leaves the physics when it is removed', () => {
   view.sync([], 0.04, 0.02);
   assert.equal(frozen(), 1);
   assert.equal(view.shown.size, 0);
+});
+
+test('whoever gets up again holds the gun the right way round', () => {
+  const { rig, gunMount, knife } = makeSurvivor(), pose: SurvivorPose = { pos: new THREE.Vector3(), camY: 0, yaw: 0, pitch: 0, phase: 0, gait: 0, onGround: true, air: 0, sprinting: false, roll: 0, rollYaw: 0, rollFacing: 0, recoil: 0, knife, swing: null, throwT: Infinity, alive: true, deadT: 0 };
+  const turned = () => { poseSurvivor(rig, gunMount, pose); return gunMount.quaternion.clone(); }, before = turned();
+  assert.ok(new THREE.Vector3(0, 0, -1).applyQuaternion(before).z > 0.99, 'the muzzle points ahead');
+  gunMount.updateMatrix();
+  const home = gunMount.matrix.clone();
+  gunMount.quaternion.set(0.3, 0.2, 0.5, 0.7).normalize(); // it falls, and `Ragdoll.dispose` puts it back
+  home.decompose(gunMount.position, gunMount.quaternion, gunMount.scale);
+  assert.ok(turned().angleTo(before) < 1e-6);
 });

@@ -53,7 +53,8 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   hp = 0;
   maxHp = 100;
   armor = 0;    // what is left of the vest
-  battery = BATTERY.cells; // as the page reports it: the light is only on its own screen
+  battery = BATTERY.cells; // as the page reports it, like whether the light is on
+  torch = false;
   acidT = 0;
   outside = 0;  // seconds out of the horde's reach
   held = -1;    // the zombie that carries them along
@@ -118,6 +119,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
       this.hp = this.maxHp; this.armor = 0; this.battery = BATTERY.cells;
       this.yaw = Math.PI * 0.02; this.pitch = 0;
       this.weapon = FIRST;
+      this.torch = false; // until the page reports it
       this.onGround = true;
       this.sprinting = this.aiming = this.reloading = false;
       this.rollYaw = this.rollFacing = 0;
@@ -130,7 +132,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   move(m: Move) {
     if (!this.alive || m.seq !== this.seq || this.held >= 0) return;
     if (m.yaw !== this.yaw || m.pitch !== this.pitch) this.idle = 0;
-    this.yaw = m.yaw; this.pitch = m.pitch; this.battery = m.battery;
+    this.yaw = m.yaw; this.pitch = m.pitch; this.battery = m.battery; this.torch = m.torch && m.battery > 0;
     this.weapon = m.weapon === 'knife' || this.guns.includes(m.weapon) ? m.weapon : FIRST;
     this.onGround = m.onGround; this.sprinting = m.sprinting; this.aiming = m.aiming; this.reloading = m.reloading;
     const step = Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z);

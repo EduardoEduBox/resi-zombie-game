@@ -4,6 +4,7 @@ import type { Game } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
 import { makeGunSet, type GunSet } from './guns.ts';
 import type { Swing } from './knife.ts';
+import { makeLamp } from './torches.ts';
 import { makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { PlayerState } from './sim/protocol.ts';
 import { GRENADE, GUNS, KNIFE, SECONDARY, costOf, type Blow, type GunKind } from './sim/weapons.ts';
@@ -50,6 +51,8 @@ export class Teammate implements SurvivorPose {
   swing: Swing | null = null;
   throwT = Infinity;
   guns: GunSet;
+  lamp: THREE.Mesh; // on the strap at the left, away from the gun
+  torch = false;    // the flashlight is on
   tag?: THREE.Sprite;
   pos = new THREE.Vector3();
   vel = new THREE.Vector3();
@@ -75,6 +78,9 @@ export class Teammate implements SurvivorPose {
     this.id = id;
     ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife, grenade: this.grenade } = makeSurvivor(id));
     this.guns = makeGunSet(this.gunMount);
+    this.lamp = makeLamp();
+    this.lamp.position.set(0.15, 0.5, 0.2);
+    this.rig.torso.add(this.lamp);
     game.scene.add(this.rig.root);
     this.game = game;
     this.rename(name);
@@ -104,6 +110,7 @@ export class Teammate implements SurvivorPose {
     this.recoil *= Math.exp(-dt * 11);
     this.deadT = s.alive ? 0 : this.deadT + dt;
     this.vest.visible = s.vest;
+    this.lamp.visible = this.torch = s.torch && s.alive;
     this.flashT -= dt;
     this.throwT = s.alive ? this.throwT + dt : Infinity;
     this.knife.visible = s.weapon === 'knife';

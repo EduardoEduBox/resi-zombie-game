@@ -86,7 +86,8 @@ export function poseSurvivor(r: Rig, gunMount: THREE.Object3D, s: SurvivorPose) 
   r.torso.rotation.set(0.08 + (s.sprinting ? 0.22 : 0) - s.pitch * 0.45, 0, 0);
   r.head.rotation.set(-s.pitch * 0.45 - (s.sprinting ? 0.15 : 0), 0, 0);
   gunMount.position.set(...MOUNT);
-  gunMount.rotation.x = s.pitch * 0.55 + (s.sprinting ? -0.55 : 0) + s.recoil * 0.12;
+  // All three angles: a ragdoll leaves the same turn behind written in other ones, and with only x set anew the gun would point backwards.
+  gunMount.rotation.set(s.pitch * 0.55 + (s.sprinting ? -0.55 : 0) + s.recoil * 0.12, Math.PI, 0);
   const low = s.sprinting ? 0.45 : 0;
   r.armR.rotation.set(-0.55 + low, 0, -0.05); r.foreR.rotation.set(-1.1, 0, 0);
   r.armL.rotation.set(-1.2 + low, 0, -0.75); r.foreL.rotation.set(-0.35, 0, -0.5);

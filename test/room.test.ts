@@ -31,7 +31,7 @@ function setup(names = ['Ana']) {
   return { room, people };
 }
 const run = (room: Room, seconds: number, each?: () => void) => { for (let t = 0; t < seconds; t += TICK) { each?.(); room.tick(); } };
-const moveTo = (p: ServerPlayer, pos: Point, over: Partial<Move> = {}) => p.move({ seq: p.seq, pos, yaw: Math.random(), pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, weapon: 'pistol', battery: BATTERY.cells, ...over });
+const moveTo = (p: ServerPlayer, pos: Point, over: Partial<Move> = {}) => p.move({ seq: p.seq, pos, yaw: Math.random(), pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, weapon: 'pistol', battery: BATTERY.cells, ...over });
 const shotAt = (room: Room, p: ServerPlayer, z: Zombie, over: Untrusted<ShotMessage> = {}): Untrusted<ShotMessage> => ({ w: 'pistol', o: p.eye.toArray(), d: z.pos.clone().setY(z.pos.y + 1.1).sub(p.eye).normalize().toArray(), s: 0, seed: 1, at: room.time, ...over });
 
 test('the server accepts rolling movement and relays its pose', () => {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { switchedOn, type Lamps } from './lamps.ts';
 import type { Prop } from './props.ts';
 import type { Effects } from './effects.ts';
+import { MAX_PLAYERS } from './sim/protocol.ts';
 import type { Point } from './sim/util.ts';
 
 // What hangs in the air: fog that is thicker near the ground, beams of light, dust and ash, smoke, steam and sparks.
@@ -30,7 +31,7 @@ interface Puff { p: THREE.Vector3; v: THREE.Vector3; t: number; life: number; si
 export class Air {
   /** All of it. Out of the scene it costs nothing. */
   group = new THREE.Group();
-  /** Headlights that are still on: where, and which way they shine. */
+  /** Of the lamps, then of headlights that are still on, then of the flashlights of teammates. */
   #beams: THREE.InstancedMesh;
   #strength: THREE.InstancedBufferAttribute;
   #motes: THREE.Points;
@@ -43,12 +44,13 @@ export class Air {
   #lamps: Lamps;
   #manholes: Point[];
   #headlights: number;
+  #torches = 0;
 
   constructor(scene: THREE.Scene, lamps: Lamps, manholes: Point[], headlights: Prop[]) {
     this.#lamps = lamps;
     this.#manholes = manholes;
     this.#headlights = headlights.length;
-    const cone = new THREE.ConeGeometry(1, 1, 28, 4, true).translate(0, -0.5, 0), { sources } = lamps, n = sources.length + headlights.length;
+    const cone = new THREE.ConeGeometry(1, 1, 28, 4, true).translate(0, -0.5, 0), { sources } = lamps, n = sources.length + headlights.length + MAX_PLAYERS;
     this.#strength = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
     cone.setAttribute('glow', this.#strength);
     this.#beams = new THREE.InstancedMesh(cone, new THREE.ShaderMaterial({
@@ -70,9 +72,8 @@ export class Air {
           gl_FragColor = vec4(vGlow * k, 1.0);
         }`,
     }), n);
-    const put = (i: number, at: THREE.Vector3, dir: THREE.Vector3, long: number, wide: number) => this.#beams.setMatrixAt(i, _m.compose(at, _q.setFromUnitVectors(UP, dir), _s.set(wide, long, wide)));
-    sources.forEach((s, i) => { const long = s.spin || i >= lamps.lampCount ? 5 : 5.4; put(i, s.pos, _v.subVectors(s.aim, s.pos).normalize().clone(), long, long * Math.tan(s.angle) * 0.62); });
-    headlights.forEach((h, i) => put(sources.length + i, _w.set(h.x, h.y, h.z), _v.set(h.dx, -0.06, h.dz).normalize().clone(), 6.5, 1.5));
+    sources.forEach((s, i) => { const long = s.spin || i >= lamps.lampCount ? 5 : 5.4; this.#aim(i, s.pos, _v.subVectors(s.aim, s.pos).normalize().clone(), long, long * Math.tan(s.angle) * 0.62); });
+    headlights.forEach((h, i) => this.#aim(sources.length + i, _w.set(h.x, h.y, h.z), _v.set(h.dx, -0.06, h.dz).normalize().clone(), 6.5, 1.5));
     this.#beams.frustumCulled = false;
     this.#beams.renderOrder = 5;
 
@@ -120,6 +121,20 @@ export class Air {
     this.#puffs.frustumCulled = false;
     this.#puffs.renderOrder = 7;
     scene.add(this.group.add(this.#beams, this.#motes, this.#puffs));
+  }
+
+  #aim(i: number, at: THREE.Vector3, dir: THREE.Vector3, long: number, wide: number) { this.#beams.setMatrixAt(i, _m.compose(at, _q.setFromUnitVectors(UP, dir), _s.set(wide, long, wide))); }
+
+  /** The beams of flashlights, from where, which way and how long. */
+  shine(torches: { at: THREE.Vector3; dir: THREE.Vector3; long: number }[], k: number) {
+    const from = this.#lamps.sources.length + this.#headlights, n = Math.min(MAX_PLAYERS, torches.length);
+    for (let i = 0; i < Math.max(n, this.#torches); i++) {
+      const on = i < n ? k : 0;
+      this.#strength.setXYZ(from + i, 0.22 * on, 0.19 * on, 0.14 * on);
+      if (i < n) { const { at, dir, long } = torches[i]; this.#aim(from + i, at, dir, long, long * 0.32); }
+    }
+    if (n) this.#beams.instanceMatrix.needsUpdate = true;
+    this.#torches = n;
   }
 
   /** From 0, fast, to 2. */

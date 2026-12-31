@@ -14,12 +14,12 @@ const zombie = (id: number, type: ZombieType, over: Partial<ZombieState> = {}): 
 
 test('a snapshot survives the trip', () => {
   const zombies = STATES.flatMap((state, i) => TYPE_NAMES.map((type, j) => zombie(i * 10 + j + 60000, type, { state, t: (i % 16) * 0.3, health: i / 20, pos: new THREE.Vector3(-97.3 + i, 21.7, 97.2 - j), yaw: -2 + i, gait: 5.9, phase: 40 + i, climb: i % 2 === 0, fall: i % 2 ? 1 : -1 })));
-  const player: PlayerState = { id: 16, alive: true, onGround: false, sprinting: true, aiming: false, reloading: true, vest: true, weapon: 'smg', hp: 41.2, pos: new THREE.Vector3(1.5, 2.25, -3), yaw: 9, pitch: -1.45, roll: 0.4, rollYaw: -1, rollFacing: 1.25 };
+  const player: PlayerState = { id: 16, alive: true, onGround: false, sprinting: true, aiming: false, reloading: true, vest: true, torch: true, weapon: 'smg', hp: 41.2, pos: new THREE.Vector3(1.5, 2.25, -3), yaw: 9, pitch: -1.45, roll: 0.4, rollYaw: -1, rollFacing: 1.25 };
   const s = decodeSnapshot(encodeSnapshot({ time: 1234.55, phase: 'fight', wave: 12, timer: 0, remaining: 345, players: [player], zombies, balls: [{ id: 0, pos: { x: -27.5, y: -0.25, z: -14.125 }, yaw: 0 }] }))!;
   assert.deepEqual(s.balls[0].pos, { x: -27.5, y: -0.25, z: -14.125 });
   assert.deepEqual([s.time, s.phase, s.wave, s.remaining, s.zombies.length], [1234.55, 'fight', 12, 345, zombies.length]);
   const p = s.players[0];
-  assert.deepEqual([p.id, p.alive, p.onGround, p.sprinting, p.aiming, p.reloading, p.vest, p.weapon, p.hp], [16, true, false, true, false, true, true, 'smg', 42]);
+  assert.deepEqual([p.id, p.alive, p.onGround, p.sprinting, p.aiming, p.reloading, p.vest, p.torch, p.weapon, p.hp], [16, true, false, true, false, true, true, true, 'smg', 42]);
   near(p.pitch, -1.45, 0.01, 'pitch');
   near(p.roll, player.roll, 1 / 255, 'roll');
   near(Math.cos(p.rollYaw), Math.cos(player.rollYaw), 0.02, 'roll direction');
@@ -36,8 +36,8 @@ test('a snapshot survives the trip', () => {
 });
 
 test('a move survives the trip and junk does not', () => {
-  const m = decodeMove(Buffer.from(encodeMove(200, { alive: true, onGround: true, weapon: 'shotgun', pos: { x: 1, y: 2, z: -3 }, yaw: 1, pitch: 0.5, roll: 0.6, rollYaw: -Math.PI / 2, rollFacing: Math.PI / 2, battery: 9 })))!;
-  assert.deepEqual([m.seq, m.weapon, m.onGround, m.pos, m.battery], [200, 'shotgun', true, { x: 1, y: 2, z: -3 }, 9]);
+  const m = decodeMove(Buffer.from(encodeMove(200, { alive: true, onGround: true, weapon: 'shotgun', pos: { x: 1, y: 2, z: -3 }, yaw: 1, pitch: 0.5, roll: 0.6, rollYaw: -Math.PI / 2, rollFacing: Math.PI / 2, battery: 9, torch: true })))!;
+  assert.deepEqual([m.seq, m.weapon, m.onGround, m.vest, m.torch, m.pos, m.battery], [200, 'shotgun', true, false, true, { x: 1, y: 2, z: -3 }, 9]);
   near(m.roll, 0.6, 1 / 255, 'roll');
   near(Math.sin(m.rollYaw), -1, 0.001, 'roll direction');
   near(m.rollFacing, Math.PI / 2, 0.001, 'roll starting orientation');
@@ -60,7 +60,7 @@ test('the past is interpolated, but not across a teleport or a change of state',
 test('player roll progress follows the snapshot timeline', () => {
   const past = new Snapshots<{ time: number; players: PlayerState[] }>();
   const player: PlayerState = { id: 1, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false,
-    vest: false, weapon: 'pistol', hp: 100, pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0 };
+    vest: false, torch: false, weapon: 'pistol', hp: 100, pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0 };
   past.push({ time: 1, players: [player] });
   past.push({ time: 2, players: [{ ...player, roll: 0.2, rollYaw: 1 }] });
   past.push({ time: 3, players: [{ ...player, roll: 0.6, rollYaw: 1 }] });
