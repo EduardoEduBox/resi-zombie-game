@@ -78,6 +78,8 @@ export interface Input { x: number; z: number; jump: boolean; roll: boolean; spr
 /** A button of the pause menu that only some games have. In the sandbox its key does the same while playing. */
 export interface Tool { key: string; text(): string; press(): void }
 
+const NOTHING: Readonly<Input> = { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, second: false, xKey: false, stab: false };
+
 /** A game as it is drawn, wherever its rules run. */
 interface LiveView {
   readonly zombies: ZombieState[];
@@ -621,14 +623,16 @@ export class Game implements Host, LiveView {
   }
 
   readInput(): Input {
-    if (this.player.helpless || this.storyView.filming) return { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, second: false, xKey: false, stab: false };
-    const { keys: k, stick } = this.input, armed = !this.exploring, on = (...c: string[]) => c.some((x) => k.has(x));
-    return {
+    if (this.player.helpless || this.storyView.filming) return NOTHING;
+    const { keys: k, stick } = this.input, { down, saved } = this.player, armed = !this.exploring && !down, on = (...c: string[]) => c.some((x) => k.has(x));
+    if (down && saved) return NOTHING;
+    const input = {
       x: (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + stick.x,
       z: (on('KeyS', 'ArrowDown') ? 1 : 0) - (on('KeyW', 'ArrowUp') ? 1 : 0) + stick.z,
       jump: on('Space'), roll: on('AltLeft'), sprint: on('ShiftLeft', 'ShiftRight'), fire: armed && this.input.fire,
       aim: armed && this.weapons.aiming, second: armed && this.input.aim && !!this.weapons.gun && !this.weapons.aims, xKey: on('KeyX'), stab: armed && this.input.aim && !this.weapons.gun,
     };
+    return down ? { ...NOTHING, x: input.x, z: input.z } : input; // whoever is knocked out only crawls
   }
 
   step(dt: number) {

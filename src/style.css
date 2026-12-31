@@ -1407,7 +1407,30 @@ body.film #hud::after {
   white-space: nowrap;
 }
 
-:is(#speech, #prompt, #fuses, #work)[hidden] {
+#rescue {
+  position: absolute;
+  top: 77%;
+  left: 50%;
+  translate: -50%;
+  width: 340px;
+  text-align: center;
+  font-size: 18px;
+}
+
+#rescue .bar {
+  margin-top: 6px;
+}
+
+#rescue i,
+#team li.knocked i {
+  background: var(--lamp);
+}
+
+#team li.knocked span {
+  color: var(--lamp);
+}
+
+:is(#speech, #prompt, #rescue, #fuses, #work)[hidden] {
   display: none;
 }
 
@@ -2049,6 +2072,12 @@ body:not([data-online]) #scores {
   border: 1px solid var(--gold);
   font-size: calc(14 * var(--u));
   pointer-events: auto;
+}
+
+[data-touch] #rescue {
+  top: 70%;
+  width: calc(230 * var(--u));
+  font-size: calc(13 * var(--u));
 }
 
 [data-touch] #prompt kbd {

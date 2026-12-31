@@ -164,6 +164,7 @@ export function createApp({ map, origins = [], maxRooms = 4, maxPerAddress = 40,
         case 'toss': if (player) room?.toss(player, m); break;
         case 'second': if (player) room?.second(player, m); break;
         case 'use': if (player) room?.use(player, m); break;
+        case 'help': if (player) room?.help(player, m); break;
         // Anything else, a request to pause or to start the next wave included, does nothing.
       }
     });

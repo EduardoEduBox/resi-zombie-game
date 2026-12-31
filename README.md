@@ -21,7 +21,7 @@ Play Multiplayer in the menu, pick a nickname and create a room.
 
 Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the pistol, SMG, rifle and sniper,
 fire two shells at once with the shotgun, X turn burst fire on or off with the pistol or launch a grenade with the SMG
-(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), Enter start the
+(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), E use things, or hold it to help a friend up (multiplayer), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 
@@ -93,6 +93,8 @@ Zombies hurt as usual, but falls, rooftops and the flashlight cost nothing. "Rec
 | Size and place of the buttons on a touch screen | the `Touch screens` part of `src/style.css`, in `--u` |
 | How far a finger turns the view, and the stick's dead zone | `TURN` and `DEAD` in `src/touch.ts` |
 | Reach and width of the flashlight | `#light` in `src/main.ts` |
+| Being knocked out in a room: how long, how fast one crawls, how long a friend needs, health afterwards | `KNOCKOUT` in `src/sim/knockout.ts` |
+| How people crawl, lie, help and get up | `src/stance.ts` |
 | Multiplayer countdown, time between games, idle limit | the constants at the top of `server/room.ts` |
 
 How these parts work, and how to add a zombie or a weapon, is in [ZOMBIES](docs/ZOMBIES.md),
@@ -111,8 +113,9 @@ player runs them in the browser, and `server/` runs the same files in Node.js.
 - Players move themselves, so controls feel immediate. The server rejects impossible movement. It
   does not try to detect every cheat, such as walking through a wall.
 - Shots are checked against where the zombies were on the shooter's screen.
-- Whoever goes down watches a teammate until the wave is cleared. When everyone is down the scores
-  are shown, and a new game starts.
+- Whoever runs out of health is knocked out for a while: nothing hurts them, but they can only crawl. A friend who holds E
+  beside them helps them up. When nobody comes in time they watch a teammate until the wave is cleared. When nobody is left
+  standing the scores are shown, and a new game starts.
 - After three minutes without moving the mouse or shooting, a player is removed from the room.
 
 Hosting it on AWS is described in [infra/README.md](infra/README.md). `npm run loadtest -- 4 16`

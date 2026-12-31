@@ -6,6 +6,8 @@ import { makeGunSet, type GunSet } from './guns.ts';
 import type { Swing } from './knife.ts';
 import { makeLamp } from './torches.ts';
 import { makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
+import { Posture, stanceOf } from './stance.ts';
+import { KNOCKOUT } from './sim/knockout.ts';
 import type { PlayerState } from './sim/protocol.ts';
 import { GRENADE, GUNS, KNIFE, SECONDARY, costOf, type Blow, type GunKind } from './sim/weapons.ts';
 import { lerp } from './sim/util.ts';
@@ -72,11 +74,18 @@ export class Teammate implements SurvivorPose {
   rollFacing = 0;
   alive = true;
   hp = 100;
+  down = 0;         // seconds left of being knocked out
+  saved = 0;        // how far a friend has got with helping them up
+  helps = 0;        // the friend they are helping up
+  rise = 0;         // seconds until they are on their feet again
+  posture: Posture;
+  patient: THREE.Vector3 | null = null;
   #placed = false;
 
   constructor(game: Game, id: number, name: string) {
     this.id = id;
     ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife, grenade: this.grenade } = makeSurvivor(id));
+    this.posture = new Posture(this.rig, this.gunMount);
     this.guns = makeGunSet(this.gunMount);
     this.lamp = makeLamp();
     this.lamp.position.set(0.15, 0.5, 0.2);
@@ -95,37 +104,42 @@ export class Teammate implements SurvivorPose {
   }
 
   update(s: PlayerState, dt: number, camera: THREE.Camera) {
-    const died = this.#placed && this.alive && !s.alive;
-    if (!this.#placed) { this.#placed = true; this.pos.copy(s.pos); this.camY = s.pos.y; if (!s.alive) this.deadT = 1; }
-    if (s.alive && dt > 0) this.vel.subVectors(_to.copy(s.pos), this.pos).divideScalar(dt);
-    const speed = s.alive ? Math.hypot(this.vel.x, this.vel.z) : 0;
+    const limp = !s.alive && !s.down, died = this.#placed && (this.alive || this.down > 0) && limp;
+    // Helped up, unless they came back somewhere else because the wave is over.
+    this.rise = s.alive && this.#placed && this.down > 0 && this.pos.distanceTo(_to.copy(s.pos)) < 1 ? KNOCKOUT.rise : Math.max(0, this.rise - dt);
+    if (!this.#placed) { this.#placed = true; this.pos.copy(s.pos); this.camY = s.pos.y; if (limp) this.deadT = 1; }
+    if (!limp && dt > 0) this.vel.subVectors(_to.copy(s.pos), this.pos).divideScalar(dt);
+    const speed = !limp ? Math.hypot(this.vel.x, this.vel.z) : 0;
     this.pos.copy(s.pos);
     const gap = s.pos.y - this.camY;
     this.camY = Math.abs(gap) > 1 ? s.pos.y : lerp(this.camY, s.pos.y, damp(18, dt));
     this.yaw = s.yaw; this.pitch = s.pitch; this.onGround = s.onGround; this.sprinting = s.sprinting; this.alive = s.alive; this.hp = s.hp;
+    this.down = s.down; this.saved = s.saved; this.helps = s.helps;
     this.roll = s.roll; this.rollYaw = s.rollYaw; this.rollFacing = s.rollFacing;
     this.air = s.onGround ? 0 : this.air + dt;
-    this.gait = lerp(this.gait, s.onGround && s.alive ? Math.min(speed, 7.4) : 0, damp(10, dt));
+    this.gait = lerp(this.gait, s.onGround && !limp ? Math.min(speed, 7.4) : 0, damp(10, dt));
     this.phase += dt * (2.6 + this.gait * 1.25) * Math.min(1, this.gait);
     this.recoil *= Math.exp(-dt * 11);
-    this.deadT = s.alive ? 0 : this.deadT + dt;
+    this.deadT = !limp ? 0 : this.deadT + dt;
     this.vest.visible = s.vest;
     this.lamp.visible = this.torch = s.torch && s.alive;
     this.flashT -= dt;
     this.throwT = s.alive ? this.throwT + dt : Infinity;
-    this.knife.visible = s.weapon === 'knife';
+    if (!limp) this.posture.update(dt, stanceOf({ alive: s.alive, down: s.down, saved: s.saved, rise: this.rise, helps: s.helps > 0 }));
+    this.patient = s.helps ? this.game.online?.chestOf(s.helps) ?? null : null;
+    this.knife.visible = s.weapon === 'knife' && this.posture.now === 'stand';
     if (this.swing && (!this.knife.visible || (this.swing.t += dt) > KNIFE[this.swing.blow].rate)) this.swing = null;
     for (const k of GUNS) { this.guns[k].visible = k === s.weapon; this.guns[k].userData.star.visible = this.flashT > 0; }
-    if (s.alive) { this.doll?.dispose(); this.doll = undefined; }
+    if (!limp) { if (this.doll) { this.doll.dispose(); this.posture.reset(); } this.doll = undefined; }
     else if (died) this.doll = this.game.ragdolls.add(this.rig, { vel: this.vel.clampLength(0, FASTEST) }, this.gunMount);
     if (!this.doll) poseSurvivor(this.rig, this.gunMount, this); // also those who were down before this page saw them
 
     const tag = this.tag!;
     if (this.doll) tag.position.copy(this.doll.pos).setY(this.doll.pos.y + 0.7);
-    else tag.position.set(this.pos.x, this.camY + (s.alive ? 2.12 : 0.8), this.pos.z);
+    else tag.position.set(this.pos.x, this.camY + (s.alive ? 2.12 : s.down ? 1.15 : 0.8), this.pos.z);
     const size = Math.max(0.22, camera.position.distanceTo(tag.position) * 0.026); // readable from afar
     tag.scale.set(size * 6.4, size, 1);
-    tag.material.opacity = s.alive ? 0.95 : 0.5;
+    tag.material.opacity = limp ? 0.5 : 0.95;
   }
 
   /** Shows a shot; returns the muzzle. */

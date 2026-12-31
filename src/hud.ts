@@ -6,6 +6,7 @@ import type { Game } from './main.ts';
 import type { Online } from './online.ts';
 import * as THREE from 'three';
 import { TYPES, TYPE_NAMES, type ZombieState, type ZombieType } from './sim/types.ts';
+import { KNOCKOUT } from './sim/knockout.ts';
 import type { Point } from './sim/util.ts';
 import { onMission } from './sim/story.ts';
 import { colorOf } from './teammate.ts';
@@ -27,7 +28,7 @@ const slotOf = (k: WeaponKind, i: number) => {
 const START = TOUCH ? 'Toque aqui' : 'Aperte Enter';
 const DOT: Record<ZombieType, string> = { walker: '#ff6a4d', runner: '#ffb02e', bloater: '#b7f23c', flyer: '#d79bff', brute: '#ff2e2e', bull: '#ff2e8a' };
 const DOT_SIZE: Partial<Record<ZombieType, number>> = { bloater: 2.2, brute: 3, bull: 3.6 };
-const IDS = ['hud', 'hp', 'armor', 'stamina', 'grenades', 'grenadesLeft', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
+const IDS = ['hud', 'hp', 'armor', 'stamina', 'grenades', 'grenadesLeft', 'torch', 'cells', 'wave', 'waveNote', 'bosses', 'score', 'mag', 'reserve', 'ammo', 'second', 'rounds', 'slots', 'cross', 'scope', 'marker', 'banner', 'bannerTitle', 'bannerNote', 'toast', 'warn', 'vignette', 'hurtDir', 'map', 'reloadBar', 'rescue', 'rescueText', 'team', 'board', 'boardTitle', 'boardRows', 'boardNet', 'lag'] as const;
 type Id = (typeof IDS)[number];
 type Elements = Record<Id, HTMLElement> & { map: HTMLCanvasElement };
 
@@ -90,7 +91,7 @@ export class Hud {
     this.el.hurtDir.style.transform = `rotate(${Math.atan2(right, fwd)}rad)`;
     this.#flash(this.el.hurtDir, 'on', 900);
   }
-  reset() { this.vig = 0; this.feed.clear(); this.el.team.replaceChildren(); this.el.board.hidden = this.el.lag.hidden = true; this.warn(''); for (const k of ['banner', 'toast', 'marker', 'hurtDir'] as const) this.el[k].classList.remove('on'); }
+  reset() { this.vig = 0; this.feed.clear(); this.el.team.replaceChildren(); this.el.board.hidden = this.el.lag.hidden = true; this.warn(''); this.el.rescue.hidden = true; for (const k of ['banner', 'toast', 'marker', 'hurtDir'] as const) this.el[k].classList.remove('on'); }
 
   update(dt: number) {
     const { player, weapons, live: { waves, zombies }, score, online, sandbox } = this.game;
@@ -113,6 +114,9 @@ export class Hud {
     this.goal = goal;
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));
     if (online) this.#drawTeam(online, over);
+    const rescue = online?.rescue;
+    this.el.rescue.hidden = !rescue;
+    if (rescue) { this.#text('rescueText', rescue.text); this.el.rescue.querySelector('i')!.style.transform = `scaleX(${rescue.left})`; }
     this.#text('score', score.toLocaleString('pt-BR'));
 
     const { gun } = weapons;
@@ -193,10 +197,11 @@ export class Hud {
     const cell = (tag: string, text: string | number) => { const c = document.createElement(tag); c.textContent = String(text); return c; };
     el.team.replaceChildren(...[...online.team.values()].map((m) => {
       const li = document.createElement('li'), bar = document.createElement('div'), fill = document.createElement('i');
-      li.classList.toggle('down', !m.alive);
+      li.classList.toggle('down', !m.alive && !m.down);
+      li.classList.toggle('knocked', m.down > 0); // the bar is the time left for a friend to come
       bar.className = 'bar';
-      fill.style.background = colorOf(m.id);
-      fill.style.transform = `scaleX(${m.hp / 100})`;
+      if (!m.down) fill.style.background = colorOf(m.id);
+      fill.style.transform = `scaleX(${m.down ? m.down / KNOCKOUT.lasts : m.hp / 100})`;
       bar.append(fill);
       li.append(cell('span', m.name ?? ''), bar);
       return li;
@@ -249,7 +254,10 @@ export class Hud {
     const visibility = (x: number, z: number) => 1 - Math.min(1, fog * 1.25) * Math.min(1, Math.max(0, (Math.hypot(x - focus.x, z - focus.z) - 8) / 25));
     for (const p of pickups.list) { if (p.stays && Math.hypot(p.x - focus.x, p.z - focus.z) > MAP_RADIUS) continue; if (!seen(p.x, p.y + 0.4, p.z)) continue; g.globalAlpha = visibility(p.x, p.z); dot(p.x, p.z, isGunDrop(p.kind) ? 1.9 : 1.1, isGunDrop(p.kind) ? '#3df5e6' : p.kind === 'med' ? '#ffffff' : p.kind === 'vest' ? '#5aa9ff' : p.kind === 'battery' ? '#3fd45f' : '#ffe08a'); }
     g.globalAlpha = 1;
-    if (online) for (const m of online.team.values()) if (m.alive) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
+    if (online) for (const m of online.team.values()) {
+      if (m.down) dot(m.pos.x, m.pos.z, 3 + Math.sin(this.game.time * 5) * 0.7, '#ffffff'); // calls for help
+      if (m.alive || m.down) dot(m.pos.x, m.pos.z, 1.8, colorOf(m.id));
+    }
     if (this.goal) { const beat = 2.4 + Math.sin(this.game.time * 4) * 0.5; dot(this.goal.x, this.goal.z, beat + 0.9, '#1c1915'); dot(this.goal.x, this.goal.z, beat, '#ffd45a'); }
     for (const z of zombies) {
       const { x, y, z: at } = z.pos, { scale } = TYPES[z.type];

@@ -7,6 +7,13 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.39.0
+
+- In a room, whoever runs out of health is knocked out for 40 seconds instead of being out at once: zombies leave them alone and nothing hurts them, but they can only crawl, slowly.
+- Friends help each other up: hold E beside someone who is knocked out for five seconds. One kneels down and presses on their chest, and they get back on their feet with some health and all their weapons.
+- The countdown waits while a friend helps. Whoever lets go has to begin again. When nobody comes in time, they return after the wave, as before.
+- The list of players and the minimap show who needs help.
+
 ## 0.38.1
 
 - The blocks have the letters of the real condo, D to Z. The fuses of the mission Apagão are in Bloco V, next to the sports court, which used to be called Bloco 3.

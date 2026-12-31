@@ -3,11 +3,13 @@ import type { Rig } from './characters.ts';
 import { TOUCH } from './dom.ts';
 import type { Game, Input } from './main.ts';
 import type { Ragdoll } from './ragdoll.ts';
+import { BESIDE, Posture, stanceOf } from './stance.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { Held } from './throw.ts';
 import { LEDGE, ledgeAt, type Ledge } from './sim/building.ts';
 import { onHorns } from './sim/bull.ts';
 import type { HostPlayer } from './sim/host.ts';
+import { KNOCKOUT } from './sim/knockout.ts';
 import { BATTERY, VEST, charge, soak } from './sim/pickups.ts';
 import { Drop } from './sim/fall.ts';
 import { ROLL } from './sim/roll.ts';
@@ -19,6 +21,7 @@ const WALK = 4.7, SPRINT = 7.4, AIM = 2.9;
 const GRAVITY = 19, JUMP = 7.6; // clears about 1.5 m: enough for cars and the terrace wall
 const HEADROOM = 0.15;          // what a jump in the building leaves between the head and the ceiling
 const LEAN = 0.3;
+const LOW = 0.6;                // how much lower the eyes are on the ground, for the camera behind them
 const TP = { back: 3.0, right: 0.62, up: 0.18 };
 const FLY = { speed: 11, fast: 34 }; // of a spectator
 const AIM_ZOOM = 0.69, SCOPE = 13; // share of the field of view that is left when aiming, and degrees through a scope
@@ -79,6 +82,11 @@ export class Player implements HostPlayer, SurvivorPose {
   stood = 0;                   // and for how many seconds
   deadT = 0;
   ghost = false;               // a spectator, see haunt()
+  down = 0;                    // seconds left of being knocked out, as the server says
+  saved = 0;                   // how far a friend has got with helping them up
+  rise = 0;                    // seconds until they are on their feet again
+  low = 0;
+  posture: Posture;
 
   phase = 0;
   gait = 0;
@@ -92,6 +100,7 @@ export class Player implements HostPlayer, SurvivorPose {
   constructor(game: Game) {
     this.game = game;
     ({ rig: this.rig, gunMount: this.gunMount, vest: this.vest, knife: this.knife, grenade: this.grenade } = makeSurvivor());
+    this.posture = new Posture(this.rig, this.gunMount);
     game.scene.add(this.rig.root);
   }
 
@@ -120,7 +129,8 @@ export class Player implements HostPlayer, SurvivorPose {
     this.tp = this.thirdPerson ? 1 : 0;
     this.tpDist = TP.back;
     this.aim = 0;
-    this.deadT = 0;
+    this.deadT = this.down = this.saved = this.rise = this.low = 0;
+    this.posture.reset();
     this.held = -1;
     this.dazed = 0;
     this.outside = 0;
@@ -133,12 +143,17 @@ export class Player implements HostPlayer, SurvivorPose {
     this.ghost = false;
   }
 
-  /** A spectator is not there for the rules, like someone in a room who is down and watches. */
+  /** A spectator is not there for the rules, like someone in a room who is out of the fight and watches. */
   get alive() { return this.hp > 0 && !this.ghost; }
   /** What the picture is about: the player, or where a spectator looks from. */
   get focus() { return this.ghost ? this.eye : this.pos; }
-  /** On the horns of a bull, or dazed: neither moves nor fights. */
-  get helpless() { return this.held >= 0 || this.dazed > 0; }
+  /** On the horns of a bull, dazed, getting up or helping a friend to: neither moves nor fights. */
+  get helpless() { return this.stunned || this.rise > 0 || !!this.helping; }
+  get stunned() { return this.held >= 0 || this.dazed > 0; }
+  /** The friend this player is helping up. */
+  get helping() { return this.game.online?.helping ?? null; }
+  /** Where that friend's chest is. */
+  get patient() { const { helping } = this; return helping ? this.game.online!.chestOf(helping.id) : null; }
   get grenades() { return this.game.weapons.grenades; }
   get secondary() { return this.game.weapons.secondary; }
   get guns() { return this.game.weapons.guns; }
@@ -169,7 +184,17 @@ export class Player implements HostPlayer, SurvivorPose {
     this.game.hud.hurt(from, amount);
   }
 
-  seize(by: number) { this.held = by; this.roll = 0; }
+  /** Knocked out: from now on they only crawl, until a friend comes or the time is up. */
+  fall(seconds: number) { this.down = seconds; this.saved = this.roll = this.dazed = this.rise = 0; this.held = -1; }
+  /** A friend has helped them up. */
+  getUp(hp: number) {
+    if (this.doll) { this.doll.dispose(); this.doll = undefined; this.posture.reset(); }
+    this.hp = hp;
+    this.down = this.saved = this.deadT = 0;
+    this.rise = KNOCKOUT.rise;
+  }
+
+  seize(by: number) { this.held = by; this.roll = this.rise = 0; }
   release() { this.held = -1; }
   daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds); this.roll = 0; }
 
@@ -276,8 +301,11 @@ export class Player implements HostPlayer, SurvivorPose {
 
   update(dt: number, ctl: Input) {
     if (this.ghost) { this.#fly(dt, ctl); return; }
-    if (!this.alive) { this.#lie(dt); return; }
-    this.#drain(dt);
+    if (!this.alive && !this.down) { this.#lie(dt); return; }
+    if (this.alive) this.#drain(dt);
+    this.rise = Math.max(0, this.rise - dt);
+    const { patient } = this;
+    this.posture.update(dt, stanceOf({ alive: this.alive, down: this.down, saved: this.saved, rise: this.rise, helps: !!patient }));
     this.dazed = Math.max(0, this.dazed - dt);
     if (this.held >= 0 && this.#carried(dt)) return;
     this.aim = lerp(this.aim, ctl.aim ? 1 : 0, damp(14, dt));
@@ -286,6 +314,10 @@ export class Player implements HostPlayer, SurvivorPose {
     _right.set(-_fwd.z, 0, _fwd.x);
     _wish.set(0, 0, 0).addScaledVector(_fwd, -ctl.z).addScaledVector(_right, ctl.x);
     if (_wish.lengthSq() > 1) _wish.normalize();
+    if (patient) { // up to where the hands reach the chest, or back from it
+      _wish.set(patient.x - this.pos.x, 0, patient.z - this.pos.z);
+      _wish.setLength(clamp((_wish.length() - BESIDE) * 1.5, -0.6, 0.6));
+    }
     this.moving = _wish.lengthSq() > 0.01;
 
     if (ctl.roll && !this.rollHeld && !this.roll) {
@@ -305,7 +337,7 @@ export class Player implements HostPlayer, SurvivorPose {
     this.sprinting = !rolling && wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
     if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting && !this.game.exploring ? -0.17 : 0.22), 0, 1);
 
-    const speed = this.sprinting ? SPRINT : ctl.aim ? AIM : WALK;
+    const speed = !this.alive ? KNOCKOUT.speed : this.sprinting ? SPRINT : ctl.aim ? AIM : WALK;
     const k = damp(this.onGround ? 13 : 3.5, dt);
     this.vel.x = rolling ? -Math.sin(this.rollYaw) * ROLL.speed : lerp(this.vel.x, _wish.x * speed, k);
     this.vel.z = rolling ? -Math.cos(this.rollYaw) * ROLL.speed : lerp(this.vel.z, _wish.z * speed, k);
@@ -324,7 +356,7 @@ export class Player implements HostPlayer, SurvivorPose {
 
     this.#stayInWorld(dt);
     this.#land();
-    if (!this.alive) return;
+    if (!this.alive && !this.down) return;
 
     const moved = Math.hypot(this.pos.x - x0, this.pos.z - z0) / dt;
     this.gait = lerp(this.gait, this.onGround ? Math.min(moved, SPRINT) : 0, damp(10, dt));
@@ -451,10 +483,11 @@ export class Player implements HostPlayer, SurvivorPose {
     // Smooth the bumpy photogrammetry floor without lagging behind falls.
     const gap = this.pos.y - this.camY;
     this.camY = Math.abs(gap) > 1 ? this.pos.y - Math.sign(gap) : lerp(this.camY, this.pos.y, damp(this.onGround ? 16 : 40, dt));
-    this.eye.set(this.pos.x, this.camY + EYE, this.pos.z);
+    this.low = lerp(this.low, this.posture.now === 'stand' ? 0 : LOW, damp(5, dt));
+    this.eye.set(this.pos.x, this.camY + EYE - this.low, this.pos.z);
 
     const { scoped } = this.game.weapons;
-    const wantTP = (this.thirdPerson && !scoped) || !this.alive;
+    const wantTP = (this.thirdPerson && !scoped) || !this.alive || this.posture.now !== 'stand' || this.rise > 0;
     this.tp = lerp(this.tp, wantTP ? 1 : 0, damp(13, dt));
     if (Math.abs(this.tp - (wantTP ? 1 : 0)) < 0.004) this.tp = wantTP ? 1 : 0;
 

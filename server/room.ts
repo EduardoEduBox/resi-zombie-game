@@ -14,11 +14,12 @@ import { Story, onMission } from '../src/sim/story.ts';
 import { Snapshots } from '../src/sim/snapshots.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import type { GameEvent, Host, HostPlayer } from '../src/sim/host.ts';
+import { KNOCKOUT, besideFriend } from '../src/sim/knockout.ts';
 import { hitTestStates } from '../src/sim/pose.ts';
 import type { ZombiePose } from '../src/sim/types.ts';
 import { KNIFE, SECONDARY, fireShot, landCut, type BlastKind, type HitTest, type KillerKind, type Wound } from '../src/sim/weapons.ts';
 import { clamp, xyz, type Triple } from '../src/sim/util.ts';
-import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type RoomSummary, type Score, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage, type UseMessage } from '../src/sim/protocol.ts';
+import { MAX_PLAYERS, TICK, encodeSnapshot, type CutMessage, type HelpMessage, type RoomSummary, type Score, type SecondMessage, type ServerMessage, type ShotMessage, type TossMessage, type UseMessage } from '../src/sim/protocol.ts';
 import { ServerPlayer, type Send, type Untrusted } from './player.ts';
 
 const FIRST_BREAK = 20;    // seconds for friends to join before the first wave
@@ -27,6 +28,7 @@ const FIELD_EVERY = 0.5;   // seconds between path updates, the costliest thing 
 const FIELD_REACH = 90;    // metres; zombies further out are moved closer anyway
 const STORY_EVERY = 0.2;   // seconds between messages about Diógenes while he walks or works
 const REWIND = 0.6;        // furthest a shot may look into the past, in seconds
+const LAG = 1.35;          // how much further away things may be than for the player, who sees everything a little late
 const IDLE_LIMIT = 180;    // seconds without touching the mouse
 
 /** One game: up to 16 players against the same horde. Runs whether or not anyone is ready. */
@@ -102,6 +104,7 @@ export class Room implements Host {
   }
 
   leave(player: ServerPlayer) {
+    this.#letGo(player);
     this.players = this.players.filter((p) => p !== player);
     for (const z of this.horde.list) if (z.target === player) z.target = null;
     this.emit({ e: 'left', name: player.name });
@@ -172,8 +175,45 @@ export class Room implements Host {
   use(player: ServerPlayer, { n, door }: Untrusted<UseMessage>) {
     if (this.over || player.helpless) return;
     player.idle = 0;
-    if (door) this.doors.use(player, 1.35);
-    else this.story.use(player, 1.35, typeof n === 'number' ? n : -1); // they see everything a little late
+    if (door) this.doors.use(player, LAG);
+    else this.story.use(player, LAG, typeof n === 'number' ? n : -1);
+  }
+
+  /** E is held beside a friend who is knocked out, or let go. Only one can help at a time. */
+  help(player: ServerPlayer, { id }: Untrusted<HelpMessage>) {
+    player.idle = 0;
+    if (id === player.helps) return; // a repetition must not begin anew
+    this.#letGo(player);
+    const friend = this.players.find((p) => p.id === id);
+    if (this.over || !player.alive || player.helpless || player.roll > 0 || !friend?.down || this.#helperOf(friend) || !besideFriend(player.pos, friend.pos, LAG)) return;
+    player.helps = friend.id;
+  }
+  #helperOf(friend: ServerPlayer) { return this.players.find((p) => p.helps === friend.id); }
+  #letGo(player: ServerPlayer) {
+    const friend = this.players.find((p) => p.id === player.helps);
+    if (friend) friend.helped = 0; // whoever comes next has to begin again
+    player.helps = 0;
+  }
+
+  /** Time runs out for whoever is knocked out, except while a friend helps them up. */
+  #knockouts() {
+    for (const p of this.players) {
+      if (!p.helps) continue;
+      const friend = this.players.find((q) => q.id === p.helps);
+      if (!friend?.down || !p.alive || p.stunned || !besideFriend(p.pos, friend.pos, LAG)) this.#letGo(p);
+    }
+    for (const p of this.players) {
+      if (!p.down) continue;
+      const by = this.#helperOf(p);
+      if (!by) {
+        p.down = Math.max(0, p.down - TICK);
+        if (!p.down) this.emit({ e: 'out', id: p.id, name: p.name });
+      } else if ((p.helped += TICK) > KNOCKOUT.help + TICK / 2) { // one step more, as the first one was not a whole one
+        this.#letGo(by);
+        p.getUp(by.name);
+        this.emit({ e: 'saved', id: p.id, name: p.name, by: by.id, who: by.name });
+      }
+    }
   }
 
   reward(to: HostPlayer, points: number) {
@@ -201,7 +241,8 @@ export class Room implements Host {
   onDown(player: ServerPlayer) {
     player.downs++;
     this.emit({ e: 'down', id: player.id, name: player.name });
-    if (!this.players.some((p) => p.alive)) this.#end();
+    if (this.players.some((p) => p.alive)) player.down = KNOCKOUT.lasts;
+    else this.#end(); // nobody is left to help
   }
 
   onWaveCleared(n: number) {
@@ -215,6 +256,7 @@ export class Room implements Host {
 
   #end() {
     this.over = true;
+    for (const p of this.players) p.down = p.helped = p.helps = 0;
     this.overT = OVER;
     this.rosterT = 0;
     this.emit({ e: 'over', n: this.waves.n });
@@ -261,6 +303,7 @@ export class Room implements Host {
         if (this.rain.update(this.clock)) this.rosterT = 0; // no message: the roster tells them
       }
     }
+    this.#knockouts();
     this.horde.update(TICK);
     this.pickups.update(TICK);
     this.acid.update(TICK);

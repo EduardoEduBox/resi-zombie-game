@@ -39,6 +39,7 @@ export class Lobby {
       place: (m) => game.online?.place(m),
       hurt: (m) => game.online?.hurt(m),
       daze: (m) => game.online?.daze(m),
+      up: (m) => game.online?.up(m),
       mark: (m) => game.online?.mark(m),
       got: (m) => game.online?.got(m),
       story: (m) => game.online?.tell(m),

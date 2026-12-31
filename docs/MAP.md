@@ -96,7 +96,7 @@ server are not affected. To add a button, add a `Tool` to its `rows`.
 
 - `roaming` in `src/main.ts` is both of these: no waves, no story, and nothing that keeps anyone from any place. Roofs, falls and the
   flashlight cost nothing there.
-- A spectator (`Player.haunt`) is not `alive` for the rules, like someone in a room who is down. So everything that asks for that leaves
+- A spectator (`Player.haunt`) is not `alive` for the rules, like someone in a room who is out of the fight. So everything that asks for that leaves
   them alone, and the horde goes to where they left off. `Player.focus` is what the picture is about, wherever that is.
 
 `ferramentas/medir.ts` and `perfil.ts` print the heights of the map as text. Run them with
