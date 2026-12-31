@@ -28,27 +28,28 @@ export interface Rect { u0: number; u1: number; v0: number; v1: number }
 interface Block {
   /** The building next to the car park, which its front looks at. */
   x: number; y: number; z: number; turn: number;
-  /** How many are joined in a row, and on which side the next one stands out: 1 is the right. */
-  count: number; side: 1 | -1;
+  /** The letters of the buildings joined in a row, from the car park on, and on which side the next one stands out: 1 is the right. */
+  names: string; side: 1 | -1;
 }
 /** From a scan of the condo: where the roofs of the blocks were. First those on the terrace east of the car park, from north to south. */
 const BLOCKS: Block[] = [
-  { x: 31.73, y: 2.1, z: -73.65, turn: -1.4067, count: 1, side: 1 },
-  { x: 36.25, y: 2.1, z: -45.75, turn: -1.3667, count: 3, side: 1 },
-  { x: 41.75, y: 2.1, z: -15.50, turn: -1.3867, count: 3, side: 1 },
-  { x: 47.12, y: 2.1, z: 15.75, turn: -1.3717, count: 3, side: 1 },
-  { x: 52.75, y: 2.1, z: 46.00, turn: -1.4067, count: 2, side: 1 },
-  { x: 58.00, y: 2.1, z: 77.37, turn: -1.3891, count: 1, side: 1 },
+  { x: 31.73, y: 2.1, z: -73.65, turn: -1.4067, names: 'L', side: 1 },
+  { x: 36.25, y: 2.1, z: -45.75, turn: -1.3667, names: 'MGD', side: 1 },
+  { x: 41.75, y: 2.1, z: -15.50, turn: -1.3867, names: 'NHE', side: 1 },
+  { x: 47.12, y: 2.1, z: 15.75, turn: -1.3717, names: 'OIF', side: 1 },
+  { x: 52.75, y: 2.1, z: 46.00, turn: -1.4067, names: 'PJ', side: 1 },
+  { x: 58.00, y: 2.1, z: 77.37, turn: -1.3891, names: 'Q', side: 1 },
   // West of it, from north to south.
-  { x: -35.38, y: -0.2, z: -52.88, turn: 1.7277, count: 3, side: -1 },
-  { x: -49.00, y: -0.2, z: -8.00, turn: 1.7349, count: 2, side: -1 },
-  { x: -19.75, y: -0.2, z: 35.25, turn: 1.7749, count: 2, side: 1 },
-  { x: -14.00, y: -0.2, z: 67.75, turn: 1.7573, count: 2, side: 1 },
+  { x: -35.38, y: -0.2, z: -52.88, turn: 1.7277, names: 'RUZ', side: -1 },
+  { x: -49.00, y: -0.2, z: -8.00, turn: 1.7349, names: 'VW', side: -1 },
+  { x: -19.75, y: -0.2, z: 35.25, turn: 1.7749, names: 'SX', side: 1 },
+  { x: -14.00, y: -0.2, z: 67.75, turn: 1.7573, names: 'TY', side: 1 },
 ];
 const inRow = ({ side }: Block, k: number): [u: number, v: number] => [k * side * BESIDE, k * -BEHIND];
-export const SITES: Site[] = BLOCKS.flatMap((b) => {
+/** `name` is the letter the block has in the real condo. */
+export const SITES: (Site & { name: string })[] = BLOCKS.flatMap((b) => {
   const first = site(b.x, b.y, b.z, b.turn);
-  return Array.from({ length: b.count }, (_, k) => { const [x, , z] = first.toWorld(inRow(b, k)[0], 0, inRow(b, k)[1]); return site(x, b.y, z, b.turn); });
+  return Array.from(b.names, (name, k) => { const [x, , z] = first.toWorld(inRow(b, k)[0], 0, inRow(b, k)[1]); return { ...site(x, b.y, z, b.turn), name }; });
 });
 
 /** The ground of the entrance and, as `court`, that of the sports court and the end of the road beside it. The axes begin in the middle of the gate; see src/sim/entrance.ts. Whole metres only. */

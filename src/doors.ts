@@ -47,7 +47,7 @@ const STROKES = ['1111110', '0110000', '1101101', '1111001', '0110011', '1011011
 export function doorPlate(out: Faces, m: Space, a: number, y: number, door: number) {
   const w = 0.055, h = 0.055, t = 0.009, mid = y + H + 0.17;
   out.plate(m, a - 0.17, a + 0.17, mid - 0.09, mid + 0.09, 0.008, PLATE);
-  [...`${numberOf(door)}`].forEach((c, i) => {
+  [...numberOf(door)].forEach((c, i) => {
     const x = a + (i - 1) * 0.095, l = x - w / 2, r = x + w / 2, on = STROKES[+c], bar = (k: number, p: number, q: number, e: number, f: number) => { if (on[k] === '1') out.plate(m, p, q, mid + e, mid + f, 0.011, DIGIT); };
     bar(0, l, r, h, h + t); bar(1, r - t, r, 0, h); bar(2, r - t, r, -h, 0); bar(3, l, r, -h - t, -h); bar(4, l, l + t, -h, 0); bar(5, l, l + t, 0, h); bar(6, l, r, -t / 2, t / 2);
   });
