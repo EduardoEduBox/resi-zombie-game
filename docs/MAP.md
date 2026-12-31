@@ -89,11 +89,15 @@ Measure on the weakest graphics card at hand, with 50 zombies in view, and step 
 "Explorar o mapa" in the menu is for everyone: the map without zombies, waves and weapons (`exploring` in `src/main.ts`). A button turns
 the night into day.
 
-`npm run map` starts single player without zombies: there are no waves, and rooftops cost no
-health. It is night and there is no fog, so that the lamps and the map can be seen, and it rains from the start.
-Buttons in the corner turn the rain and the fog on or off, and the night into day. Rooms on the server are not affected. It only exists
-during development (`mapOnly` in `src/main.ts`). `npm run bull` is the same with a Bull in front of you (`bullOnly`), and
-`npm run guns` is for trying weapons, see [WEAPONS.md](WEAPONS.md).
+`npm run sandbox` starts single player without the menu and without waves. Its buttons in the pause menu, and their keys, are in
+[README.md](../README.md#the-sandbox): the weather and the time of day, any zombie, freezing them all, and a spectator who flies through
+everything. It only exists during development: `src/main.ts` asks for `src/sandbox.ts` only there, so no build has it, and rooms on the
+server are not affected. To add a button, add a `Tool` to its `rows`.
+
+- `roaming` in `src/main.ts` is both of these: no waves, no story, and nothing that keeps anyone from any place. Roofs, falls and the
+  flashlight cost nothing there.
+- A spectator (`Player.haunt`) is not `alive` for the rules, like someone in a room who is out of the fight. So everything that asks for that leaves
+  them alone, and the horde goes to where they left off. `Player.focus` is what the picture is about, wherever that is.
 
 `ferramentas/medir.ts` and `perfil.ts` print the heights of the map as text. Run them with
 `node ferramentas/<name>.ts` from the project folder.

@@ -23,6 +23,7 @@ const HEADROOM = 0.15;          // what a jump in the building leaves between th
 const LEAN = 0.3;
 const LOW = 0.6;                // how much lower the eyes are on the ground, for the camera behind them
 const TP = { back: 3.0, right: 0.62, up: 0.18 };
+const FLY = { speed: 11, fast: 34 }; // of a spectator
 const AIM_ZOOM = 0.69, SCOPE = 13; // share of the field of view that is left when aiming, and degrees through a scope
 
 const _seg = new THREE.Line3(), _box = new THREE.Box3(), _tri = new THREE.Vector3(), _cap = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -80,6 +81,7 @@ export class Player implements HostPlayer, SurvivorPose {
   ledge: Ledge | undefined;    // what they stand on while coming down a wall
   stood = 0;                   // and for how many seconds
   deadT = 0;
+  ghost = false;               // a spectator, see haunt()
   down = 0;                    // seconds left of being knocked out, as the server says
   saved = 0;                   // how far a friend has got with helping them up
   rise = 0;                    // seconds until they are on their feet again
@@ -138,9 +140,13 @@ export class Player implements HostPlayer, SurvivorPose {
     this.moving = false;
     this.roll = this.rollYaw = this.rollFacing = 0;
     this.rollHeld = false;
+    this.ghost = false;
   }
 
-  get alive() { return this.hp > 0; }
+  /** A spectator is not there for the rules, like someone in a room who is out of the fight and watches. */
+  get alive() { return this.hp > 0 && !this.ghost; }
+  /** What the picture is about: the player, or where a spectator looks from. */
+  get focus() { return this.ghost ? this.eye : this.pos; }
   /** On the horns of a bull, dazed, getting up or helping a friend to: neither moves nor fights. */
   get helpless() { return this.stunned || this.rise > 0 || !!this.helping; }
   get stunned() { return this.held >= 0 || this.dazed > 0; }
@@ -216,7 +222,7 @@ export class Player implements HostPlayer, SurvivorPose {
 
   /** The flashlight uses up its battery and goes out with it. */
   #drain(dt: number) {
-    if (!this.torch || this.game.mapOnly || this.game.gunsOnly) return; // no zombies, no batteries
+    if (!this.torch || this.game.roaming) return; // nobody leaves batteries behind there
     this.battery = Math.max(0, this.battery - dt / BATTERY.lasts);
     if (this.battery > 0) return;
     this.torch = false;
@@ -260,7 +266,41 @@ export class Player implements HostPlayer, SurvivorPose {
     return true;
   }
 
+  /** Leaves the body to fly through everything, unseen by the horde, or comes down where the spectator is. */
+  haunt(on: boolean) {
+    const { world: { nav }, world, camera } = this.game, p = this.pos;
+    if (on === this.ghost) return;
+    this.ghost = on;
+    this.vel.set(0, 0, 0);
+    this.knock.set(0, 0, 0);
+    this.vy = this.roll = this.aim = this.dazed = this.recoil = this.shakeAmt = this.gait = 0;
+    this.sprinting = this.moving = this.flung = false;
+    this.held = -1;
+    this.tp = !on && this.thirdPerson ? 1 : 0;
+    if (on) { this.eye.copy(camera.position); return; }
+    p.copy(this.eye).setY(this.eye.y - EYE);
+    world.keepIn(p);
+    const h = nav.heightAt(p.x, p.z, p.y);
+    if (p.y < h) p.y = h + 0.05; // was under the ground
+    this.drop.reset();
+    this.onGround = false;
+    this.air = 1;
+    this.camY = p.y;
+  }
+
+  /** A spectator goes where they look; jumping goes up and rolling down. */
+  #fly(dt: number, ctl: Input) {
+    const flat = Math.cos(this.pitch);
+    _fwd.set(-Math.sin(this.yaw) * flat, Math.sin(this.pitch), -Math.cos(this.yaw) * flat);
+    _right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    _wish.set(0, (ctl.jump ? 1 : 0) - (ctl.roll ? 1 : 0), 0).addScaledVector(_fwd, -ctl.z).addScaledVector(_right, ctl.x);
+    if (_wish.lengthSq() > 1) _wish.normalize();
+    this.vel.lerp(_wish.multiplyScalar(ctl.sprint ? FLY.fast : FLY.speed), damp(9, dt));
+    this.eye.addScaledVector(this.vel, dt);
+  }
+
   update(dt: number, ctl: Input) {
+    if (this.ghost) { this.#fly(dt, ctl); return; }
     if (!this.alive && !this.down) { this.#lie(dt); return; }
     if (this.alive) this.#drain(dt);
     this.rise = Math.max(0, this.rise - dt);
@@ -335,7 +375,7 @@ export class Player implements HostPlayer, SurvivorPose {
     if (!hurt) return;
     this.game.audio.fell(hurt);
     this.shakeAmt = Math.max(this.shakeAmt, Math.min(1.6, 0.4 + hurt / 50));
-    if (!this.game.online && !this.game.mapOnly) this.damage(hurt, null);
+    if (!this.game.online && !this.game.roaming) this.damage(hurt, null);
   }
 
   /** Speed of a jump. Nobody hits their head on the ceiling of a real hall, so in the building it is a lower one. */
@@ -408,7 +448,7 @@ export class Player implements HostPlayer, SurvivorPose {
     if (inside && this.onGround && Math.abs(p.y - h) < 0.4) this.safe.copy(p);
 
     // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge.
-    const refuge = !this.game.mapOnly && !this.game.gunsOnly && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
+    const refuge = !this.game.roaming && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
     this.outside = refuge ? this.outside + dt : 0;
     if (this.#sag(dt)) return;
     hud.warn(this.outside > 0.5 ? `Volte para o condomínio${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
@@ -417,7 +457,7 @@ export class Player implements HostPlayer, SurvivorPose {
 
   /** What hangs on the walls holds nobody for long: the horde cannot get there. @returns whether it says so on the screen */
   #sag(dt: number) {
-    if (!this.onGround || this.game.mapOnly || this.game.gunsOnly) return false;
+    if (!this.onGround || this.game.roaming) return false;
     const [ledge, nx, nz] = ledgeAt(this.pos) ?? [];
     this.stood = ledge && ledge === this.ledge ? this.stood + dt : 0;
     this.ledge = ledge;
@@ -431,6 +471,15 @@ export class Player implements HostPlayer, SurvivorPose {
   }
 
   updateCamera(camera: THREE.PerspectiveCamera, dt: number) {
+    if (this.ghost) {
+      this.rig.root.visible = false;
+      camera.position.copy(this.eye);
+      camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      camera.fov = this.game.settings.fov;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      return;
+    }
     // Smooth the bumpy photogrammetry floor without lagging behind falls.
     const gap = this.pos.y - this.camY;
     this.camY = Math.abs(gap) > 1 ? this.pos.y - Math.sign(gap) : lerp(this.camY, this.pos.y, damp(this.onGround ? 16 : 40, dt));

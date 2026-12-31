@@ -28,8 +28,7 @@ The names in the code differ from the ones players see.
 
 ### The Bull
 
-A boss as large as three bulls. `npm run bull` starts a game with one, nothing else and all the guns, and Enter
-calls the next once it is dead. Its numbers are in `BULL` (`src/sim/bull.ts`).
+A boss as large as three bulls. P in `npm run sandbox` calls one. Its numbers are in `BULL` (`src/sim/bull.ts`).
 
 - **Charge:** from about ten metres it paws the ground (`brace`), then runs in an almost straight line. Whoever it
   catches is on its horns (`HostPlayer.held`) until it stops, and thrown off there. It stops at anything it cannot climb.
@@ -134,7 +133,7 @@ The type checker finds the places marked with ✓ once `ZombieType` has the new 
 6. `src/sim/waves.ts`: when and how many, in `roster`.
 7. `src/events.ts`: `BLOOD` ✓, a hint for its first wave in `HINTS`, and any new event, which also goes in
    `SimEvent` in `src/sim/host.ts`.
-8. `src/hud.ts`: minimap colour in `DOT` ✓. `src/style.css`: its colour in the kill feed (`#feed .name`).
+8. `src/hud.ts`: minimap colour in `DOT` ✓. `src/sandbox.ts`: the key that calls it in `CALLS` ✓. `src/style.css`: its colour in the kill feed (`#feed .name`).
 9. `src/audio.ts`: its voice in `groan` ✓, and a recording in `src/sons/zumbis/` if there is one (`VOICES`, `VOICE_VOLUME`).
    What it is heard by as it moves goes in `BEATS` and `CUES` in `src/zombies.ts`.
 10. Loot: `arms` ✓ in `TYPES`, higher the stronger it is, and if special: `lootFrom` in `src/sim/pickups.ts`.

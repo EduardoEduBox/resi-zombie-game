@@ -158,7 +158,7 @@ The browser counts magazine and reserve separately. The server counts only the t
 ## Lying on the map
 
 Apart from what zombies leave behind, supplies lie around on the map, now and then a gun (`Pickups.spread`, `#anyFind`
-for how often each kind turns up). Both hosts call it; not in `npm run map`, `guns` or `bull`.
+for how often each kind turns up). Both hosts call it; not in `npm run sandbox`.
 
 - `SPREAD` in `src/sim/loot.ts` has how many lie around a player, how soon another turns up and how far is too far.
 - They turn up anywhere one can walk to from the car park without climbing or jumping down, also in the halls
@@ -210,13 +210,13 @@ The flashlight (F) takes from its battery while it is on, and goes out when that
   the battery to tell whether a drop is wanted, and passes the light on to everyone in the snapshot (`torch`).
 - `src/torches.ts` draws the flashlights of teammates: a lamp on the chest, its beam in the dark, and real light for the nearest few,
   whose number depends on the graphics (`LIGHTS`). They have no shadow, so the light ends a little behind the wall it points at.
-- `npm run map` and `npm run guns` use up nothing, as no zombies are there to drop any.
+- It uses up nothing while the map is explored or in `npm run sandbox`.
 
 ## Trying weapons
 
-`npm run guns` starts a single player game without zombies, with every gun, full magazines, as much in reserve as can be
+`npm run sandbox` starts a single player game without waves, with every gun, full magazines, as much in reserve as can be
 carried, all grenades and all rounds for the second triggers. Ammo is used up as usual, and Enter fills everything again (`Weapons.fill`). A gun in `GUNS` is
-there by itself. Rooms on the server are not affected, and it only exists during development (`gunsOnly` in `src/main.ts`).
+there by itself. T to P call zombies to shoot at, and C freezes them, see [README.md](../README.md#the-sandbox).
 
 ## Adding a gun
 

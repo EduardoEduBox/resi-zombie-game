@@ -172,7 +172,7 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
 
 ## Looking at it
 
-`npm run map` starts without zombies. After starting a game, in the console of the browser:
+`npm run sandbox` starts without zombies, and N flies through the walls. In the console of the browser:
 
     __game.player.reset(22.4, -72.1)              // in front of the gate
     __game.player.pos.set(30.3, 5.2, -73.4)       // first floor
