@@ -4,7 +4,7 @@ import { Teammate, textColorOf } from './teammate.ts';
 import { Snapshots } from './sim/snapshots.ts';
 import type { Game } from './main.ts';
 import type { Net } from './net.ts';
-import { DOORWAYS } from './sim/building.ts';
+import { SHUT, drawLocks } from './sim/doors.ts';
 import type { GameEvent } from './sim/host.ts';
 import type { FogEvent } from './sim/fog.ts';
 import type { RainEvent } from './sim/rain.ts';
@@ -156,9 +156,11 @@ export class Online {
   }
 
   tell({ s }: Message<'story'>) { this.story.state = s; }
-  doors({ list }: Message<'doors'>) {
+  doors({ lots, list }: Message<'doors'>) {
     const { world } = this.game, now = new Map(list);
-    for (const d of DOORWAYS) if (world.doors[d] !== (now.get(d) ?? 0)) world.setDoor(d, now.get(d) ?? 0);
+    world.locked.set(drawLocks(lots));
+    for (const [d] of list) world.locked[d] = 0; // only front doors have a lock: for the others this does nothing
+    world.doors.forEach((was, d) => { const is = now.get(d) ?? SHUT; if (was !== is) world.setDoor(d, is); });
   }
   daze({ s }: Message<'daze'>) { this.game.player.daze(s); }
   mark({ head, kill, knife }: Message<'mark'>) { this.game.weapons.landed(head, kill, knife); }
@@ -305,8 +307,8 @@ export class Online {
 
   toss(origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'toss', o: origin.toArray(), d: dir.toArray() }); }
 
-  /** E, for this drawer if it is for one, or for the front door here. */
-  use(n?: number, door?: boolean) { this.net.send({ t: 'use', n, ...(door && { door }) }); }
+  /** E, for this drawer if it is for one, or for this door. */
+  use(n?: number, door?: number) { this.net.send({ t: 'use', n, door }); }
 
   /** The second trigger of a gun. */
   second(gun: GunKind, origin: THREE.Vector3, dir: THREE.Vector3) { this.net.send({ t: 'second', w: gun, o: round(origin), d: round(dir) }); }

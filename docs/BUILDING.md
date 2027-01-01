@@ -10,9 +10,10 @@ is the way it is, and what is still open.
 | 2 | Second and third floor, all stairs | done |
 | 3 | The same building in place of every block of the scan | done |
 | 4 | A way onto the roof, a way down the walls outside, and walls that zombies climb | done |
-| 5 | Two flats to enter on every storey of every building, with doors, windows and furniture that differ | done |
+| 5 | Flats to enter on every storey of every building, with doors, windows and furniture that differ | done |
 | 6 | The flats after the plan of a real one, with the windows of kitchen and bathroom in the slots and the transformer | done |
-| 7 | Finishing: see [What is left](#what-is-left) | open |
+| 7 | All flats are real and which are locked is drawn in every game; doors for bedrooms and bathroom; no roof over the balcony | done |
+| 8 | Finishing: see [What is left](#what-is-left) | open |
 
 ## The blocks of the condo
 
@@ -34,8 +35,8 @@ south. There are 2 single buildings, 4 pairs and 4 rows of three.
 | File | What |
 | --- | --- |
 | `src/sim/building.ts` | Every measure, what is solid and where one can walk. No drawing |
-| `src/sim/flats.ts` | The flats: which can be entered, rooms, furniture, windows, and what can be searched |
-| `src/sim/doors.ts` | Their front doors: E opens and shuts them, zombies beat them down (`DOORS`) |
+| `src/sim/flats.ts` | The flats: rooms, furniture, windows, doors inside (`INNERS`), and what can be searched |
+| `src/sim/doors.ts` | Their doors: E opens and shuts them, zombies beat them down (`DOORS`), and which front doors are locked in a game (`UNLOCKED`, `drawLocks`) |
 | `src/facade.ts` | Draws the outside, the balcony and the ground around it, and holds its colours |
 | `src/weathering.ts` | The stains, cracks and peeling plaster of the outside: one texture, made while the game loads |
 | `src/fittings.ts` | Awnings, air conditioners, window bars and pots on the outside, other ones on every building |
@@ -46,7 +47,7 @@ south. There are 2 single buildings, 4 pairs and 4 rows of three.
 | `src/windows.ts` | The light in the windows as seen from outside |
 | `src/sim/nav.ts` | The navigation grid, with cells of their own for each storey |
 | `src/sim/collision.ts`, `src/world.ts` | Put the building into the map, for the rules and for the eye |
-| `src/survivor.ts`, `src/player.ts` | `TALL`, and the lower jump indoors (`#spring`) |
+| `src/survivor.ts`, `src/player.ts` | `TALL`, how high a jump goes (`JUMP`), and the lower one indoors (`#spring`) |
 | `test/building.test.ts`, `flats.test.ts`, `inside.test.ts` | Walk, jump, look for holes and send every zombie up and down, visit all buildings, and beat down doors |
 
 Change a number in `PLAN` or above it, and walls, stairs, collision, paths and most objects follow.
@@ -55,7 +56,8 @@ Change a number in `PLAN` or above it, and walls, stairs, collision, paths and m
 
 - **The outside is approved. Do not change it without asking.** Compared with the first model the owner asked for a door in the tower
   on the roof, for things on the walls to climb down on, and then for the slots as they are in reality: wider and deeper, white like the front,
-  with the windows of kitchen and bathroom, and the transformer. The only way up is inside: steel stairs outside were taken away again.
+  with the windows of kitchen and bathroom, and the transformer. In reality there is only one roof over the entrance, that of the ground floor, which is
+  the balcony: over it the slot is open to the sky (`ROOFLINE`). The only way up is inside: steel stairs outside were taken away again.
 - **All flats have the plan of a real one**, mirrored from left to right and from front to back. Measures are taken with a tape: ask for one instead of guessing.
 - No two buildings, halls or flats may look alike: colours, floors, furniture and what people left there differ, the walls do not.
 - The photos and scans in `referencias/` are a model to build from. The game never loads them, and they are
@@ -64,8 +66,10 @@ Change a number in `PLAN` or above it, and walls, stairs, collision, paths and m
 - Low poly, flat colours, shapes built in code. Form and proportion come from the scans, colours from the photos. Only the
   outside has a texture: its colours and its wear follow a picture of the same model that the owner chose. It is not in
   the repository either.
-- Two flats on every storey can be entered (`enterable`). The others are locked, with a grille in front of the door, and are kept for missions to come. The
-  door of the store room never opens. The gate always stands open.
+- Which flats are locked differs from game to game: one to three on every storey are open (`UNLOCKED`), in the building of the mission always two, as the
+  fuses are in three of the open ones. Locked doors have a grille in front. From inside every door can be opened. The door of the store room never opens. The
+  gate always stands open.
+- Both bedrooms and the bathroom have doors, as in reality. The kitchen has none.
 - One can look out of the windows of a flat, and into them. While it rains, the rain is seen out there and never inside (`DRY` in `src/rain.ts`).
 - Nothing of the inside may come through the outside.
 - At the end of each phase: run the game, take pictures, compare them with the photos, show them, and wait.
@@ -112,8 +116,8 @@ Why some numbers are not the real ones:
 - **Doors in the flats are wider:** a player is 0.76 m wide, and zombies have to get through as well.
 - **The ground floor is longer** because it reaches further to the front. Its roof is a balcony under the window of
   the first floor, open to the slot. The owner called the balcony perfect.
-- **Players are 1.73 m tall**, the average in Brazil, and jump about 0.75 m in the building instead of 1.5 m:
-  nobody hits their head on the ceiling of a real hall. Outside the jump is unchanged, or cars could not be climbed.
+- **Players are 1.73 m tall**, the average in Brazil, and jump about 0.75 m in the building: nobody hits their head on the ceiling of a
+  real hall. Outside it is `JUMP`, which was 1.5 m and looked too high. With 1 m one still gets onto a car, over its bonnet.
 
 ## Layout
 
@@ -127,7 +131,8 @@ on the roof, where a parapet closes the right side and follows the last flight d
 
 **A flat** has its own axes: `a` is the distance from the middle of the hall, `v` and `y` as in the building. The front door leads into the living room,
 which goes through to the outer wall. From there a way without a door leads into a corridor with the kitchen on one side, two bedrooms of the same size on
-the other and the bathroom at its end. Kitchen and bathroom look into the slot. `FRONT` in `src/sim/flats.ts` is the plan of the flat in front on
+the other and the bathroom at its end. The doors of the bedrooms swing into the room and lie on the wall between the two, that of the bathroom swings into the
+corridor: in the bathroom there is no room for it. Kitchen and bathroom look into the slot. `FRONT` in `src/sim/flats.ts` is the plan of the flat in front on
 the right, and the other three are its mirror.
 
 **The slots** in front and at the back have sides that stand back at the two large windows, from the ground to `BAND`, so that only a tip is left at the
@@ -177,14 +182,18 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
 - **What is drawn when.** From far away one sees simple rooms through the windows and the gate: `insideAfar` in `src/afar.ts` makes them for each building while
   the game loads, in one shape. Closer than `Halls.sight`, and only from where one can see in, the hall is cut out of that (`Cuts`) and drawn in full. Flats are
   made in full one at a time, when the player gets closer than `reach`, and forgotten later. Both distances depend on the graphics.
-  Windows of the flats that stay locked are dark glass or curtains.
+  Locked flats are drawn in full only from much closer (`BARRED`), as nobody gets in.
 - **The simple rooms have to match.** They take walls, colours and places from the same code as the full ones (`tasteOf`, `placeOf`, `lookOfHall`), or one would see
   them change. New furniture needs its blocks in `blocksFor`. The sun is kept out of them in the shader (`sunless`), as its shadows do not reach that far.
   Low and very low graphics have no shadows, so there the sun shines into all rooms, simple or full.
 - **Doors.** `Collision.doors` says how each one is, for walking, shots and looks alike. A shut one costs a zombie `BEATEN` on its way, so it goes around if that is
-  shorter, and beats the door down if somebody is behind it. In a room the server sends the doors that are not shut.
+  shorter, and beats the door down if somebody is behind it. In a room the server sends the doors that are not shut. Front doors have the numbers of their flats,
+  those inside begin at `INNER_FROM`; `homeOf` and `placeOf` work for both. An open leaf is in nobody's way.
+- **Locks.** All flats are built, solid and walkable. A lock only keeps people from opening the door (`Collision.locked`): for everyone else it is a shut one, so that
+  nobody is safe or stuck behind it. All locks of a game follow from one number (`Doors.lots`), which the server sends with the doors.
 - **Everything about a flat follows from its number:** `planOf` gives the rooms and the furniture, always the same ones, so that nothing has to be sent.
-- Zombies are born only outside. Being in the building or on its roof is not a refuge, so it costs no health.
+- Zombies are born only outside. Being in the building or on its roof is not a refuge, so it costs no health. The balcony is one (`onBalcony`): one falls onto it from
+  the roof, and the horde does not get there.
 - `PROTOCOL` goes up whenever walls move, as old pages would still have the old ones.
 - **Furniture** is drawn by lot room by room, the eight things that can be searched first, and a room is drawn again until one still gets everywhere (`furnish`).
   The kitchen uses only the wall to the slot and the end wall: with something on the other side nobody gets past.

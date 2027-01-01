@@ -80,8 +80,8 @@ Players send `use` with what they mean, and `offerFor` checks it. Someone who jo
 
 ## Doors
 
-`Doors` in `src/sim/doors.ts` runs on the server. A player sends `use` with `door`, the server finds the door that is close enough and sends `doors`: every
-one that is not shut. How a door is beaten down comes as the events `door` and `bang`.
+`Doors` in `src/sim/doors.ts` runs on the server. A player sends `use` with the number of a `door`, the server checks that it is close enough and not locked, and sends `doors`: every
+one that is not shut or was unlocked, and `lots`, the number from which both sides work out which doors are locked in this game. How a door is beaten down comes as the events `door` and `bang`.
 
 ## Fog
 

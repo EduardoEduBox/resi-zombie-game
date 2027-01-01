@@ -502,8 +502,8 @@ export class Audio {
     this.#tone(o, { t: 0.05, dur: 0.42, type: 'sawtooth', from: 330 * k, to: 520 * k, vol: 0.07, attack: 0.1 });
     this.#hiss(o, { t: 0.05, dur: 0.4, type: 'bandpass', from: 700 * k, to: 1300 * k, q: 5, vol: 0.5 });
   }
-  /** The front door of a flat: it creaks open, falls into its lock, or gives way for good. */
-  door(what: 'shut' | 'open' | 'broken', pos: Spot) {
+  /** The door of a flat: it creaks open, falls into its lock, gives way for good, or rattles because it is locked. */
+  door(what: 'shut' | 'open' | 'broken' | 'locked', pos: Spot) {
     if (!this.#ready(`door ${what}`, 0.08)) return;
     const k = 0.85 + Math.random() * 0.3, o = this.#out(pos, what === 'broken' ? 0.5 : 0.3, what === 'broken' ? 32 : 16);
     if (what === 'broken') { // wood splits, then the leaf lands
@@ -512,6 +512,7 @@ export class Audio {
       this.#tone(o, { t: 0.42, dur: 0.26, from: 125 * k, to: 38 }); this.#hiss(o, { t: 0.42, dur: 0.22, from: 1500, to: 160, vol: 0.8 });
       return;
     }
+    if (what === 'locked') { for (const t of [0, 0.09, 0.2]) { this.#hiss(o, { t, dur: 0.035, type: 'bandpass', from: 2500 * k, to: 1700, q: 4, vol: 0.7 }); this.#tone(o, { t, dur: 0.05, type: 'triangle', from: 420 * k, to: 240, vol: 0.25 }); } return; }
     const at = what === 'open' ? 0 : 0.2;
     if (what === 'open') { this.#hiss(o, { dur: 0.03, type: 'bandpass', from: 2600 * k, to: 1500, q: 4, vol: 0.8 }); this.#tone(o, { t: 0.02, dur: 0.05, type: 'triangle', from: 900 * k, to: 500, vol: 0.2 }); }
     this.#hiss(o, { t: 0.05, dur: 0.38, type: 'bandpass', from: 620 * k, to: 1150 * k, q: 6, vol: 0.45 });

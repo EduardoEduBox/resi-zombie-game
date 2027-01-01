@@ -1,4 +1,4 @@
-import { ALCOVE, CELLS, DOOR, FAR_V, FLATS, NOTCH, NOTCH_V, PARTY_WALL, PER_STOREY, SIDE, buildingOf, doorAt, doorOf, doorway, enterable, flatAt, flatOpen, inFlat, isFront, planOf, shellOf, sideOf, storeyOf, windowsOf, type Slab } from './flats.ts';
+import { ALCOVE, CELLS, DOOR, FAR_V, FLATS, INNERS, NOTCH, NOTCH_V, PARTY_WALL, PER_STOREY, SIDE, buildingOf, doorAt, doorOf, doorway, flatAt, flatOpen, homeOf, inFlat, innerAt, innerDoor, isFront, isInner, planOf, shellOf, sideOf, storeyOf, windowsOf, type Slab } from './flats.ts';
 import { seeded, type Triple } from './util.ts';
 
 // The blocks of flats of the condo, which are all the same building and can all be entered. Only what is solid and
@@ -99,8 +99,8 @@ export const PLAN = {
   window: { half: 1.02 * WIDER, sill: 1.66, top: 2.16 },
   /** On the top storey, where no stairs lead on: it closes the right half of the hall and follows the stairs down to the landing. */
   parapet: { height: 1, thick: 0.12 },
-  /** Under the window of the first floor and open to the slot: its floor, the top of its kerb, and where the lintel over it begins. */
-  balcony: { floor: GROUND + 2 * STEPS * RISER, kerb: GROUND + 2 * STEPS * RISER + 0.26, top: 10.8 + lift(4) },
+  /** Under the window of the first floor, open to the slot and to the sky: the only roof over the entrance. Its floor, and the top of its kerb. */
+  balcony: { floor: GROUND + 2 * STEPS * RISER, kerb: GROUND + 2 * STEPS * RISER + 0.26 },
 };
 /** How far the cap on the parapet of the roof reaches inwards. */
 const CAP = 0.33;
@@ -183,18 +183,20 @@ export const OUTLINE: P2[] = (() => {
   return [[s, hl], [hw, hl], [hw, r], [ix, r], [ix, -r], [hw, -r], [hw, -hl], [s, -hl], [s, -iz], [-s, -iz], [-s, -hl],
     [-hw, -hl], [-hw, -r], [-ix, -r], [-ix, r], [-hw, r], [-hw, hl], [-s, hl], [-s, iz], [s, iz]];
 })();
-const NORMALS = OUTLINE.map(([u, v], i): P2 => { const [p, q] = OUTLINE[(i + 1) % OUTLINE.length], l = Math.hypot(p - u, q - v); return [-(q - v) / l, (p - u) / l]; });
-/** The outline, moved outwards by this much. */
-export const grown = (o: number) => OUTLINE.map(([u, v], i): P2 => { const p = NORMALS[(i + NORMALS.length - 1) % NORMALS.length], n = NORMALS[i]; return [u + o * (p[0] + n[0]), v + o * (p[1] + n[1])]; });
+/** The corner after which the wall at the end of the front slot begins: the only one with openings. */
+export const DOOR_WALL = 18;
+/** The outline of the roof: there the front slot goes on over the balcony, to the wall with the windows of the hall. */
+export const ROOFLINE: P2[] = [...OUTLINE.slice(0, DOOR_WALL), [-SHELL.slot, inside], [-half, inside], [-half, outer], [half, outer], [half, inside], [SHELL.slot, inside]];
+const normalsOf = (line: P2[]) => line.map(([u, v], i): P2 => { const [p, q] = line[(i + 1) % line.length], l = Math.hypot(p - u, q - v); return [-(q - v) / l, (p - u) / l]; });
+const NORMALS = normalsOf(OUTLINE);
+/** An outline, moved outwards by this much. */
+export const grown = (o: number, line = OUTLINE) => { const normals = normalsOf(line); return line.map(([u, v], i): P2 => { const p = normals[(i + normals.length - 1) % normals.length], n = normals[i]; return [u + o * (p[0] + n[0]), v + o * (p[1] + n[1])]; }); };
 /** A rectangle less another one, in up to four pieces. */
 export function without(a: Rect, b: Rect): Rect[] {
   const u0 = Math.max(a.u0, b.u0), u1 = Math.min(a.u1, b.u1), v0 = Math.max(a.v0, b.v0), v1 = Math.min(a.v1, b.v1);
   if (u0 >= u1 || v0 >= v1) return [a];
   return [{ ...a, v1: v0 }, { ...a, v0: v1 }, { u0: a.u0, u1: u0, v0, v1 }, { u0: u1, u1: a.u1, v0, v1 }].filter((r) => r.u1 - r.u0 > 1e-6 && r.v1 - r.v0 > 1e-6);
 }
-/** The corner after which the wall at the end of the front slot begins: the only one with openings. */
-export const DOOR_WALL = 18;
-
 /** The walls of the slots stand back at the windows of kitchen and bathroom, up to here; only a tip is left at the end. */
 export const BAND = 11.4 + lift(4);
 /** Is this a side of a slot? */
@@ -204,7 +206,7 @@ export const TRANSFORMER = { u: ALCOVE.out - 0.33, top: 1.74, edge: 1.5, back: 2
 
 type Hole = { half: number; y0: number; y1: number };
 /** Openings in that wall: the gate, and the balcony over it. */
-export const OPENINGS: Hole[] = [{ half: gate.half, y0: 0, y1: floorOf(0) + gate.height }, { half: SHELL.slot, y0: balcony.kerb, y1: balcony.top }];
+export const OPENINGS: Hole[] = [{ half: gate.half, y0: 0, y1: floorOf(0) + gate.height }, { half: SHELL.slot, y0: balcony.kerb, y1: SHELL.height }];
 /** Those in the wall at the back of the balcony: a window for each storey. */
 export const WINDOWS: Hole[] = Array.from({ length: STOREYS - 1 }, (_, k) => ({ half: win.half, y0: floorOf(k + 1) + win.sill, y1: floorOf(k + 1) + win.top }));
 
@@ -256,15 +258,15 @@ function solids() {
     along(u, v0, v1, 0, edge); quad([u, edge, v0], [u, edge, v1], [wall, high, v1], [wall, high, v0]);
     for (const v of [v0, v1]) across(v, u, wall, 0, edge);
   }
-  const ix = hw - recessDepth, well: Rect = { u0: -half, u1: half, v0: back, v1: foot }; // where the stairs come up
-  for (const r of [{ u0: -slot, u1: slot, v0: -end, v1: end }, ...[-1, 1].flatMap((s) => [{ u0: s * slot, u1: s * ix, v0: -recess, v1: recess }, ...[-1, 1].map((t) => ({ u0: s * slot, u1: s * hw, v0: t * recess, v1: t * hl }))])]) {
+  const ix = hw - recessDepth, well: Rect = { u0: -half, u1: half, v0: back, v1: foot }, open: Rect = { u0: -half, u1: half, v0: outer, v1: inside }; // where the stairs come up, and over the balcony
+  for (const r of [{ u0: -slot, u1: slot, v0: -end, v1: outer }, ...[-1, 1].flatMap((s) => [{ u0: s * slot, u1: s * ix, v0: -recess, v1: recess }, ...[-1, 1].map((t) => ({ u0: s * slot, u1: s * hw, v0: t * recess, v1: t * hl }))])]) {
     const level: Rect = { u0: Math.min(r.u0, r.u1), u1: Math.max(r.u0, r.u1), v0: Math.min(r.v0, r.v1), v1: Math.max(r.v0, r.v1) };
-    for (const p of without(level, well)) deck(p.u0, p.u1, p.v0, roof, p.v1);
+    for (const p of without(level, well).flatMap((q) => without(q, open))) deck(p.u0, p.u1, p.v0, roof, p.v1);
   }
   // The parapet around the roof is thick enough to stand on.
-  const inwards = grown(-CAP);
-  OUTLINE.forEach(([u, v], i) => {
-    const j = (i + 1) % OUTLINE.length, [p, q] = OUTLINE[j], [a, b] = inwards[i], [c, d] = inwards[j];
+  const inwards = grown(-CAP, ROOFLINE);
+  ROOFLINE.forEach(([u, v], i) => {
+    const j = (i + 1) % ROOFLINE.length, [p, q] = ROOFLINE[j], [a, b] = inwards[i], [c, d] = inwards[j];
     quad([u, height, v], [p, height, q], [c, height, d], [a, height, b]);
     quad([a, roof, b], [c, roof, d], [c, height, d], [a, height, b]);
   });
@@ -286,13 +288,12 @@ function solids() {
   deck(-slot, slot, PORCH.v1, PLAN.porch.low, hl + 0.45);
 
   // The balcony: as wide as the hall below it, behind an opening as wide as the slot.
-  const { floor, kerb, top: lintel } = balcony;
+  const { floor, kerb } = balcony;
   deck(-half, half, outer, floor, inside);
   deck(-slot, slot, inside, kerb, end);
-  deck(-half, half, outer, lintel, end);
   across(inside, -half, half, floor, kerb);
-  for (const r of around(half, floor, lintel, WINDOWS)) across(outer, r.u0, r.u1, r.y0, r.y1);
-  for (const s of [-1, 1]) { along(s * half, outer, inside, floor, lintel); across(inside, s * slot, s * half, kerb, lintel); along(s * slot, inside, end, kerb, lintel); }
+  for (const r of around(half, floor, height, WINDOWS)) across(outer, r.u0, r.u1, r.y0, r.y1);
+  for (const s of [-1, 1]) { along(s * half, outer, inside, floor, height); across(inside, s * slot, s * half, kerb, height); along(s * slot, inside, end, kerb, height); }
 
   // Inside.
   const top = floorOf(last) + room;
@@ -345,9 +346,9 @@ function solids() {
 /** The walls of a flat that have windows. */
 const glazed = (w: Slab) => w.a1 - w.a0 < 0.06;
 
-/** What differs from one building to the next: the walls of its hall, with a hole for each door that opens, and the flats behind those. */
+/** What differs from one building to the next: the walls of its hall, with a hole for each door, and the flats behind those. */
 function dwellings(building: number) {
-  const out: number[] = [], { quad, deck, across, along, block } = shapes(out), top = floorOf(last) + room, list = Array.from({ length: FLATS }, (_, f) => doorOf(building, f)).filter(enterable);
+  const out: number[] = [], { quad, deck, across, along, block } = shapes(out), top = floorOf(last) + room, list = Array.from({ length: FLATS }, (_, f) => doorOf(building, f));
   for (const s of [-1, 1]) for (let k = 0; k <= last; k++) {
     const [y0, y1] = [k ? floorOf(k) : 0, k < last ? floorOf(k + 1) : top];
     let at = back;
@@ -362,7 +363,7 @@ function dwellings(building: number) {
     block(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), y + y0, y + y1, v0, v1);
     if (y0) deck(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), v0, y + y0, v1);
   };
-  // Whoever is in one of these flats can look and shoot out of its windows, but they are too low to climb through.
+  // Whoever is in a flat can look and shoot out of its windows, but they are too low to climb through.
   const holes = list.flatMap((d) => windowsOf(d).map((o) => ({ ...o, u: o.s * o.out, v0: o.v - o.w / 2, v1: o.v + o.w / 2, y0: floorOf(storeyOf(d)) + o.sill, y1: floorOf(storeyOf(d)) + o.sill + o.tall })));
   /** A wall along v, the outer or the inner face, with the holes that go through it. */
   const pierced = (u: number, a: number, b: number, y0: number, y1: number) => {
@@ -503,7 +504,7 @@ const CLIMBS: Climb[] = [0, 1, 3, 5, 6, 10, 11, 13, 15, 16].flatMap((i) => { // 
 /** The roof, in larger cells: there is little in the way up there. */
 const ROOFS: House[] = HALLS.map((hall) => {
   const { hw, hl, slot, slotDepth, recess, recessDepth, roof } = SHELL, ix = hw - recessDepth, iz = hl - slotDepth, ground = hall.toWorld(0, 0, 0)[1];
-  const inside = (u: number, v: number, m: number) => Math.abs(u) < hw - m && Math.abs(v) < hl - m && !(Math.abs(u) < slot + m && Math.abs(v) > iz - m) && !(Math.abs(u) > ix - m && Math.abs(v) < recess + m);
+  const inside = (u: number, v: number, m: number) => Math.abs(u) < hw - m && Math.abs(v) < hl - m && !(Math.abs(u) < slot + m && v < m - iz) && !(Math.abs(u) < half + m && v > outer - m) && !(Math.abs(u) > ix - m && Math.abs(v) < recess + m);
   return {
     ...hall, part: 'roof', cell: 2 * CELL, u0: -9.5, v0: -8.75, w: 38, h: 35, storeys: 1, walls: CLIMBS.filter((c) => !LEDGES[hall.home].some((l) => c.nu === l.s && Math.abs(c.v - l.v) < l.w / 2 + 0.55)), // not through what sticks out
     level(_k, u, v) {
@@ -520,10 +521,10 @@ const ROOFS: House[] = HALLS.map((hall) => {
 
 /** The hall and the flats of a building are one grid. */
 function withFlats(hall: House): House {
-  const { u0, v0 } = CELLS, ground = hall.toWorld(0, 0, 0)[1], opens = Array.from({ length: FLATS }, (_, f) => enterable(doorOf(hall.home, f)));
-  /** The flat a point is in that can be entered, or -1. */
-  const flat = (k: number, u: number, v: number) => { if (k >= attic || Math.abs(u) <= half || !inFlat(u, v)) return -1; const f = k * PER_STOREY + flatAt(u, v); return opens[f] ? f : -1; };
-  const way = (k: number, u: number, v: number) => { const f = k < attic ? doorway(k, u, v) : -1; return f >= 0 && opens[f] ? f : -1; };
+  const { u0, v0 } = CELLS, ground = hall.toWorld(0, 0, 0)[1];
+  /** The flat a point is in, or -1. */
+  const flat = (k: number, u: number, v: number) => (k >= attic || Math.abs(u) <= half || !inFlat(u, v) ? -1 : k * PER_STOREY + flatAt(u, v));
+  const way = (k: number, u: number, v: number) => (k < attic ? doorway(k, u, v) : -1);
   return {
     ...hall, u0, v0, w: Math.ceil((-2 * u0) / CELL), h: Math.ceil((OUT - v0) / CELL),
     level: (k, u, v) => (flat(k, u, v) >= 0 ? ground + floorOf(k) : hall.level(k, u, v)),
@@ -532,18 +533,30 @@ function withFlats(hall: House): House {
       if (d >= 0 && Math.abs(v - doorAt(d)) < DOOR.half - 0.28) return true;
       return f >= 0 ? flatOpen(doorOf(hall.home, f), u, v) : hall.open(k, u, v);
     },
-    door: (k, u, v) => { const d = way(k, u, v); return d < 0 ? -1 : doorOf(hall.home, d); },
+    door(k, u, v) {
+      const d = way(k, u, v), f = flat(k, u, v), n = f < 0 ? -1 : innerAt(Math.abs(u), v, CELL);
+      return d >= 0 ? doorOf(hall.home, d) : n >= 0 ? innerDoor(doorOf(hall.home, f), n) : -1;
+    },
     flat: (k, u, v) => { const f = Math.max(way(k, u, v), flat(k, u, v)); return f < 0 ? -1 : doorOf(hall.home, f); },
   };
 }
 /** First the inside of every building, in the order of SITES, then the roofs. */
 export const HOUSES: House[] = [...HALLS.map(withFlats), ...ROOFS];
 
-/** How many doors there are, whether they open or not. */
-export const DOOR_COUNT = SITES.length * FLATS;
-/** All that open. */
-export const DOORWAYS = Array.from({ length: DOOR_COUNT }, (_, d) => d).filter(enterable);
+/** All front doors. Which of them are locked is drawn by lot for every game: see src/sim/doors.ts. */
+export const DOORWAYS = Array.from({ length: SITES.length * FLATS }, (_, d) => d);
 /** The front door of a flat, in the world: its middle on the wall of the hall, `off` metres into the hall. */
 export function frontDoor(door: number, off = 0): Triple {
   return SITES[buildingOf(door)].toWorld(sideOf(door) * (half - off), floorOf(storeyOf(door)), doorAt(door));
+}
+/** The wall a door is in, in the axes of its building: one where v is always the same (`across`) or u, and the middle of the door. */
+export function placeOf(door: number): { u: number; v: number; across: boolean } {
+  const flat = homeOf(door), s = sideOf(flat);
+  if (!isInner(door)) return { u: s * half, v: doorAt(flat), across: false };
+  const { a, v, across } = INNERS[door - innerDoor(flat, 0)];
+  return { u: s * a, v: isFront(flat) ? v : -v, across };
+}
+/** Is someone on the balcony over the entrance? One gets there only by falling off the roof, and the horde not at all. */
+export function onBalcony({ x, y, z }: { x: number; y: number; z: number }) {
+  return SITES.some((S) => { if (Math.abs(x - S.x) > 6 || Math.abs(z - S.z) > 6) return false; const [u, v] = S.toLocal(x, z); return Math.abs(u) < half && v > outer && v < end + 0.2 && Math.abs(y - S.y - balcony.floor) < 0.6; });
 }

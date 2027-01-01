@@ -1,7 +1,7 @@
 import type { Rect } from './building.ts';
 import { seeded } from './util.ts';
 
-// The flats: which of them can be entered, what is in them, where one can walk, and what can be searched.
+// The flats: what is in them, where one can walk, and what can be searched.
 // Only numbers. src/sim/building.ts turns them into walls, src/flats.ts draws them, src/sim/doors.ts has their doors and
 // src/sim/story.ts the mission in one of the buildings.
 //
@@ -26,12 +26,19 @@ export const doorAt = (flat: number) => (isFront(flat) ? DOOR.front : DOOR.back)
 export const numberOf = (flat: number) => `${storeyOf(flat)}0${(flat % PER_STOREY) + 1}`;
 /** A door has a number of its own among those of all buildings. What is above takes these numbers as well. */
 export const doorOf = (building: number, flat: number) => building * FLATS + flat;
-export const buildingOf = (door: number) => Math.floor(door / FLATS);
+export const buildingOf = (door: number) => Math.floor(homeOf(door) / FLATS);
+
+/** The doors inside a flat, those of the bedrooms and of the bathroom, have numbers of their own from here on: higher than that of any front door. */
+export const INNER_FROM = 1000, INNER = 3, DOOR_NUMBERS = 2200;
+export const innerDoor = (door: number, n: number) => INNER_FROM + door * INNER + n;
+export const isInner = (door: number) => door >= INNER_FROM;
+/** The flat a door belongs to, by the number of its front door. */
+export const homeOf = (door: number) => (isInner(door) ? Math.floor((door - INNER_FROM) / INNER) : door);
 
 const PAIRS = [[0, 1], [2, 3], [0, 3], [1, 2], [0, 2], [1, 3]];
-/** Two flats on every storey of every building can be entered. The others stay locked, with a grille in front of the door. */
 const drawn = new Map<number, readonly number[]>();
-export function enterable(door: number) {
+/** Two flats on every storey have nothing in front of their windows, always the same ones. The others may have bars there, or washing. */
+export function unbarred(door: number) {
   const storey = Math.floor(door / PER_STOREY);
   let pair = drawn.get(storey);
   if (!pair) drawn.set(storey, (pair = PAIRS[Math.floor(seeded(storey * 131 + 5)() * PAIRS.length)]));
@@ -59,6 +66,14 @@ export const ALCOVE = { out: 1.79, in: 2.07, v0: 5.95, v1: 8.5, pillar: { a: 2.2
 const TOP = 2.15; // of the doors inside
 /** The wall between kitchen and bathroom. */
 const WET = [7.11, 7.24];
+/** A door inside a flat: its middle, from `v` on away from the middle of the building, and whether its wall runs along a. All are as wide as the front door. */
+export interface Inner { a: number; v: number; across: boolean }
+/** Two bedrooms and the bathroom, in this order. */
+export const INNERS: Inner[] = [{ a: 5.13, v: 5.06, across: false }, { a: 5.13, v: 6.5, across: false }, { a: 4.39, v: (WET[0] + WET[1]) / 2, across: true }];
+export const INNER_TOP = TOP;
+/** The one that a point of a flat is in, at most this far from the middle of its wall, or -1. */
+export const innerAt = (a: number, v: number, far: number) => INNERS.findIndex((d) => (d.across ? Math.abs(Math.abs(v) - d.v) < far && Math.abs(a - d.a) < DOOR.half : Math.abs(a - d.a) < far && Math.abs(Math.abs(v) - d.v) < DOOR.half));
+const gapAt = (n: number): [number, number] => { const { a, v, across } = INNERS[n], at = across ? a : v; return [at - DOOR.half, at + DOOR.half]; };
 
 /** A window: its middle, width, height over the floor and how tall it is. s: 1 on the right. */
 export interface Opening {
@@ -97,8 +112,8 @@ const WANTED: Layout['wanted'] = [
 const FRONT: Layout = {
   walls: [
     ...pierced(NEAR, NOTCH, [[3.76, 5.03]], (a0, a1) => ({ a0, a1, v0: 2.99, v1: 3.11 }), 2.4), { a0: NOTCH, a1: SIDE, v0: NOTCH_V, v1: 3.11 },
-    ...along(3.66, 3.11, WET[0], [3.2, 4.35]), ...along(5.13, 3.11, FAR_V, [4.5, 5.62], [5.94, 7.06]), ...across(5.78, 5.19, SIDE),
-    ...pierced(ALCOVE.in, 5.07, [[3.83, 4.95]], (a0, a1) => ({ a0, a1, v0: WET[0], v1: WET[1] })), { a0: ALCOVE.out, a1: ALCOVE.pillar.a, v0: ALCOVE.pillar.v0, v1: ALCOVE.pillar.v1 }, { a0: NEAR, a1: ALCOVE.in, v0: ALCOVE.pillar.v0, v1: ALCOVE.v0 },
+    ...along(3.66, 3.11, WET[0], [3.2, 4.35]), ...along(INNERS[0].a, 3.11, FAR_V, gapAt(0), gapAt(1)), ...across(5.78, 5.19, SIDE),
+    ...pierced(ALCOVE.in, 5.07, [gapAt(2)], (a0, a1) => ({ a0, a1, v0: WET[0], v1: WET[1] })), { a0: ALCOVE.out, a1: ALCOVE.pillar.a, v0: ALCOVE.pillar.v0, v1: ALCOVE.pillar.v1 }, { a0: NEAR, a1: ALCOVE.in, v0: ALCOVE.pillar.v0, v1: ALCOVE.v0 },
   ],
   rooms: [
     room('living', NEAR, NOTCH, PARTY[1], 3.05, 'wood', 0), room('way', 3.66, 5.13, 3.05, WET[1], 'wood', 0), room('kitchen', NEAR, 3.66, 3.05, ALCOVE.pillar.v0, 'tile', 1), room('kitchen', ALCOVE.pillar.a, 3.66, ALCOVE.pillar.v0, ALCOVE.pillar.v1, 'tile', 1),
@@ -140,11 +155,11 @@ const hits = (p: Slab, q: Slab, by = 0) => p.a0 < q.a1 + by && p.a1 > q.a0 - by 
 const within = (p: Slab, r: Rect) => p.a0 > r.u0 - 1e-6 && p.a1 < r.u1 + 1e-6 && p.v0 > r.v0 - 1e-6 && p.v1 < r.v1 + 1e-6;
 const FACES: Facing[] = ['a+', 'a-', 'v+', 'v-'];
 
-/** What nothing may stand in: walls, and the ways through them. There has to be room in front of each, and more of it where the front door swings. */
+/** What nothing may stand in: walls, and the ways through them. There has to be room in front of each, and more of it where a door swings. */
 interface Bounds { tall: Slab[]; ways: Slab[] }
 const boundsOf = ({ walls }: Layout, front: boolean): Bounds => {
   const all = [...walls, ...shellOf(front), PARTY_WALL];
-  return { tall: all.filter((w) => !w.y0), ways: all.filter((w) => w.y0).map((w) => { const d = w.a0 < NEAR ? 1.2 : w.y0! > TOP ? 1.1 : Math.min(Math.abs(w.v0), Math.abs(w.v1)) === WET[0] ? 0.75 : 0.85; return w.a1 - w.a0 > w.v1 - w.v0 ? { ...w, v0: w.v0 - d, v1: w.v1 + d } : { ...w, a0: w.a0 - d, a1: w.a1 + d }; }) };
+  return { tall: all.filter((w) => !w.y0), ways: all.filter((w) => w.y0).map((w) => { const d = w.a0 < NEAR ? 1.2 : w.y0! > TOP || w.a0 === INNERS[0].a - 0.06 ? 1.1 : Math.min(Math.abs(w.v0), Math.abs(w.v1)) === WET[0] ? 0.75 : 0.85; return w.a1 - w.a0 > w.v1 - w.v0 ? { ...w, v0: w.v0 - d, v1: w.v1 + d } : { ...w, a0: w.a0 - d, a1: w.a1 + d }; }) };
 };
 const LAYOUTS = [BACK, FRONT].map((layout, front) => ({ layout, bounds: boundsOf(layout, !!front) }));
 

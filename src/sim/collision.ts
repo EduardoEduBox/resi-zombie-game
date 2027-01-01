@@ -1,21 +1,25 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { BULL } from './bull.ts';
-import { DOOR_COUNT, GATE, HOUSES, PLAN, SITES, buildingTriangles, floorOf } from './building.ts';
+import { DOORWAYS, GATE, HOUSES, PLAN, SITES, buildingTriangles, floorOf, placeOf } from './building.ts';
 import { FENCES, entranceTriangles, groundTriangles, measureGround, type Heights } from './entrance.ts';
-import { DOOR, PER_STOREY, doorOf, enterable, flatAt } from './flats.ts';
+import { DOOR, DOOR_NUMBERS, INNERS, INNER_TOP, PER_STOREY, doorOf, flatAt, innerAt, innerDoor } from './flats.ts';
 import { BORDER, landTriangles, toBorder, within } from './land.ts';
 import { NavGrid } from './nav.ts';
 
 const _ray = new THREE.Ray(), _los = new THREE.Vector3();
 /** Which way u points in each building, and how far from its middle a ray has to pass to have nothing to do with the doors. */
-const AXES = SITES.map(({ turn }) => [Math.cos(turn), -Math.sin(turn)] as const), CLOSE = 4;
-/** The door that opens at a place in the wall of a hall, y over the ground of the building; or -1. */
-function doorIn(building: number, u: number, y: number, v: number) {
-  const k = Math.floor((y - PLAN.ground) / PLAN.storey), f = k * PER_STOREY + flatAt(u, v);
-  if (k < 0 || k >= PLAN.storeys || y > floorOf(k) + DOOR.height || Math.abs(v - (f % PER_STOREY < 2 ? DOOR.front : DOOR.back)) > DOOR.half) return -1;
-  const door = doorOf(building, f);
-  return enterable(door) ? door : -1;
+const AXES = SITES.map(({ turn }) => [Math.cos(turn), -Math.sin(turn)] as const), CLOSE = 8.9;
+/** The walls with doors: where u, or v if `across`, is always the same. */
+const WALLS: [at: number, across: boolean][] = [-1, 1].flatMap((s) => [[s * PLAN.half, false], [s * INNERS[0].a, false], [s * INNERS[2].v, true]] as [number, boolean][]);
+/** The door at a place, y over the ground of the building and at most this far from the middle of its wall; or -1. */
+function doorIn(building: number, u: number, y: number, v: number, far = 0.01) {
+  const k = Math.floor((y - PLAN.ground) / PLAN.storey), a = Math.abs(u), high = y - floorOf(k);
+  if (k < 0 || k >= PLAN.storeys || high > INNER_TOP) return -1;
+  const door = doorOf(building, k * PER_STOREY + flatAt(u, v));
+  if (Math.abs(a - PLAN.half) < far) return high < DOOR.height && Math.abs(Math.abs(v) - DOOR.front) < DOOR.half ? door : -1;
+  const n = innerAt(a, v, far);
+  return n < 0 ? -1 : innerDoor(door, n);
 }
 
 function join(...parts: Float32Array[]): Float32Array<ArrayBuffer> {
@@ -37,8 +41,10 @@ export class Collision {
   heights!: Heights;
   /** Cell of the car park where players start. */
   home!: number;
-  /** How each front door is, as in src/sim/doors.ts: shut, open or broken. Every game has its own. */
-  doors = new Uint8Array(DOOR_COUNT);
+  /** How each door is, as in src/sim/doors.ts: shut, open or broken. Every game has its own. */
+  doors = new Uint8Array(DOOR_NUMBERS);
+  /** 1 for each front door that is locked in this game. */
+  locked = new Uint8Array(DOORWAYS.length);
 
   build() {
     this.heights = measureGround();
@@ -62,22 +68,22 @@ export class Collision {
   /** Shuts them all. */
   resetDoors() { this.doors.fill(0); this.nav.shutDoors(); }
 
-  /** How far along a ray a shut front door is, and in which building; Infinity if there is none. */
-  doorOnWay(o: THREE.Vector3, d: THREE.Vector3, far: number): [far: number, building: number] {
+  /** How far along a ray a shut door is, which one, and in which building; Infinity if there is none. */
+  doorOnWay(o: THREE.Vector3, d: THREE.Vector3, far: number): [far: number, door: number, building: number] {
     const flat = Math.max(1e-6, d.x * d.x + d.z * d.z);
-    let best = Infinity, where = -1;
+    let best = Infinity, which = -1, where = -1;
     for (let b = 0; b < SITES.length; b++) {
       const S = SITES[b], x = o.x - S.x, z = o.z - S.z, near = Math.max(0, Math.min(far, -(x * d.x + z * d.z) / flat)), p = x + d.x * near, q = z + d.z * near;
       if (p * p + q * q > CLOSE * CLOSE) continue;
       const [u, v] = S.toLocal(o.x, o.z), [ax, az] = AXES[b], du = d.x * ax + d.z * az, dv = d.z * ax - d.x * az, h = o.y - S.y;
-      for (const s of [-1, 1]) {
-        const hit = (s * PLAN.half - u) / du;
+      for (const [at, across] of WALLS) {
+        const hit = across ? (at - v) / dv : (at - u) / du;
         if (!(hit > 0 && hit < Math.min(far, best))) continue;
-        const door = doorIn(b, s, h + d.y * hit, v + dv * hit);
-        if (door >= 0 && !this.doors[door]) { best = hit; where = b; }
+        const door = doorIn(b, across ? u + du * hit : at, h + d.y * hit, across ? at : v + dv * hit);
+        if (door >= 0 && !this.doors[door]) { best = hit; which = door; where = b; }
       }
     }
-    return [best, where];
+    return [best, which, where];
   }
 
   /** Nobody gets past the border, not even off a roof. */
@@ -88,30 +94,28 @@ export class Collision {
     [p.x, , p.z] = GATE.site.toWorld(a, 0, b);
   }
 
-  /** Keeps someone upright out of the shut front doors, on whichever side of them they are. */
+  /** Keeps someone upright out of the shut doors, on whichever side of them they are. */
   keepOut(p: THREE.Vector3, radius: number) {
     const c = this.nav.indoorCell(p.x, p.z, p.y);
     if (c < 0) return;
-    const b = this.nav.houseOf(c).home, S = SITES[b], [u, v] = S.toLocal(p.x, p.z), a = Math.abs(u);
-    if (Math.abs(a - PLAN.half) >= radius) return;
-    const door = doorIn(b, u, p.y - S.y + 0.5, v);
+    const b = this.nav.houseOf(c).home, S = SITES[b], [u, v] = S.toLocal(p.x, p.z), door = doorIn(b, u, p.y - S.y + 0.5, v, radius);
     if (door < 0 || this.doors[door]) return;
-    const by = (a < PLAN.half ? PLAN.half - radius - a : PLAN.half + radius - a) * Math.sign(u);
-    p.x += AXES[b][0] * by; p.z += AXES[b][1] * by;
+    const wall = placeOf(door), off = wall.across ? v - wall.v : u - wall.u, by = (off < 0 ? -radius : radius) - off, [ax, az] = AXES[b];
+    if (wall.across) { p.x -= az * by; p.z += ax * by; } else { p.x += ax * by; p.z += az * by; }
   }
 
   /** The same map with flow fields of its own. */
-  fork(): Collision { return Object.create(this, { nav: { value: this.nav.fork() }, wide: { value: this.wide.fork() }, doors: { value: this.doors.slice() } }); }
+  fork(): Collision { return Object.create(this, { nav: { value: this.nav.fork() }, wide: { value: this.wide.fork() }, doors: { value: this.doors.slice() }, locked: { value: this.locked.slice() } }); }
 
   /** Nearest hit of a ray with the map, or null. `dir` must be normalised. */
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, far = 300): THREE.Intersection | null {
     _ray.origin.copy(origin);
     _ray.direction.copy(dir);
-    const hit = this.bvh.raycastFirst(_ray, THREE.DoubleSide, 0, far), [door, b] = this.doorOnWay(origin, dir, hit ? hit.distance : far);
-    if (b < 0) return hit;
-    const normal = new THREE.Vector3(AXES[b][0], 0, AXES[b][1]);
+    const hit = this.bvh.raycastFirst(_ray, THREE.DoubleSide, 0, far), [near, door, b] = this.doorOnWay(origin, dir, hit ? hit.distance : far);
+    if (door < 0) return hit;
+    const [ax, az] = AXES[b], normal = placeOf(door).across ? new THREE.Vector3(-az, 0, ax) : new THREE.Vector3(ax, 0, az);
     if (normal.dot(dir) > 0) normal.negate();
-    return { distance: door, point: origin.clone().addScaledVector(dir, door), face: { a: 0, b: 0, c: 0, normal, materialIndex: 0 } } as unknown as THREE.Intersection;
+    return { distance: near, point: origin.clone().addScaledVector(dir, near), face: { a: 0, b: 0, c: 0, normal, materialIndex: 0 } } as unknown as THREE.Intersection;
   }
 
   hasLineOfSight(a: THREE.Vector3, b: THREE.Vector3) {

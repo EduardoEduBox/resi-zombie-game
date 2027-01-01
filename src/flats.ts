@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { THINGS_MADE, pot, spot } from './belongings.ts';
-import { lookOf } from './doors.ts';
+import { lookOf, openLeaves } from './doors.ts';
 import { panesIn } from './facade.ts';
 import { Faces, ball, box, lean, madeOf, merge, see, sparse, tube, type Cuts, type Space } from './lowpoly.ts';
 import { DOORWAYS, PLAN, SHELL, SITES, floorOf } from './sim/building.ts';
 import { SHUT } from './sim/doors.ts';
-import { DOOR, FLATS, FLAT_SITE, HALL, NEAR, PARTY_WALL, SPOTS, buildingOf, doorAt, flatAt, inFlat, isFront, planOf, shellOf, sideOf, storeyOf, toSlot, windowsOf, type Opening, type Piece, type Slab, type Thing } from './sim/flats.ts';
+import { DOOR, FLATS, FLAT_SITE, HALL, INNERS, INNER_TOP, NEAR, PARTY_WALL, SPOTS, buildingOf, doorAt, flatAt, inFlat, innerDoor, isFront, planOf, shellOf, sideOf, storeyOf, toSlot, windowsOf, type Opening, type Piece, type Slab, type Thing } from './sim/flats.ts';
 import { seeded, type Point, type Triple } from './sim/util.ts';
 import { INDOORS, look as plainLook, surfaceMaterial } from './surfaces.ts';
 import { litFlat, type Windows } from './windows.ts';
@@ -291,6 +291,10 @@ export const flatAfar = (door: number) => madeOf('plaster', MADE, () => {
   windows.forEach(through);
   const [v0, v1] = [-1, 1].map((e) => -s * doorAt(door) + e * DOOR.half);
   rooms.plate(facing(NEAR - 0.06, 1, false), v0, v1, 0, DOOR.height, 0, lookOf(door).leaf); // the front door, or one would look into the hall
+  for (const { a, v, across } of INNERS) { // and those inside, which are shut most of the time
+    const mid = isFront(door) ? v : -v, [p, q] = across ? [s * a - DOOR.half, s * a + DOOR.half] : [-s * mid - DOOR.half, -s * mid + DOOR.half];
+    for (const way of [1, -1] as const) rooms.plate(facing(across ? mid : a, way, across), ...(way > 0 ? [p, q] as const : [-q, -p] as const), 0, INNER_TOP, 0.02, lookOf(innerDoor(door, 0)).leaf);
+  }
   for (const r of plan.rooms) { // the shades are what those of planks and tiles come to
     level(r.u0, r.u1, r.v0, r.v1, HIGH, CEILING, 1, false);
     level(r.u0, r.u1, r.v0, r.v1, 0, r.floor === 'wood' ? look.planks : look.grounds[+(r.floor === 'bath')], 0.96);
@@ -330,31 +334,15 @@ class Flat {
     const { s, y0, plan, slabs, windows, level, facing, roomAt, walls, through } = placeOf(door, faces), things = [...plan.pieces, ...plan.spots];
     const cube = (a0: number, a1: number, l: number, h: number, v0: number, v1: number, color: string) => faces.box(plain, Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), y0 + l, y0 + h, v0, v1, color, true);
     walls({ paints, tiles });
-    const leaves: Slab[] = [];
-    for (const w of slabs) {
-      const { a0, a1, v0, v1, y0: l = 0 } = w;
+    const leaves = openLeaves(isFront(door)), wood = lookOf(innerDoor(door, 0)).leaf;
+    for (const { a0, a1, v0, v1, y0: l = 0 } of slabs) {
       if (!l) continue;
-      // A door or a way through, which goes up higher. Doors have a frame, and a leaf that someone left open if there is room for it.
-      const long = a1 - a0 > v1 - v0, wide = long ? a1 - a0 : v1 - v0, t = 0.04, e = 0.015;
-      level(a0, a1, v0, v1, l, l > 2.2 ? paints[0] : DOOR_WHITE, 0.8, false);
+      // A door or a way through, which goes up higher. Doors have a frame; their leaves are in src/doors.ts, and the kitchen has none.
+      const long = a1 - a0 > v1 - v0, t = 0.04, e = 0.015;
+      level(a0, a1, v0, v1, l, l > 2.2 ? paints[0] : wood, 0.8, false);
       if (a0 < NEAR || l > 2.2) continue; // the front door has a frame of its own
-      if (long) { cube(a0 - e, a0 + t, 0, l, v0 - e, v1 + e, DOOR_WHITE); cube(a1 - t, a1 + e, 0, l, v0 - e, v1 + e, DOOR_WHITE); cube(a0, a1, l - t, l + 0.02, v0 - e, v1 + e, DOOR_WHITE); }
-      else { cube(a0 - e, a1 + e, 0, l, v0 - e, v0 + t, DOOR_WHITE); cube(a0 - e, a1 + e, 0, l, v1 - t, v1 + e, DOOR_WHITE); cube(a0 - e, a1 + e, l - t, l + 0.02, v0, v1, DOOR_WHITE); }
-      // It lies on the wall beside the door, or stands out from it where that is in nobody's way: one walks right through a leaf.
-      const n = wide - 2 * t - 0.01, first = Math.floor(random() * 4);
-      for (let i = 0; i < 8; i++) {
-        const k = (first + i) % 4, flat = i < 4, near = k < 2, plus = k % 2 === 0, [c, d] = long ? [near ? a0 : a1, plus ? v1 + e : v0 - e] : [near ? v0 : v1, plus ? a1 + e : a0 - e];
-        const [p, q] = flat === near ? [c - (flat ? n : 0.04 - t), c + (flat ? 0 : t)] : flat ? [c, c + n] : [c - t, c + 0.04 - t], [f, g] = plus ? [d, d + (flat ? 0.04 : n)] : [d - (flat ? 0.04 : n), d]; // along the wall, and out of it
-        const lies: Slab = long ? { a0: p, a1: q, v0: f, v1: g } : { a0: f, a1: g, v0: p, v1: q }, r = roomAt((lies.a0 + lies.a1) / 2, (lies.v0 + lies.v1) / 2), thin = lies.a1 - lies.a0 < 0.1;
-        if (!r || (!flat && r.use !== 'bed' && r.use !== 'living') || things.some((o) => over(lies, o, 0.02)) || slabs.some((o) => o !== w && over(lies, o, o.y0 ? 0.03 : -0.01))) continue;
-        if (flat && !slabs.some((o) => !o.y0 && (long ? o.v0 === v0 && o.a0 < p + 0.01 && o.a1 > q - 0.01 : o.a0 === a0 && o.v0 < p + 0.01 && o.v1 > q - 0.01))) continue; // the wall ends before it does
-        cube(lies.a0, lies.a1, 0.02, l - t - 0.01, lies.v0, lies.v1, DOOR_WHITE);
-        const [u, v] = thin ? [0.012, -0.1] : [-0.1, 0.012], far = flat ? (near ? p + 0.09 : q - 0.09) : plus ? g - 0.09 : f + 0.09;
-        for (const [b, h1] of [[0.16, 0.9], [1.05, l - 0.2]]) cube(lies.a0 - u, lies.a1 + u, b, h1, lies.v0 - v, lies.v1 + v, DOOR_WHITE);
-        if (thin) cube(lies.a0 - 0.05, lies.a1 + 0.05, 1, 1.02, far - 0.05, far + 0.05, STEEL); else cube(far - 0.05, far + 0.05, 1, 1.02, lies.v0 - 0.05, lies.v1 + 0.05, STEEL);
-        leaves.push(lies);
-        break;
-      }
+      if (long) { cube(a0 - e, a0 + t, 0, l, v0 - e, v1 + e, wood); cube(a1 - t, a1 + e, 0, l, v0 - e, v1 + e, wood); cube(a0, a1, l - t, l + 0.02, v0 - e, v1 + e, wood); }
+      else { cube(a0 - e, a1 + e, 0, l, v0 - e, v0 + t, wood); cube(a0 - e, a1 + e, 0, l, v1 - t, v1 + e, wood); cube(a0 - e, a1 + e, l - t, l + 0.02, v0, v1, wood); }
     }
     // Windows one can look out of: the way through the wall, the frame, curtains and glass.
     for (const o of windows) {
@@ -464,6 +452,7 @@ function throughSlot(a: number, v: number, o: Opening) {
   return a > -SHELL.slot || far + ((at - far) * (-SHELL.slot - a)) / (o.out - a) > SHELL.hl;
 }
 
+const BARRED = 0.3; // nobody gets into a locked flat, so it is drawn in full only from this much closer: half of them are
 const LAMP = new THREE.Color('#ffc98a'), KEPT = 14, CLOSE = 9; // how many flats stay built when nobody sees them, and from how many metres the glass and the bulbs in one can be made out
 /** All flats that can be seen into now. */
 export class FlatView {
@@ -492,6 +481,8 @@ export class FlatView {
     };
   }
 
+  /** All that are drawn now, by the number of their door. */
+  shown() { return [...this.flats].filter(([, f]) => f.group.visible).map(([door]) => door); }
   /** The flats of a building that are there, with their lights. */
   *in(building: number) { for (const [door, flat] of this.flats) if (buildingOf(door) === building && flat.group.visible) yield { door, lit: flat.lit, lights: flat.lights }; }
 
@@ -499,7 +490,7 @@ export class FlatView {
    * How much a flat has to be there: 0 not at all, 1 it should be ready, 2 it can be seen.
    * @param eye where one looks from, in the axes of its building
    */
-  #wanted(door: number, [u, y, v]: Triple, shut: boolean) {
+  #wanted(door: number, [u, y, v]: Triple, shut: boolean, reach: number) {
     this.#away = 0;
     const s = sideOf(door), low = floorOf(storeyOf(door)), here = inFlat(u, v), hall = Math.abs(u) < NEAR && v > PLAN.back && v < PLAN.gateWall;
     if (y > -0.5 && y < SHELL.roof && (here || hall)) {
@@ -514,14 +505,14 @@ export class FlatView {
       if (a > 0 && (!small || throughSlot(s * u, v, o))) { const d = Math.hypot(a, v - o.v); if (Math.abs(h) < d * 1.1 + 1.5) far = Math.min(far, Math.hypot(d, h)); }
     }
     this.#away = far;
-    return far < this.reach ? 2 : far < this.reach + 3 ? 1 : 0;
+    return far < reach ? 2 : far < reach + 3 ? 1 : 0;
   }
 
   /**
-   * @param doors for every door what it is  @param searched numbers of the spots that are
+   * @param doors for every door what it is  @param locked which front doors are  @param searched numbers of the spots that are
    * @param eye where one looks from  @param outside how bright it is there  @param power 0 while it is out  @param dark how dark it is outside, from 0 to 1
    */
-  update(dt: number, doors: ArrayLike<number>, searched: readonly number[], eye: Point, outside: THREE.Color, power: number, dark: number) {
+  update(dt: number, doors: ArrayLike<number>, locked: ArrayLike<number>, searched: readonly number[], eye: Point, outside: THREE.Color, power: number, dark: number) {
     this.#time += dt;
     this.day.value.copy(outside).multiplyScalar(0.12 * (1 - dark));
     this.lamp.value.copy(LAMP).multiplyScalar(power * (0.1 + 0.4 * dark)).add(this.day.value);
@@ -529,7 +520,7 @@ export class FlatView {
     const near = SITES.map(({ x, y, z, toLocal }) => { if (Math.hypot(x - eye.x, z - eye.z) > this.reach + 14) return null; const [u, v] = toLocal(eye.x, eye.z); return [u, eye.y - y, v] as Triple; });
     let next = -1, best = 0;
     for (const door of DOORWAYS) {
-      const local = near[buildingOf(door)], flat = this.flats.get(door), want = local ? this.#wanted(door, local, doors[door] === SHUT) : 0;
+      const local = near[buildingOf(door)], flat = this.flats.get(door), want = local ? this.#wanted(door, local, doors[door] === SHUT, locked[door] ? this.reach * BARRED : this.reach) : 0;
       if (flat) { if (want) flat.seen = this.#time; this.#show(door, flat, want > 1); if (want > 1) { see(flat.body, this.#away); flat.away = this.#away; flat.group.renderOrder = this.#away ? 1 : -1; } }
       else if (want > best) { best = want; next = door; }
     }

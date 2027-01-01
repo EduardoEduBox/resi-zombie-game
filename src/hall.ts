@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { Afar, HALL_PART } from './afar.ts';
-import { ALONG, BESIDE, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, festive, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
-import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, doorSill, lockedDoor, lookOf } from './doors.ts';
+import { ALONG, BESIDE, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
+import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, doorSill, lookOf } from './doors.ts';
 import { FlatView } from './flats.ts';
 import { Faces, ball, lean, madeOf, merge, see, sparse, tube, type Space } from './lowpoly.ts';
-import { DOOR, PER_STOREY, doorAt, doorOf, enterable, sideOf } from './sim/flats.ts';
+import { DOOR, PER_STOREY, doorAt, doorOf, sideOf } from './sim/flats.ts';
 import { LEAVES, PLAN, SHELL, SITES, TOWER, WINDOWS, around, floorOf, parapetAt, riseOf, type Site } from './sim/building.ts';
 import { seeded, type Point, type Triple } from './sim/util.ts';
 import { INDOORS, surfaceMaterial } from './surfaces.ts';
@@ -147,7 +147,7 @@ function lookOfHall(lot: () => number): Look {
 
 // ---------- storeys
 
-/** The hall of a storey, with a hole for each door that opens. */
+/** The hall of a storey, with a hole for each door. */
 function hall(building: number, k: number, look: Look, faces: Faces, solid: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], lamps: Triple[]) {
   const y = floorOf(k), top = y + room, walls = look.walls[k], wallV = k ? front : gateWall;
   floor(faces, -half, half, stairs, wallV, y, look.floor);
@@ -158,10 +158,10 @@ function hall(building: number, k: number, look: Look, faces: Faces, solid: THRE
     const piece = (l: number, r: number) => { wall(faces, m, l, r, y, top, walls, [], o); dado(faces, m, l, r, y, walls); skirting(faces, m, l, r, y); };
     let at = a0;
     for (const { door, a } of doors) {
-      const open = enterable(door), its = lookOf(door);
+      const { frame } = lookOf(door);
       piece(at, a - w);
-      wall(faces, m, a - w, a + w, y + (open ? DOOR.height : 0), top, walls, [], o);
-      if (open) { doorFrame(faces, m, a, y, its.frame, -0.13, true); doorSill(faces, m, a, y, its.frame); } else lockedDoor(faces, m, a, y, its); // the frame goes through the whole wall
+      wall(faces, m, a - w, a + w, y + DOOR.height, top, walls, [], o);
+      doorFrame(faces, m, a, y, frame, -0.13, true); doorSill(faces, m, a, y, frame); // it goes through the whole wall
       doorPlate(faces, m, a, y, door);
       at = a + w;
     }
@@ -300,7 +300,7 @@ function leaf(out: Faces, { u0, v0, u1, v1 }: (typeof LEAVES)[number], y: number
 }
 
 /** What people have put on the floors and walls, and what time did to them. */
-function belongings(building: number, faces: Faces, lot: () => number) {
+function belongings(faces: Faces, lot: () => number) {
   const shuffled = <T>(list: readonly T[]) => list.map((x) => [lot(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x), chance = (p: number) => lot() < p;
   const put = (thing: Thing, m: Space, a: number, y: number) => thing(faces, m, a, y, lot);
   // Ground floor: the store room under the stairs, with a sign over its door.
@@ -322,9 +322,8 @@ function belongings(building: number, faces: Faces, lot: () => number) {
   for (let k = 0; k <= last; k++) {
     const z = floorOf(k), inner = facingIn(front), rest = z + riseOf(k);
     for (let f = 0; f < PER_STOREY; f++) {
-      const s = sideOf(f), door = doorOf(building, k * PER_STOREY + f);
+      const s = sideOf(f);
       if (chance(0.7)) mat(faces, s * (half - 0.29), doorAt(f), z, 0.38, 0.62 + lot() * 0.1, lot);
-      if (!enterable(door) && chance(0.2)) festive(faces, wallOf(s), s * doorAt(f), z, lot);
     }
     for (const s of [-1, 1]) {
       const m = wallOf(s);
@@ -363,7 +362,7 @@ export const hallShape = (building: number, glow: THREE.BufferGeometry[] = [], l
   const faces = new Faces(), solid: THREE.BufferGeometry[] = [], lot = seeded(building * 977 + 41), look = lookOfHall(lot);
   for (let k = 0; k <= last; k++) { hall(building, k, look, faces, solid, glow, lamps); stairwell(k, look, faces, solid, glow, lamps); }
   tower(look, faces, solid, glow, lamps, lot);
-  belongings(building, faces, lot);
+  belongings(faces, lot);
   return merge([faces.geometry(), ...solid]);
 });
 
@@ -410,8 +409,9 @@ const REACH = 7, WARM = '#ffe2b0', SIGHT = 45, DOORS_SEEN = 26; // how far the l
 
 /** What the game knows that changes how the inside looks. */
 export interface Indoors {
-  /** For every door what it is. */
+  /** For every door what it is, and which front doors are locked. */
   doors: ArrayLike<number>;
+  locked: ArrayLike<number>;
   /** Numbers of the drawers and doors in the flats of the mission that stand open. */
   searched: readonly number[];
   /** 1 while there is power, 0 while there is none. */
@@ -473,7 +473,7 @@ export class Halls {
    * @param body where the player is
    * @param dark how dark it is outside, from 0 to 1
    */
-  update(dt: number, eye: Point, body: Point, dark: number, { doors, searched, power, outside }: Indoors, lantern: Glow | null = null) {
+  update(dt: number, eye: Point, body: Point, dark: number, { doors, locked, searched, power, outside }: Indoors, lantern: Glow | null = null) {
     const away = ({ x, z }: Site, p: Point) => Math.hypot(p.x - x, p.z - z), out = power < 0.5, near: number[] = [];
     this.#time += dt;
     let home = 0;
@@ -490,9 +490,9 @@ export class Halls {
       if (away(site, body) < away(SITES[home], body)) home = k;
     });
     this.#lamp.value.set(WARM).multiplyScalar(power * (0.05 + 0.16 * dark));
-    this.flats.update(dt, doors, searched, eye, outside, power, dark);
+    this.flats.update(dt, doors, locked, searched, eye, outside, power, dark);
     this.afar.update(eye, [this.flats.day.value, this.flats.lamp.value, this.#lamp.value]);
-    this.doors.update(dt, doors, near);
+    this.doors.update(dt, doors, locked, near, this.flats.shown());
     this.bulbs.color.set(out ? '#8fa6c4' : WARM).multiplyScalar(out ? 0.35 : 1);
 
     const { y, toLocal } = SITES[home], [u, v] = toLocal(body.x, body.z), h = body.y - y, a = Math.abs(u);

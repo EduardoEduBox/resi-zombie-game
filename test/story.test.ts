@@ -5,10 +5,12 @@ import { Room } from '../server/room.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { dayPart } from '../src/sim/daytime.ts';
-import { FLAT_SITE, SPOTS, doorOf, flatOf, storeyOf } from '../src/sim/flats.ts';
+import { FLATS, FLAT_SITE, SPOTS, doorOf, flatOf, storeyOf } from '../src/sim/flats.ts';
+import { PLAN } from '../src/sim/building.ts';
+import { UNLOCKED } from '../src/sim/doors.ts';
 import { TICK, type Message, type ServerMessage } from '../src/sim/protocol.ts';
 import { rainAt } from '../src/sim/rain.ts';
-import { DUSK, GENERATOR_AT, MISSION_FLATS, NIGHT_FROM, OUTAGE, SPOT_AT, STORY, carries, onMission, powered, skyAt, type Phase, type StoryState } from '../src/sim/story.ts';
+import { DUSK, GENERATOR_AT, NIGHT_FROM, OUTAGE, SPOT_AT, STORY, carries, onMission, powered, skyAt, type Phase, type StoryState } from '../src/sim/story.ts';
 import { LONG_MAG, WEAPONS, magOf } from '../src/sim/weapons.ts';
 import type { Point } from '../src/sim/util.ts';
 
@@ -114,7 +116,7 @@ test('nobody of the horde comes while he speaks, and none finds him while he hid
 test('zombies find a way to whoever searches a flat, on every storey', () => {
   const { room, people: [{ player: p }] } = setup();
   room.waves.phase = 'break'; room.waves.timer = 1e9;
-  for (const flat of MISSION_FLATS) {
+  for (let flat = 0; flat < FLATS; flat += 3) { // a locked one as well: somebody in there is no safer
     to(p, SPOT_AT[flat * SPOTS]);
     run(room, 0.5);
     let found = 0;
@@ -159,6 +161,8 @@ test('the fuses are in three of the open flats, all of which can be reached, and
     const found = fuses(room), { flats } = story.state, { nav } = room.world;
     assert.equal(new Set(found.map(flatOf)).size, STORY.fuses);
     assert.ok(found.every((n) => flats.includes(flatOf(n))));
+    assert.equal(flats.length, UNLOCKED.mission * PLAN.storeys);
+    assert.ok(flats.every((f) => !room.world.locked[doorOf(FLAT_SITE, f)]), 'none of them is locked');
     for (const f of flats) nav.setLived(doorOf(FLAT_SITE, f), true); // the way into a flat is only worked out while somebody is in it
     nav.updateField([p.pos]);
     for (const f of flats) for (let n = f * SPOTS; n < (f + 1) * SPOTS; n++) assert.ok(nav.pathDistance(SPOT_AT[n].x, SPOT_AT[n].z, SPOT_AT[n].y + 0.2) < 500, `spot ${n}`); // the shut door counts as a long way

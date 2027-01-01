@@ -3,7 +3,7 @@ import { litShut, panesOf } from './facade.ts';
 import { SHINING } from './entrance.ts';
 import { Cuts } from './lowpoly.ts';
 import { GATE, SITES } from './sim/building.ts';
-import { doorOf, enterable } from './sim/flats.ts';
+import { doorOf } from './sim/flats.ts';
 import { look } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 
@@ -20,9 +20,9 @@ const mix = (room: number, use: number) => { let h = Math.imul(room * 31 + use *
 
 /** Someone is at home in fewer than half of the rooms: a wall with light in every window looks like a toy. */
 const AT_HOME = 0.36;
-/** Did someone leave the light on in this flat? Only asked for those one can enter, which are lit inside as well. */
-export const litFlat = (door: number) => mix(door, 9) < 0.55;
-interface Room { panes: Pane[]; /** Lit in any case: a hall, or a street lamp. */ always?: boolean; /** The door of the flat, if one can enter it. */ door?: number; /** The building whose hall it is. */ hall?: number }
+/** Did someone leave the light on in this flat? Its rooms are lit inside as well. */
+export const litFlat = (door: number) => mix(door, 9) < 0.45;
+interface Room { panes: Pane[]; /** Lit in any case: a hall, or a street lamp. */ always?: boolean; /** The door of the flat. */ door?: number; /** The building whose hall it is. */ hall?: number }
 /** Halls are parts of the shape like flats, with numbers of their own. */
 const hallPart = (building: number) => -1 - building;
 
@@ -63,7 +63,7 @@ export class Windows {
 
   constructor(scene: THREE.Scene) {
     const windows = panesOf().sort((a, b) => a.flat - b.flat); // flat by flat, so that each can be left out
-    const rooms: Room[] = SITES.flatMap(({ toWorld }, k) => windows.map(({ flat, panes }) => ({ door: enterable(doorOf(k, flat)) ? doorOf(k, flat) : undefined, panes: panes.map((p) => p.map((c) => toWorld(...c)) as Pane) })));
+    const rooms: Room[] = SITES.flatMap(({ toWorld }, k) => windows.map(({ flat, panes }) => ({ door: doorOf(k, flat), panes: panes.map((p) => p.map((c) => toWorld(...c)) as Pane) })));
     for (const p of SHINING) { // these are at their height in the world already
       const flat = p.every(([, y]) => y === p[0][1]); // seen from below: a street lamp
       rooms.push({ always: flat, panes: [p.map(([u, y, v]) => { const [x, , z] = GATE.site.toWorld(u, 0, v); return [x, y, z]; }) as Pane] });

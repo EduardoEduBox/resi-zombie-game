@@ -3,7 +3,7 @@ import { flatAfar } from './flats.ts';
 import { hallAfar } from './hall.ts';
 import { Cuts, Faces, lean, merge } from './lowpoly.ts';
 import { SITES } from './sim/building.ts';
-import { FLATS, doorOf, enterable } from './sim/flats.ts';
+import { FLATS, doorOf } from './sim/flats.ts';
 import type { Point } from './sim/util.ts';
 import { INDOORS, surfaceMaterial } from './surfaces.ts';
 import { litFlat } from './windows.ts';
@@ -27,7 +27,7 @@ export function insideAfar(building: number) {
     g.setAttribute('lamp', new THREE.Float32BufferAttribute(new Float32Array(count).fill(lamp), 1));
     shapes.push(g); parts.set(part, [at, count]); at += count;
   };
-  const flats = Array.from({ length: FLATS }, (_, flat) => flat).filter((flat) => enterable(doorOf(building, flat))).map((flat) => { const door = doorOf(building, flat); return { flat, lamp: litFlat(door) ? LIT : DAY, ...flatAfar(door) }; });
+  const flats = Array.from({ length: FLATS }, (_, flat) => { const door = doorOf(building, flat); return { flat, lamp: litFlat(door) ? LIT : DAY, ...flatAfar(door) }; });
   for (const { flat, lamp, rooms } of flats) add(flat, rooms, lamp);
   add(HALL_PART, hallAfar(building), HALL);
   const bare = at;

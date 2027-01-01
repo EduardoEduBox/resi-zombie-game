@@ -6,7 +6,7 @@ import type { Ragdoll } from './ragdoll.ts';
 import { BESIDE, Posture, stanceOf } from './stance.ts';
 import { TALL, makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import type { Held } from './throw.ts';
-import { LEDGE, ledgeAt, type Ledge } from './sim/building.ts';
+import { LEDGE, ledgeAt, onBalcony, type Ledge } from './sim/building.ts';
 import { onHorns } from './sim/bull.ts';
 import type { HostPlayer } from './sim/host.ts';
 import { KNOCKOUT } from './sim/knockout.ts';
@@ -18,7 +18,9 @@ import { GRENADE, ORDER, WEAPONS, describeGrenades, describeSecondary, describeS
 
 const RADIUS = 0.38, EYE = 1.62;
 const WALK = 4.7, SPRINT = 7.4, AIM = 2.9;
-const GRAVITY = 19, JUMP = 7.6; // clears about 1.5 m: enough for cars and the terrace wall
+/** How high a jump goes, in metres. From 1 on one still gets onto the bonnet of a car, and from there onto its roof. */
+const JUMP = 1;
+const GRAVITY = 19;
 const HEADROOM = 0.15;          // what a jump in the building leaves between the head and the ceiling
 const LEAN = 0.3;
 const LOW = 0.6;                // how much lower the eyes are on the ground, for the camera behind them
@@ -380,10 +382,8 @@ export class Player implements HostPlayer, SurvivorPose {
 
   /** Speed of a jump. Nobody hits their head on the ceiling of a real hall, so in the building it is a lower one. */
   #spring() {
-    const { nav } = this.game.world, p = this.pos;
-    if (!nav.indoors(nav.index(p.x, p.z, p.y))) return JUMP;
-    const hit = this.game.world.raycast(_d.set(p.x, p.y + 1, p.z), UP, 4);
-    return hit ? Math.min(JUMP, Math.sqrt(2 * GRAVITY * Math.max(0, hit.distance + 1 - TALL - HEADROOM))) : JUMP;
+    const { nav } = this.game.world, p = this.pos, hit = nav.indoors(nav.index(p.x, p.z, p.y)) && this.game.world.raycast(_d.set(p.x, p.y + 1, p.z), UP, 4);
+    return Math.sqrt(2 * GRAVITY * Math.max(0, hit ? Math.min(JUMP, hit.distance + 1 - TALL - HEADROOM) : JUMP));
   }
 
   #step(dt: number) {
@@ -447,11 +447,11 @@ export class Player implements HostPlayer, SurvivorPose {
     const inside = nav.playable(c);
     if (inside && this.onGround && Math.abs(p.y - h) < 0.4) this.safe.copy(p);
 
-    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge.
-    const refuge = !this.game.roaming && !inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0;
+    // Other rooftops, the woods and the balconies cannot be reached by the horde, so they are not a refuge.
+    const balcony = this.onGround && onBalcony(p), refuge = !this.game.roaming && (balcony || (!inside && nav.nearestOpen(p.x, p.z, 5, true, p.y) < 0));
     this.outside = refuge ? this.outside + dt : 0;
     if (this.#sag(dt)) return;
-    hud.warn(this.outside > 0.5 ? `Volte para o condomínio${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
+    hud.warn(this.outside > 0.5 ? `${balcony ? 'Desça da sacada' : 'Volte para o condomínio'}${this.outside < 5 ? ` · ${Math.ceil(5 - this.outside)}` : ''}` : '');
     if (this.outside > 5 && !this.game.online) { this.outside -= 0.5; this.damage(6, null); } // online, the server does this
   }
 
