@@ -363,6 +363,13 @@ export class Game implements Host, LiveView {
       return show;
     };
     const { mapSky: sky } = this;
+    if (import.meta.env.DEV && import.meta.env.MODE === 'map') {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Chamar o Touro';
+      b.addEventListener('click', () => { if (this.canCallBull && !this.horde.aliveCount) this.callBull(); });
+      $('sky').append(b);
+    }
     const all = [
       button(() => `Hora: ${sky.noon ? 'dia' : 'noite'}`, () => { sky.noon = !sky.noon; }),
       button(() => `Chuva: ${sky.rain ? 'sim' : 'não'}`, () => { sky.rain = !sky.rain; }),
@@ -397,6 +404,9 @@ export class Game implements Host, LiveView {
 
   /** `npm run blackout`: the mission begins at once, in the middle of the night. */
   get blackoutOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'blackout' && !this.online; }
+
+  /** In `npm run map` a bull can be called, to see it in a quiet condo. */
+  get canCallBull() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online && !this.exploring; }
 
   /** Puts a bull in front of the player, in plain view if there is such a place. */
   callBull() {
@@ -533,7 +543,7 @@ export class Game implements Host, LiveView {
     else if (code === 'KeyV') this.toggleView();
     else if (code === 'KeyE') this.storyView.use();
     else if (code === 'KeyF') this.player.toggleTorch();
-    else if (code === 'Enter' && this.bullOnly) { if (!this.horde.aliveCount) this.callBull(); }
+    else if (code === 'Enter' && (this.bullOnly || this.canCallBull)) { if (!this.horde.aliveCount) this.callBull(); }
     else if (code === 'Enter' && this.gunsOnly) this.weapons.fill();
     else if (code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
   }
@@ -674,7 +684,7 @@ export class Game implements Host, LiveView {
       else if (!this.mapOnly && !this.gunsOnly) {
         this.waves.update(dt);
         this.pickups.spread(dt);
-        if (this.blackoutOnly && !this.story.state.held) this.story.hasten();
+        if (this.blackoutOnly && !this.waves.n) this.story.hasten();
         this.story.update(dt);
         this.lightning.update(dt);
       }

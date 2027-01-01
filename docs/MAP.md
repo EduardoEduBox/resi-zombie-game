@@ -91,7 +91,8 @@ the night into day.
 
 `npm run map` starts single player without zombies: there are no waves, and rooftops cost no
 health. It is night and there is no fog, so that the lamps and the map can be seen, and it rains from the start.
-Buttons in the corner turn the rain and the fog on or off, and the night into day. Rooms on the server are not affected. It only exists
+Buttons in the corner turn the rain and the fog on or off, and the night into day. Enter, or a button
+there, calls the Bull, with every weapon to fight it (`canCallBull`). Rooms on the server are not affected. It only exists
 during development (`mapOnly` in `src/main.ts`). `npm run bull` is the same with a Bull in front of you (`bullOnly`), and
 `npm run guns` is for trying weapons, see [WEAPONS.md](WEAPONS.md).
 

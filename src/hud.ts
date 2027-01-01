@@ -75,7 +75,12 @@ export class Hud {
     this.timers[el.id] = setTimeout(() => el.classList.remove(cls), ms);
   }
 
-  banner(title: string, note = '') { this.el.bannerTitle.textContent = title; this.el.bannerNote.textContent = note; this.#flash(this.el.banner, 'on', 3400); }
+  /** @param bad in big red letters, and for longer */
+  banner(title: string, note = '', bad = false) {
+    this.el.bannerTitle.textContent = title; this.el.bannerNote.textContent = note;
+    this.el.banner.classList.toggle('bad', bad);
+    this.#flash(this.el.banner, 'on', bad ? 6000 : 3400);
+  }
   toast(msg: string) { this.el.toast.textContent = msg; this.#flash(this.el.toast, 'on', 1700); }
   warn(msg: string) { this.#text('warn', msg); }
   hitmarker(head: boolean, kill: boolean) {
@@ -108,7 +113,7 @@ export class Hud {
     const over = waves.phase === 'over';
     const { task, goal } = this.game.storyView;
     this.#text('wave', task && !over ? (onMission(this.game.live.story.state) ? 'Missão: Apagão' : 'Apagão') : mapOnly ? 'Teste do mapa' : bullOnly ? 'Teste do Touro' : gunsOnly ? 'Teste das armas' : over ? `Novo jogo em ${Math.ceil(waves.timer)}` : fight ? `Onda ${waves.n}` : `Onda ${waves.n + 1} em ${Math.max(0, Math.ceil(waves.timer))}`);
-    this.#text('waveNote', task && !over ? task : mapOnly ? 'Sem zumbis' : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar outro`) : gunsOnly ? `${START} para encher a munição` : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
+    this.#text('waveNote', task && !over ? task : mapOnly ? (!this.game.canCallBull ? 'Sem zumbis' : zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar o Touro`) : bullOnly ? (zombies.some((z) => z.state !== 'dead') ? 'Sem outros zumbis' : `${START} para chamar outro`) : gunsOnly ? `${START} para encher a munição` : fight ? waves.remaining === 1 ? 'Falta 1 infectado' : `Faltam ${waves.remaining} infectados` : online ? (over ? '' : 'Prepare-se') : `${START} para começar já`);
     this.el.wave.parentElement!.classList.toggle('tap', this.cache.waveNote!.startsWith(START));
     this.goal = goal;
     this.#drawBosses(zombies.filter((z) => TYPES[z.type].boss && z.state !== 'dead'));

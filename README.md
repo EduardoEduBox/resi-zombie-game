@@ -6,7 +6,7 @@ Low-poly, wave-based zombie shooter in three.js, set in a real condo that is bui
 
     npm install
     npm start        # opens the game in the browser
-    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day (the menu has "Explorar o mapa" for players)
+    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day; Enter calls the Bull (the menu has "Explorar o mapa" for players)
     npm run bull     # nothing but a Bull, to try that boss
     npm run guns     # no zombies, but every weapon with full ammo, to try them
     npm run build    # static build in dist/
@@ -56,14 +56,14 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | What lies around on the map: how much, how soon, how far | `SPREAD` in `src/sim/loot.ts`, the kinds in `#anyFind` in `src/sim/pickups.ts` |
 | Zombie health, speed, score | `TYPES` in `src/sim/types.ts` |
 | Zombie attacks | the `switch` in `Zombie.update`, `src/sim/zombies.ts` |
-| Boss waves: how often, which bosses, which bring a horde | `BOSS_EVERY`, `Waves.bosses` and `WITH_HORDE` in `src/sim/waves.ts` |
+| Boss waves: which waves and which bosses | `BOSS_WAVES` in `src/sim/waves.ts` |
 | Boss punch and rock | `'punch'` and `'throw'` in `src/sim/zombies.ts`, damage of the rock in `src/sim/rocks.ts` |
 | The Bull's charge, stomp, and how it brings a building down on people | `BULL` in `src/sim/bull.ts` |
 | Height and circling distance of the flying harpies | `HOVER` and `RING` in `src/sim/zombies.ts` |
 | Zombie and player looks | `src/characters.ts` |
 | Field of view before a player changes it, and how much aiming narrows it | `settings` in `src/main.ts`, `AIM_ZOOM` in `src/player.ts` |
 | How bodies fall: joints, gravity, how many at once | the constants and `LIMBS` in `src/ragdoll.ts`, `BLOW` in `src/zombies.ts` |
-| The mission Apagão: times, fuses, points, how rain and darkness come, how often the power fails later | `STORY`, `DUSK` and `OUTAGE` in `src/sim/story.ts` |
+| The mission Apagão: times, fuses, points, how rain and darkness come, how often the power fails later | `STORY`, `DUSK`, `HORDE`, `MAN` and `OUTAGE` in `src/sim/story.ts`; how long he waits between lines is `SPEECH` in `src/speech.ts` |
 | The doors of the flats: how much they take, and what each zombie does to them | `DOORS` in `src/sim/doors.ts` |
 | Which flats can be entered | `enterable` in `src/sim/flats.ts` |
 | Where the map ends, cars, plants, trees, poles | `BORDER`, `CARS`, `PLANTS`, `SHADES` and `LAND_POLES` in `src/sim/land.ts` |
