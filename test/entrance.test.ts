@@ -32,7 +32,8 @@ test('the ground has no gap or step where it meets the buildings and the car par
   // Where people walk: from the playground to the buildings beside it, and between those buildings to the car park.
   const walk = (name: string, points: [number, number][]) => points.slice(1).forEach(([u, v], i) => assert.ok(Math.abs(floor(u, v) - floor(...points[i])) < 0.3, `${name} at ${u}, ${v}: ${floor(...points[i])} to ${floor(u, v)}`));
   for (const v of [-40, -32, -25, -6, 0, 6]) walk('buildings', Array.from({ length: 12 }, (_, i) => [16.4 + i * 0.2, v]));
-  walk('car park', Array.from({ length: 24 }, (_, i) => [50.1 + i * 0.25, -20]));
+  for (const v of [-38, -6]) walk('car park', Array.from({ length: 46 }, (_, i) => [50.1 + i * 0.25, v]));
+  walk('beside a building', Array.from({ length: 24 }, (_, i) => [55.5 + i * 0.25, -20]));
 });
 
 test('the street outside can be walked to its end and is closed there', () => {

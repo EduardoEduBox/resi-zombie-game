@@ -77,7 +77,7 @@ test('the light goes out with the last cell and needs a new one', () => {
 });
 
 test('looking around the map without zombies costs no battery', () => {
-  const { player, run } = page({ mapOnly: true });
+  const { player, run } = page({ roaming: true });
   player.toggleTorch();
   run(lasts * 2);
   assert.deepEqual([player.torch, player.battery], [true, cells]);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import { Room } from '../server/room.ts';
-import { GATE, LEDGE, LEDGES, SHELL, SITES, TANKS, TOWER, ledgeAt, type Ledge, type Site } from '../src/sim/building.ts';
+import { GATE, LEDGE, LEDGES, PLAN, SHELL, SITES, TANKS, TOWER, ledgeAt, onBalcony, type Ledge, type Site } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { FALL, hurtOf } from '../src/sim/fall.ts';
 import { STAIRS, TERRACE, WALL_U, landAt } from '../src/sim/land.ts';
@@ -30,7 +30,7 @@ const WAYS = LEDGES.map((list) => list.reduce<Ledge[][]>((ways, l, i) => { if (!
 /** The player of the browser without a browser. */
 function walker(at: Triple, { y: ground, toLocal, toWorld }: Site = SITES[0]) {
   const none = () => {}, any = new Proxy({}, { get: () => none });
-  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: any, stains: any, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, gun: null, burdened: false }, hud: any, audio: any, onPlayerDeath: none, live: { zombies: [] } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: any, stains: any, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, gun: null, burdened: false, brace: 0, stride: 1 }, hud: any, audio: any, onPlayerDeath: none, live: { zombies: [] } };
   const player = new Player(game), [x, y, z] = toWorld(...at);
   player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos);
   const input = { x: 0, z: 0, sprint: false, jump: false, fire: false, aim: false };
@@ -194,6 +194,23 @@ test('bulls and people do not climb', () => {
 
 test('nothing lies on the roofs', () => {
   assert.ok(groundSpots(map).every((c) => !map.nav.onTop(c)));
+});
+
+test('over the balcony there is nothing but the sky, and it shelters nobody', () => {
+  const { balcony, gateWall, outer } = PLAN, v = (outer + gateWall) / 2, up = new THREE.Vector3(0, 1, 0);
+  for (const site of SITES) for (const u of [-1, 0, 1]) {
+    const [x, y, z] = site.toWorld(u, balcony.floor + 0.3, v);
+    assert.equal(map.raycast(new THREE.Vector3(x, y, z), up), null, `something over ${u} of building ${SITES.indexOf(site)}`);
+  }
+  const { player, go, place, wait } = walker([0, balcony.floor, v]);
+  wait(1);
+  assert.ok(Math.abs(place()[1] - balcony.floor) < 0.1 && onBalcony(player.pos), `at ${place()}`);
+  const game = new Room({ code: 'TEST2', map }), p = game.join('Ana', () => {}) as ServerPlayer, { x, y, z } = player.pos;
+  let t = 0;
+  for (; t < 20 && p.hp === 100; t += TICK) { p.pos.set(x, y, z); p.onGround = true; p.idle = 0; game.tick(); }
+  assert.ok(t < 15, 'no harm on the server');
+  assert.ok(go([0, 0, SHELL.hl + 1.5], 6, true), `no way off it: ${place()}`);
+  assert.ok(!onBalcony(player.pos));
 });
 
 test('a jump costs nothing, a fall from the roof nearly everything, in the browser and on the server', () => {

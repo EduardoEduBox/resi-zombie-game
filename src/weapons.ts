@@ -3,7 +3,7 @@ import { makeArm, makeGun, makeGunSet, type GunSet } from './guns.ts';
 import type { Game, Input } from './main.ts';
 import { makeFist, poseFist, type Swing } from './knife.ts';
 import { CHAMBER, CYCLE, at, handle, type Hands } from './reload.ts';
-import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, magOf, noRounds, rightOf, secondaryOf, suppliesOf, xOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
+import { CHANGE, DOUBLE, FIRST, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, SPIN, START, WEAPONS, castCut, castShot, costOf, fireShot, landCut, magOf, noRounds, rightOf, secondaryOf, suppliesOf, wind, xOf, type Blow, type Cut, type GunKind, type HitTest, type Outcome, type Pellet, type SecondaryKind, type Shot, type SupplyKind, type WeaponKind } from './sim/weapons.ts';
 import { BALL } from './sim/ball.ts';
 import { Shells } from './shells.ts';
 import { PIN, handsFull, makeThrower, poseHands } from './throw.ts';
@@ -15,16 +15,20 @@ import { BLOOD } from './blood.ts';
 const HIP: Record<WeaponKind, Triple> = {
   knife: [0.21, -0.2, -0.4],
   pistol: [0.2, -0.2, -0.42], shotgun: [0.19, -0.2, -0.36], smg: [0.19, -0.2, -0.38], sniper: [0.19, -0.21, -0.34], rifle: [0.19, -0.2, -0.36],
+  minigun: [0.16, -0.25, -0.34],
 };
-/** And while aiming, which only guns do whose `secondary` in WEAPONS is 'aim'. */
-const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.0905, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3], rifle: [0, -0.095, -0.36] };
+/** And while aiming, which only guns do whose `secondary` in WEAPONS is 'aim'. One with barrels that turn gets part of the way there, see BRACE. */
+const SIGHT: Record<GunKind, Triple> = { pistol: [0, -0.0905, -0.4], shotgun: [0, -0.1, -0.3], smg: [0, -0.137, -0.42], sniper: [0, -0.132, -0.3], rifle: [0, -0.095, -0.36], minigun: [0.08, -0.2, -0.4] };
 
 /** How far from there a gun is held up, and turned, to be reloaded or cycled. */
 const WORK: Record<GunKind, { p: Triple; r: Triple }> = {
   pistol: { p: [-0.08, 0.1, -0.16], r: [0.3, 0.85, -0.3] }, shotgun: { p: [-0.05, 0.08, -0.06], r: [0.3, 0.3, -0.5] },
   smg: { p: [-0.08, 0.1, -0.08], r: [0.3, 0.35, -0.45] }, sniper: { p: [-0.1, 0.06, -0.2], r: [0.18, 0.25, -0.25] },
-  rifle: { p: [-0.08, 0.1, -0.1], r: [0.26, 0.35, -0.45] },
+  rifle: { p: [-0.08, 0.1, -0.1], r: [0.26, 0.35, -0.45] }, minigun: { p: [-0.02, 0.1, -0.16], r: [0.22, 0.3, -0.35] },
 };
+
+/** How far someone aims, from 0 to 1, whose barrels turn at full speed: the view comes closer and the gun is held still. */
+const BRACE = 0.45;
 
 const BROWSE = 2.5; // seconds that a chosen weapon waits for the click
 
@@ -34,7 +38,7 @@ const lerp = THREE.MathUtils.lerp;
 
 type Ammo = Record<GunKind, { mag: number; reserve: number }>;
 const newLoad = (k: GunKind) => ({ mag: WEAPONS[k].loaded, reserve: WEAPONS[k].reserve });
-const noWaits = (): Record<GunKind, number> => ({ pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 });
+const noWaits = (): Record<GunKind, number> => ({ pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0, minigun: 0 });
 const fullLoad = () => Object.fromEntries(GUNS.map((k) => [k, START.includes(k) ? newLoad(k) : { mag: 0, reserve: 0 }])) as Ammo;
 
 export class Weapons {
@@ -69,6 +73,9 @@ export class Weapons {
   burst = false;  // the pistol fires bursts, until X is pressed again
   due = 0;        // rounds of a burst still to come
   nextT = 0;      // seconds until the next one of them
+  spin = 0;       // how fast the barrels of the minigun turn, from 0 to 1
+  spinning = false; // and whether a button keeps them going
+  turned = 0;     // how far they have turned, in radians
   throwT = Infinity; // seconds since a throw began, which is over after GRENADE.rate
   secondCool = 0; // seconds until the second trigger can be pulled again
   swing: Swing | null = null; // the blow with the knife that is under way
@@ -118,6 +125,7 @@ export class Weapons {
     this.swing = null; this.rest = 0; this.tired = false;
     this.waits = noWaits(); this.burst = false; this.due = 0;
     this.game.audio.hush();
+    this.#stop();
     this.cool = 0; this.reloading = 0; this.bloom = 0; this.raise = 0; this.kick = 0; this.flashT = 0; this.work = 0; this.rack = 1; this.swayX = this.swayY = 0;
     this.latch = this.secondLatch = false;
   }
@@ -126,6 +134,12 @@ export class Weapons {
   get gun(): GunKind | null { return this.current === 'knife' ? null : this.current; }
   /** Has a telescopic sight. */
   get #scope() { return !!this.gun && !!WEAPONS[this.gun].scope; }
+  /** What is in hand has to turn its barrels before it fires. */
+  get #spins() { return !!this.gun && !!WEAPONS[this.gun].spins; }
+  /** How far the player aims without the sights: the faster the barrels turn, the further. */
+  get brace() { return this.spin * BRACE; }
+  /** What is left of their speed to whoever carries this gun, and turns its barrels. */
+  get stride() { return this.gun ? (WEAPONS[this.gun].pace ?? 1) * (this.spinning ? SPIN.pace : 1) : 1; }
   /** The right button aims what is in hand, instead of firing two shells or stabbing. */
   get aims() { return rightOf(this.gun) === 'aim'; }
   /** One click fires a burst with what is in hand. */
@@ -140,6 +154,7 @@ export class Weapons {
     if (!this.gun) return 0;
     const p = this.game.player, d = WEAPONS[this.gun];
     const move = Math.min(1, p.gait / 5) * 0.014 + (p.onGround ? 0 : 0.03);
+    if (d.spins) return (d.spread + this.bloom + move) * lerp(1, SPIN.steady, this.spin);
     return (d.spread + this.bloom + (d.pellets > 1 ? move * 0.4 : move)) * lerp(1, d.pellets > 1 ? 0.75 : d.scope ? 0.01 : 0.35, p.aim);
   }
 
@@ -159,6 +174,7 @@ export class Weapons {
     this.current = k;
     this.swing = null;
     this.game.audio.hush();
+    this.#stop();
     this.reloading = this.work = 0;
     this.rack = 1;
     this.raise = 0;
@@ -219,7 +235,7 @@ export class Weapons {
   }
   addAmmo(k: GunKind, n: number) { const a = this.ammo[k]; a.reserve = Math.min(WEAPONS[k].max, a.reserve + n); }
 
-  /** Every gun and as much of everything as can be carried, for `npm run guns`. */
+  /** Every gun and as much of everything as can be carried, for `npm run sandbox`. */
   fill() {
     for (const k of GUNS) { this.take(k); this.ammo[k] = { mag: WEAPONS[k].mag, reserve: WEAPONS[k].max }; }
     this.grenades = GRENADE.max;
@@ -270,6 +286,7 @@ export class Weapons {
     this.flashT -= dt;
     if (!input.fire && !input.stab) this.latch = false;
     if (!input.second && !input.xKey) this.secondLatch = false;
+    this.#wind(dt, input);
     if (this.gun) this.#handle(this.gun, dt, input);
     else this.#wield(dt, input);
     this.#pose(dt);
@@ -299,6 +316,19 @@ export class Weapons {
     audio.whoosh(blow);
   }
 
+  /** Either button turns the barrels, which then run out by themselves. There has to be something to fire, and both hands for it. */
+  #wind(dt: number, input: Input) {
+    const { player: p, audio } = this.game, { gun } = this;
+    this.spinning = this.#spins && p.alive && !p.roll && !p.helpless && !this.throwing && this.reloading <= 0 && this.raise >= 1 && this.ammo[gun!].mag > 0
+      && (input.fire || (input.second && !this.secondLatch));
+    this.spin = wind(this.spin, this.spinning, dt);
+    if (!this.#spins) return;
+    this.turned = (this.turned + this.spin * dt * Math.PI * 2 / (SPIN.barrels * WEAPONS[gun!].rate)) % (Math.PI * 2);
+    audio.whirl(null, this.spinning ? 'up' : this.spin > 0 ? 'down' : null, this.spin);
+  }
+  /** At once and without a sound, when the gun is put away. */
+  #stop() { this.spin = 0; this.spinning = false; this.game.audio.whirl(null, null, 0); }
+
   #handle(gun: GunKind, dt: number, input: Input) {
     const d = WEAPONS[gun], a = this.ammo[gun], p = this.game.player;
     this.rack = Math.min(1, this.rack + dt / this.pace);
@@ -326,6 +356,7 @@ export class Weapons {
     const both = right && d.secondary === 'double', click = both || !this.latch;
     if (!ready() || !(both || (input.fire && (d.auto || click)))) return;
     if (a.mag > 0 && (this.reloading <= 0 || d.shells)) {
+      if (d.spins && this.spin < 1) return;
       const two = both && a.mag >= DOUBLE.shells, shots = this.bursts ? Math.min(SALVO.shots, a.mag) : 1; // with less in the gun, whatever there is
       this.reloading = 0;
       this.game.audio.hush();
@@ -429,12 +460,14 @@ export class Weapons {
       if (result) { game.stats.hits++; this.#count(result); }
     }
 
-    fx.muzzleFlash(_muzzle, two ? 2.6 : d.pellets > 1 ? 1.7 : 1);
+    fx.muzzleFlash(_muzzle, two ? 2.6 : d.pellets > 1 ? 1.7 : 1, !d.spins || this.ammo[kind].mag % 3 === 0);
     this.flashT = 0.045;
     _dir.set(0, 0, -1).applyQuaternion(game.camera.quaternion);
-    for (let i = 0; i < (d.pellets > 1 ? 4 * rounds : 2); i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.12 + i * 0.1), { dark: 0.25, thick: 0.2, size: 0.07, grow: 0.5, life: 0.9, up: 0.25, spread: 0.04 });
+    for (let i = 0; i < (d.pellets > 1 ? 4 * rounds : d.spins ? 1 : 2); i++) game.air.puff(_p.copy(_muzzle).addScaledVector(_dir, 0.12 + i * 0.1), { dark: 0.25, thick: 0.2, size: 0.07, grow: 0.5, life: 0.9, up: 0.25, spread: 0.04 });
     // It throws the cartridge out by itself, or the pump or bolt does so a moment later.
-    if (!CYCLE[kind]) this.shells.throw(player.tp > 0.5 ? _muzzle : _p.copy(_muzzle).addScaledVector(_dir, -0.16), game.camera, false);
+    const { eject } = gun.userData;
+    if (eject) this.shells.throw(eject.getWorldPosition(_p), game.camera, false, true);
+    else if (!CYCLE[kind]) this.shells.throw(player.tp > 0.5 ? _muzzle : _p.copy(_muzzle).addScaledVector(_dir, -0.16), game.camera, false);
     else setTimeout(() => { for (let i = 0; i < rounds; i++) this.shells.throw(_p.copy(game.camera.position).addScaledVector(_dir.set(0.12, -0.1, -0.35).applyQuaternion(game.camera.quaternion), 1), game.camera, kind === 'shotgun'); }, 420 * this.pace / d.rate);
     this.bloom = Math.min(0.045, this.bloom + d.bloom);
     this.kick = Math.min(2.4, this.kick + kick);
@@ -547,7 +580,8 @@ export class Weapons {
     const state = { reload: this.stage, cycle: this.rack, work, loaded: this.ammo[gun].mag > 0 };
     for (const shape of [this.fp[gun], this.tp[gun]]) {
       handle(shape, gun, state, shape === g ? this.hands[gun] : undefined);
-      const { slide, star } = shape.userData;
+      const { slide, star, spinner } = shape.userData;
+      if (spinner) spinner.rotation.z = this.turned;
       if (gun === 'pistol') slide.position.z = Math.max(slide.position.z, Math.min(0.045, this.kick * 0.09));
       star.visible = this.flashT > 0;
       if (star.visible) { star.rotation.z = Math.random() * 3; star.scale.setScalar((d.pellets > 1 ? 1.6 : 1) * (0.8 + Math.random() * 0.5)); }

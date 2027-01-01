@@ -11,7 +11,7 @@ import type { StoryState } from './story.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 24;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 28;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -21,13 +21,13 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 const SNAPSHOT = 1, MOVE = 2;
 const HEAD = 22, PLAYER = 19, ZOMBIE = 16, MOVE_SIZE = 17;
-const POS = 256;                      // steps per metre: +-128 m fits in 16 bits
+const POS = 128;                      // steps per metre: +-256 m fits in 16 bits
 const ANGLE = 65536 / (Math.PI * 2), ROUND = ANGLE / LAPS;
 const BLINK = 5;                      // steps per second of a knockout
 const CELL = 25;                      // steps per cell of the battery, so that whole ones arrive whole
 const PHASES: WaveStatus['phase'][] = ['break', 'fight', 'over'];
 
-export interface PlayerFlags { alive: boolean; onGround: boolean; sprinting: boolean; aiming: boolean; reloading: boolean; vest: boolean; /** The flashlight is on. */ torch: boolean; weapon: WeaponKind }
+export interface PlayerFlags { alive: boolean; onGround: boolean; sprinting: boolean; aiming: boolean; reloading: boolean; vest: boolean; /** The flashlight is on. */ torch: boolean; /** A button turns the barrels of the gun in hand. */ spinning: boolean; weapon: WeaponKind }
 interface Placement { pos: Point; yaw: number; pitch: number; roll: number; rollYaw: number; rollFacing: number }
 export interface PlayerState extends PlayerFlags, Placement {
   id: number;
@@ -84,8 +84,8 @@ export interface TossMessage { t: 'toss'; o: Triple; d: Triple }
 /** The second trigger of this gun, from where and in which direction. */
 export interface SecondMessage { t: 'second'; w: GunKind; o: Triple; d: Triple }
 
-/** E was pressed, for this drawer if it was for one, or for the nearest front door. */
-export interface UseMessage { t: 'use'; n?: number; door?: boolean }
+/** E was pressed, for this drawer if it was for one, or for this door. */
+export interface UseMessage { t: 'use'; n?: number; door?: number }
 
 /** E is held to help this friend up, or no longer held (0). */
 export interface HelpMessage { t: 'help'; id: number }
@@ -113,8 +113,8 @@ export type ServerMessage =
   | { t: 'daze'; /** For how many seconds. */ s: number }
   | { t: 'mark'; head: boolean; kill: boolean; knife?: boolean }
   | { t: 'story'; s: StoryState }
-  /** Every front door that is not shut. */
-  | { t: 'doors'; list: DoorList }
+  /** What the locks of this game were drawn from, and every door that is not shut or was unlocked. */
+  | { t: 'doors'; lots: number; list: DoorList }
   | { t: 'got'; k: PickupKind | SupplyKind }
   | { t: 'ev'; at: number; ev: GameEvent[] }
   | { t: 'roster'; list: Score[]; /** ms the server's slowest step came too late. */ late: number; /** When this game began, on the server's clock: it gives the time of day. */ began: number; fog: FogEvent | null; rain: RainEvent | null };
@@ -127,8 +127,8 @@ const getPos = (v: DataView, o: number): Point => ({ x: v.getInt16(o, true) / PO
 const byte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 
 // Two bytes: the weapon has the second one to itself.
-const putFlags = (p: Partial<PlayerFlags> & { weapon: WeaponKind }) => (p.alive ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.aiming ? 8 : 0) | (p.reloading ? 16 : 0) | (p.vest ? 32 : 0) | (p.torch ? 64 : 0) | (ORDER.indexOf(p.weapon) << 8);
-const getFlags = (f: number): PlayerFlags => ({ alive: !!(f & 1), onGround: !!(f & 2), sprinting: !!(f & 4), aiming: !!(f & 8), reloading: !!(f & 16), vest: !!(f & 32), torch: !!(f & 64), weapon: ORDER[f >> 8] ?? FIRST });
+const putFlags = (p: Partial<PlayerFlags> & { weapon: WeaponKind }) => (p.alive ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.aiming ? 8 : 0) | (p.reloading ? 16 : 0) | (p.vest ? 32 : 0) | (p.torch ? 64 : 0) | (p.spinning ? 128 : 0) | (ORDER.indexOf(p.weapon) << 8);
+const getFlags = (f: number): PlayerFlags => ({ alive: !!(f & 1), onGround: !!(f & 2), sprinting: !!(f & 4), aiming: !!(f & 8), reloading: !!(f & 16), vest: !!(f & 32), torch: !!(f & 64), spinning: !!(f & 128), weapon: ORDER[f >> 8] ?? FIRST });
 
 export function encodeSnapshot({ time, phase, wave, timer, remaining, players, zombies, balls }: Snapshot) {
   const v = new DataView(new ArrayBuffer(HEAD + players.length * PLAYER + zombies.length * ZOMBIE));

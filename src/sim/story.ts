@@ -3,7 +3,7 @@ import { GATE, SITES, floorOf } from './building.ts';
 import { COURT, GENERATOR } from './court.ts';
 import { dayPart, MINUTES } from './daytime.ts';
 import { LODGE } from './entrance.ts';
-import { FLATS, FLAT_SITE, SPOTS, doorOf, enterable, flatOf, planOf, sideOf, spotOf, standAt, storeyOf } from './flats.ts';
+import { FLATS, FLAT_SITE, SPOTS, doorOf, flatOf, planOf, sideOf, spotOf, standAt, storeyOf } from './flats.ts';
 import { FOG, type Fog } from './fog.ts';
 import type { Host, HostPlayer } from './host.ts';
 import type { NavGrid } from './nav.ts';
@@ -85,15 +85,13 @@ export const GENERATOR_AT: Point = world((GENERATOR.u0 + GENERATOR.u1) / 2, (GEN
 const WORKPLACE = world(GENERATOR.u1 + 0.75, (GENERATOR.v0 + GENERATOR.v1) / 2), POST = world((LODGE.u0 + LODGE.u1) / 2 - 0.4, LODGE.v1 + 1.3);
 
 const HOME = SITES[FLAT_SITE];
-/** Those of its flats that can be entered. */
-export const MISSION_FLATS = Array.from({ length: FLATS }, (_, f) => f).filter((f) => enterable(doorOf(FLAT_SITE, f)));
+/** Its flats. Some are locked: see #hide(). */
+const MISSION_FLATS = Array.from({ length: FLATS }, (_, f) => f);
 /** Which room of a flat a point is in, or -1. */
 const roomOf = (flat: number, u: number, v: number) => (Math.sign(u) === sideOf(flat) ? planOf(flat).rooms.findIndex((r) => Math.abs(u) > r.u0 && Math.abs(u) < r.u1 && v > r.v0 && v < r.v1) : -1);
 /** Where one stands to search each drawer and cupboard. */
 export const SPOT_AT = Array.from({ length: FLATS * SPOTS }, (_, n) => {
-  const flat = flatOf(n);
-  if (!MISSION_FLATS.includes(flat)) return { x: NaN, y: NaN, z: NaN, room: -1 };
-  const [u, v] = standAt(flat, spotOf(n)), [x, y, z] = HOME.toWorld(u, floorOf(storeyOf(flat)), v);
+  const flat = flatOf(n), [u, v] = standAt(flat, spotOf(n)), [x, y, z] = HOME.toWorld(u, floorOf(storeyOf(flat)), v);
   return { x, y, z, room: roomOf(flat, u, v) };
 });
 
@@ -311,10 +309,10 @@ export class Story {
     } else host.pickups.drop(content === 'pistol' ? host.pickups.anyAmmo() : content, at.x, at.z, at.y + 0.2);
   }
 
-  /** Hides the fuses in three of the flats. */
+  /** Hides the fuses in three of the flats that are not locked in this game. */
   #hide() {
     const { state, hidden } = this, shuffled = <T>(list: T[]) => list.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
-    state.flats = shuffled(MISSION_FLATS);
+    state.flats = shuffled(MISSION_FLATS.filter((f) => !this.host.world.locked[doorOf(FLAT_SITE, f)]));
     hidden.clear();
     const spots = (flat: number) => Array.from({ length: SPOTS }, (_, i) => flat * SPOTS + i), pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
     for (const f of state.flats.slice(0, STORY.fuses)) hidden.set(pick(spots(f)), 'fuse');

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { ledgeAt } from '../src/sim/building.ts';
+import { ledgeAt, onBalcony } from '../src/sim/building.ts';
 import { Drop } from '../src/sim/fall.ts';
 import type { HostPlayer } from '../src/sim/host.ts';
 import { KNOCKOUT } from '../src/sim/knockout.ts';
-import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, magOf, noRounds, secondaryOf, suppliesOf, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { CHANGE, FIRST, GRENADE, KNIFE, SECONDARY, SPIN, START, WEAPONS, costOf, gunIn, isGunDrop, isSecondary, magOf, noRounds, secondaryOf, suppliesOf, wind, type Blow, type Cut, type GunKind, type PickupKind, type Shot, type SupplyKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { BATTERY, VEST, charge, soak } from '../src/sim/pickups.ts';
 import { carries } from '../src/sim/story.ts';
 import { clamp, type Point, type Triple } from '../src/sim/util.ts';
@@ -13,6 +13,7 @@ import type { Room } from './room.ts';
 const EYE = 1.62;
 const TOP_SPEED = 10, LEASH = 20;     // metres per second, and metres of slack after a network hiccup
 const BURST = 0.25;                   // seconds of shots or blows that may arrive bunched together
+const EARLY = 1 - 2 * BURST / SPIN.up; // how fast barrels have to turn here for a shot: word that they began may have been held up
 
 /** Sends a message; text is JSON already, and binary data a snapshot. */
 export type Send = (data: ServerMessage | string | ArrayBuffer) => void;
@@ -47,6 +48,8 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   sprinting = false;
   aiming = false;
   reloading = false;
+  spinning = false;
+  spin = 0;     // how fast the barrels of a minigun turn, from 0 to 1
   roll = 0;
   rollYaw = 0;
   rollFacing = 0;
@@ -77,7 +80,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   shots = 0;
   hits = 0;
   guns: GunKind[] = [];
-  ammo: Record<GunKind, number> = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 };
+  ammo: Record<GunKind, number> = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0, minigun: 0 };
 
   grenades = 0;
   tossCool = 0; // seconds until the next throw
@@ -95,7 +98,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
 
   newGame() {
     this.score = 0; this.kills = 0; this.heads = 0; this.downs = 0; this.shots = 0; this.hits = 0;
-    this.ammo = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0 };
+    this.ammo = { pistol: 0, shotgun: 0, smg: 0, sniper: 0, rifle: 0, minigun: 0 };
     this.guns = [...START];
     this.grenades = 0;
     this.secondary = noRounds();
@@ -129,7 +132,8 @@ export class ServerPlayer implements HostPlayer, PlayerState {
       this.weapon = FIRST;
       this.torch = false; // until the page reports it
       this.onGround = true;
-      this.sprinting = this.aiming = this.reloading = false;
+      this.sprinting = this.aiming = this.reloading = this.spinning = false;
+      this.spin = 0;
       this.rollYaw = this.rollFacing = 0;
       this.held = -1; this.dazedTo = 0;
       this.down = this.helped = this.helps = this.upT = 0;
@@ -144,6 +148,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.yaw = m.yaw; this.pitch = m.pitch; this.battery = m.battery; this.torch = m.torch && m.battery > 0;
     this.weapon = m.weapon === 'knife' || this.guns.includes(m.weapon) ? m.weapon : FIRST;
     this.onGround = m.onGround; this.sprinting = m.sprinting; this.aiming = m.aiming; this.reloading = m.reloading;
+    this.spinning = m.spinning && this.weapon !== 'knife' && !!WEAPONS[this.weapon].spins;
     const step = Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z);
     const { bounds } = this.room.world;
     if (step > this.slack || m.pos.y > bounds.max.y + 3 || m.pos.y < bounds.min.y - 9) { this.place(this.pos.clone(), 'fix'); return; }
@@ -162,7 +167,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   takeShot({ w, o, d: towards, s, seed, at, two: both }: Untrusted<ShotMessage>): (Shot & { at: number }) | null {
     if (!this.alive || this.helpless || this.roll > 0 || !isGun(w) || !this.#free(w) || !isTriple(o) || !isTriple(towards) || !isNumber(s) || !isNumber(at) || !isNumber(seed) || !Number.isInteger(seed)) return null;
     const d = WEAPONS[w], two = both === true, { rounds, rate } = costOf(w, two), { time } = this.room, ready = this.readyAt[w] ?? 0;
-    if (two && d.secondary !== 'double') return null;
+    if ((two && d.secondary !== 'double') || (d.spins && this.spin < EARLY)) return null;
     const early = d.x === 'burst' ? BURST : 0; // the rounds of a burst come faster than single ones, and pay with the pause after them
     if (this.cool < -early || time < ready - BURST || this.ammo[w] < rounds) return null;
     const origin = new THREE.Vector3(...o), dir = new THREE.Vector3(...towards);
@@ -234,7 +239,7 @@ export class ServerPlayer implements HostPlayer, PlayerState {
   seize(by: number) {
     this.held = by;
     this.roll = this.upT = 0;
-    this.onGround = this.sprinting = this.aiming = false;
+    this.onGround = this.sprinting = this.aiming = this.spinning = false;
     this.room.emit({ e: 'held', id: this.id, by });
   }
   release() {
@@ -274,15 +279,16 @@ export class ServerPlayer implements HostPlayer, PlayerState {
     this.tossCool -= TICK;
     this.secondCool -= TICK;
     this.upT = Math.max(0, this.upT - TICK);
+    this.spin = wind(this.spin, this.spinning && this.alive, TICK);
     this.vel.lerp(this.last.subVectors(this.pos, this.last).divideScalar(TICK).setY(0), 0.4);
     this.last.copy(this.pos);
     if (!this.alive) return;
     if (this.held >= 0) this.eye.copy(this.pos).setY(this.pos.y + EYE);
     this.idle += TICK;
 
-    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge. Nor is what hangs on the walls, which the page lets them fall off before this hurts.
+    // Other rooftops and the woods cannot be reached by the horde, so they are not a refuge. Nor are the balconies, and what hangs on the walls, which the page lets them fall off before this hurts.
     const { nav } = this.room.world, c = nav.index(this.pos.x, this.pos.z, this.pos.y);
-    const refuge = (!nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0) || (this.onGround && !!ledgeAt(this.pos));
+    const refuge = (!nav.playable(c) && nav.nearestOpen(this.pos.x, this.pos.z, 5, true, this.pos.y) < 0) || (this.onGround && (!!ledgeAt(this.pos) || onBalcony(this.pos)));
     this.outside = refuge && this.held < 0 ? this.outside + TICK : 0;
     if (this.outside > 5) { this.outside -= 0.5; this.damage(6, null); }
   }

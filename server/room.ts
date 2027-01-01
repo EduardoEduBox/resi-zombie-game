@@ -96,7 +96,7 @@ export class Room implements Host {
     this.players.push(player);
     send({ t: 'joined', code: this.code, you: id, pickups: this.pickups.list.map(({ kind, ...p }) => ({ ...p, k: kind })) });
     send({ t: 'story', s: this.story.state });
-    send({ t: 'doors', list: this.doors.list });
+    send({ t: 'doors', lots: this.doors.lots, list: this.doors.list });
     player.place(at, 'join');
     this.emit({ e: 'joined', name });
     this.rosterT = 0;
@@ -175,7 +175,7 @@ export class Room implements Host {
   use(player: ServerPlayer, { n, door }: Untrusted<UseMessage>) {
     if (this.over || player.helpless) return;
     player.idle = 0;
-    if (door) this.doors.use(player, LAG);
+    if (typeof door === 'number') this.doors.use(player, LAG, door);
     else this.story.use(player, LAG, typeof n === 'number' ? n : -1);
   }
 
@@ -318,7 +318,7 @@ export class Room implements Host {
     if (this.events.length) { this.#say({ t: 'ev', at: time, ev: this.events }); this.events = []; }
     this.storyT -= TICK;
     if (this.story.dirty || (this.storyT <= 0 && this.story.lively)) { this.story.dirty = false; this.storyT = STORY_EVERY; this.#say({ t: 'story', s: this.story.state }); }
-    if (this.doors.dirty) { this.doors.dirty = false; this.#say({ t: 'doors', list: this.doors.list }); }
+    if (this.doors.dirty) { this.doors.dirty = false; this.#say({ t: 'doors', lots: this.doors.lots, list: this.doors.list }); }
     this.rosterT -= TICK;
     if (this.rosterT <= 0) { this.rosterT = 1; this.#say({ t: 'roster', list: this.#roster, late: Math.round(this.late), began: this.began, fog: this.fog.event, rain: this.rain.event }); this.late = 0; }
     this.#all(encodeSnapshot({

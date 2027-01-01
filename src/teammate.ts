@@ -9,7 +9,7 @@ import { makeSurvivor, poseSurvivor, type SurvivorPose } from './survivor.ts';
 import { Posture, stanceOf } from './stance.ts';
 import { KNOCKOUT } from './sim/knockout.ts';
 import type { PlayerState } from './sim/protocol.ts';
-import { GRENADE, GUNS, KNIFE, SECONDARY, costOf, type Blow, type GunKind } from './sim/weapons.ts';
+import { GRENADE, GUNS, KNIFE, SECONDARY, SPIN, WEAPONS, costOf, wind, type Blow, type GunKind } from './sim/weapons.ts';
 import { lerp } from './sim/util.ts';
 import type { Held } from './throw.ts';
 
@@ -67,6 +67,8 @@ export class Teammate implements SurvivorPose {
   recoil = 0;
   deadT = 0;
   flashT = 0;
+  spin = 0;         // how fast the barrels of a minigun turn, from 0 to 1
+  turned = 0;       // and how far they have
   onGround = true;
   sprinting = false;
   roll = 0;
@@ -129,6 +131,11 @@ export class Teammate implements SurvivorPose {
     this.patient = s.helps ? this.game.online?.chestOf(s.helps) ?? null : null;
     this.knife.visible = s.weapon === 'knife' && this.posture.now === 'stand';
     if (this.swing && (!this.knife.visible || (this.swing.t += dt) > KNIFE[this.swing.blow].rate)) this.swing = null;
+    const { spinner } = this.guns.minigun.userData, held = s.weapon === 'minigun' && s.alive;
+    this.spin = held ? wind(this.spin, s.spinning, dt) : 0;
+    this.turned = (this.turned + this.spin * dt * Math.PI * 2 / (SPIN.barrels * WEAPONS.minigun.rate)) % (Math.PI * 2);
+    spinner!.rotation.z = this.turned;
+    this.game.audio.whirl(this.id, held && s.spinning ? 'up' : this.spin > 0 ? 'down' : null, this.spin, this.pos);
     for (const k of GUNS) { this.guns[k].visible = k === s.weapon; this.guns[k].userData.star.visible = this.flashT > 0; }
     if (!limp) { if (this.doll) { this.doll.dispose(); this.posture.reset(); } this.doll = undefined; }
     else if (died) this.doll = this.game.ragdolls.add(this.rig, { vel: this.vel.clampLength(0, FASTEST) }, this.gunMount);
@@ -172,5 +179,5 @@ export class Teammate implements SurvivorPose {
     this.tag.material.map?.dispose();
     this.tag.material.dispose();
   }
-  dispose() { this.#dropTag(); this.doll?.freeze(); this.rig.dispose(); }
+  dispose() { this.game.audio.whirl(this.id, null, 0); this.#dropTag(); this.doll?.freeze(); this.rig.dispose(); }
 }

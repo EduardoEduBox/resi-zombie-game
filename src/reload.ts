@@ -65,6 +65,14 @@ export const RELOAD: Record<GunKind, Motion> = {
     slide: [[0.7, 0], [0.82, 1], [0.86, 0]],
     clicks: [[0.13, 1000, 0.22, 'magOut'], [0.54, 1400, 0.24, 'magIn'], [0.8, 1200, 0.2, 'pull'], [0.86, 2000, 0.26, 'release']],
   },
+  // Slow: the drum hangs below at the right, so the hand goes under the gun for it. Then the lever at the left pulls the belt in.
+  minigun: {
+    left: [[0, 'rest'], [0.1, 'mag'], [0.6, 'mag'], [0.74, 'slide'], [0.87, 'slide'], [0.98, 'rest']],
+    mag: [[0.13, HOME], [0.22, [0, -0.1, 0.01]], [0.34, [-0.16, -0.46, 0.06]], [0.39, [-0.16, -0.46, 0.06]], [0.5, [0, -0.1, 0.01]], [0.58, HOME]],
+    swap: 0.36,
+    slide: [[0.75, 0], [0.86, 1], [0.89, 0]],
+    clicks: [[0.14, 800, 0.26, 'magOut'], [0.57, 1000, 0.3, 'magIn'], [0.63, 1500, 0.2, 'magIn'], [0.84, 1000, 0.24, 'pull'], [0.89, 1700, 0.3, 'release']],
+  },
   // The bolt stays open while the magazine is changed.
   sniper: {
     right: [[0, 'rest'], [0.09, 'slide'], [0.25, 'slide'], [0.33, 'rest'], [0.72, 'rest'], [0.8, 'slide'], [0.94, 'slide'], [1, 'rest']],
@@ -96,7 +104,7 @@ export const CYCLE: Partial<Record<GunKind, Motion>> = {
 export const CHAMBER = 0.25;
 
 /** How far the slide, pump or bolt travels. */
-const TRAVEL: Record<GunKind, number> = { pistol: 0.07, shotgun: 0.14, smg: 0.08, sniper: 0.09, rifle: 0.12 };
+const TRAVEL: Record<GunKind, number> = { pistol: 0.07, shotgun: 0.14, smg: 0.08, sniper: 0.09, rifle: 0.12, minigun: 0.07 };
 /** The bolt turns around its own axis, this high in the gun. */
 const BOLT = 0.065, TURN = 1.05;
 
@@ -111,6 +119,7 @@ const GRIPS: Record<GunKind, { mag: Grip; slide: Grip; right?: Triple }> = {
   smg: { mag: { p: [-0.01, -0.19, -0.165] }, slide: { p: [-0.065, 0.1, -0.3] } },
   sniper: { mag: { p: [-0.01, -0.09, -0.14] }, slide: { p: [0.085, 0.035, 0.02] } },
   rifle: { mag: { p: [-0.01, -0.12, -0.125] }, slide: { p: [-0.075, 0.045, -0.183] } },
+  minigun: { right: [0, 0.005, 0.055], mag: { p: [0.03, -0.27, -0.147] }, slide: { p: [-0.165, -0.13, -0.268] } },
 };
 /** Seen from the eye, below the edge of the picture. */
 const SHOULDER = { left: [-0.24, -0.5, 0.05], right: [0.32, -0.5, 0.1] } satisfies Record<string, Triple>;

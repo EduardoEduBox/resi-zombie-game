@@ -1,9 +1,9 @@
 import type * as THREE from 'three';
-import { BAND, ROWS, STRIPE, TALL, panesIn, side, sideWindows, type SideWindow } from './facade.ts';
+import { ROWS, STRIPE, side, sideWindows, type SideWindow } from './facade.ts';
 import { tube } from './entrance.ts';
 import { Faces, madeOf, type Space } from './lowpoly.ts';
-import { LEDGE, LEDGES, SHELL, TOWER, type Ledge } from './sim/building.ts';
-import { FLATS, doorOf, enterable } from './sim/flats.ts';
+import { BAND, LEDGE, LEDGES, SHELL, TOWER, type Ledge } from './sim/building.ts';
+import { FLATS, doorOf, unbarred } from './sim/flats.ts';
 import { seeded, type Triple } from './sim/util.ts';
 
 // What the people who live there have put on the outside of the buildings, after photos: awnings, bars in front of windows,
@@ -12,7 +12,6 @@ import { seeded, type Triple } from './sim/util.ts';
 
 const CLOTHS = [['#5d6064', '#54575b'], ['#5d6064', '#686b6f'], ['#2f5f9b', '#2a568d'], ['#3d6b4c', '#376245'], ['#8d8a83', '#7f7c76'], ['#a49b8b', '#6d6a66'], ['#7a3f3a', '#6d3833']];
 const BARS = ['#e2dfd8', '#e2dfd8', '#d2cec5', '#55585a', '#7c6a58'], SLAB = '#9a9287', SLAB_LOW = '#7f786f', UNIT = '#dcd9d1', UNIT_OLD = '#c4bda9', DARK = '#33363a', GRILL = '#8f918f', AERIAL = '#9b9ea0', CORD = '#2a2a2a';
-const PANES = ['#232627', '#2a2f31', '#4c5352', '#333c3e', '#1d2326'], VEILS = ['#aaa081', '#8f8a7c', '#6f7a80', '#86695c', '#a8a59c', '#59604f'];
 const ZINC = ['#8e9394', '#7c8182'], RUST = '#7a5138', FRAME = '#6a6f72', WORN = '#c79a2b';
 const POT = '#a9623f', LEAF = ['#4f7a36', '#3e6a33', '#6b8d3d'], BLOOM = ['#d64f6d', '#e8d9c8', '#d9a531'], LINEN = ['#c9c4bb', '#8fa3b5', '#b56a62', '#d8c78f', '#6c7f6a'];
 
@@ -29,15 +28,21 @@ function awning(out: Faces, m: Space, a: number, top: number, wide: number, rand
   for (const i of [0, n]) for (let j = 0; j < k; j++) out.tri(m(a - w / 2 + (i * w) / n, y0, 0.1), at(i, j), at(i, j + 1), d, 0.8);
 }
 /** Bars that stand out from the wall like a cage. */
-function bars(out: Faces, m: Space, a: number, y: number, wide: number, random: () => number) {
-  const color = BARS[Math.floor(random() * BARS.length)], w = wide + 0.12, lo = y - TALL / 2 - 0.06, hi = y + TALL / 2 + 0.04, d = 0.2 + (random() < 0.4 ? 0.16 : 0), n = Math.round(w / 0.135), t = 0.011, l = a - w / 2;
+function bars(out: Faces, m: Space, a: number, y: number, wide: number, tall: number, random: () => number) {
+  const color = BARS[Math.floor(random() * BARS.length)], w = wide + 0.12, lo = y - tall / 2 - 0.06, hi = y + tall / 2 + 0.04, d = 0.2 + (random() < 0.4 ? 0.16 : 0), n = Math.round(w / 0.135), t = 0.011, l = a - w / 2;
   for (let i = 0; i <= n; i++) { const x = l + (i * w) / n; out.plate(m, x - t, x + t, lo, hi, d, color, 0.94 + (i % 2) * 0.08); }
-  for (const h of [lo, y - TALL * 0.2, y + TALL * 0.2, hi]) { out.plate(m, l - t, l + w + t, h - 0.013, h + 0.013, d + 0.006, color); for (const x of [l, l + w]) out.quad(m(x, h - 0.013, 0), m(x, h - 0.013, d), m(x, h + 0.013, d), m(x, h + 0.013, 0), color, 0.8); }
+  for (const h of [lo, y - tall * 0.2, y + tall * 0.2, hi]) { out.plate(m, l - t, l + w + t, h - 0.013, h + 0.013, d + 0.006, color); for (const x of [l, l + w]) out.quad(m(x, h - 0.013, 0), m(x, h - 0.013, d), m(x, h + 0.013, d), m(x, h + 0.013, 0), color, 0.8); }
+}
+/** Upright bars right in front of the small windows of kitchens and bathrooms, which all have them. */
+function grating(out: Faces, { m, a, y, w, tall }: SideWindow, color: string, rail: boolean) {
+  const n = Math.round(w / 0.14), lo = y - tall / 2 - 0.05, hi = y + tall / 2 + 0.05, d = 0.06;
+  for (let i = 0; i < n; i++) { const x = a - w / 2 + ((i + 0.5) * w) / n; out.plate(m, x - 0.009, x + 0.009, lo, hi, d, color, 0.94 + (i % 2) * 0.08); }
+  for (const h of rail ? [lo + 0.03, y, hi - 0.03] : [lo + 0.03, hi - 0.03]) out.plate(m, a - w / 2 - 0.02, a + w / 2 + 0.02, h - 0.009, h + 0.009, d - 0.004, color);
 }
 /** Bars in front of a window, with a rack below them where washing hangs. */
-function drying(out: Faces, m: Space, a: number, y: number, wide: number, random: () => number) {
-  const w = wide / 2, c = BARS[0], low = y - TALL / 2 - 0.14, folds = 7, l = w * (1.2 + random() * 0.7), from = a - w + random() * (2 * w - l), cloth = LINEN[Math.floor(random() * LINEN.length)];
-  for (let i = 0; i < 6; i++) { const h = y - 0.52 + i * 0.19; out.box(m, a - w, a + w, h, h + 0.04, 0.16, 0.19, c); }
+function drying(out: Faces, m: Space, a: number, y: number, wide: number, tall: number, random: () => number) {
+  const w = wide / 2, c = BARS[0], low = y - tall / 2 - 0.14, folds = 7, l = w * (1.2 + random() * 0.7), from = a - w + random() * (2 * w - l), cloth = LINEN[Math.floor(random() * LINEN.length)];
+  for (let i = 0; i < 6; i++) { const h = y - tall * 0.42 + i * tall * 0.155; out.box(m, a - w, a + w, h, h + 0.04, 0.16, 0.19, c); }
   out.box(m, a - w - 0.03, a + w + 0.03, low, low + 0.05, 0.16, 0.26, c);
   for (let i = 0; i < folds; i++) { const x = from + (i * l) / folds, [d0, d1] = i % 2 ? [0.28, 0.18] : [0.18, 0.28]; out.quad(m(x, low - 1, d0), m(x + l / folds, low - 1, d1), m(x + l / folds, low, d1), m(x, low, d0), cloth, i % 2 ? 0.86 : 1); }
 }
@@ -111,32 +116,24 @@ function dish(out: Faces, u: number, y: number, v: number, random: () => number)
   for (let i = 0; i < n; i++) out.tri(at(i, 1), at(i + 1, 1), at(0, 0), '#c9c7c1', 0.86 + (i % 3) * 0.07);
 }
 
-/** What one sees in a window that nobody looks out of: dark glass, or a curtain behind it that may be half drawn. */
-function panes(out: Faces, w: SideWindow, random: () => number) {
-  const dark = PANES[Math.floor(random() * PANES.length)], veil = VEILS[Math.floor(random() * VEILS.length)], closed = random() < 0.45 ? random() * 1.3 : 0, left = random() < 0.5, list = panesIn(w);
-  list.forEach(([a, b, lo, hi], i) => { const share = Math.min(1, Math.max(0, closed * list.length - (left ? i : list.length - 1 - i))), cut = left ? a + (b - a) * share : b - (b - a) * share; if (share < 0.02 || share > 0.98) { out.plate(w.m, a, b, lo, hi, 0.05, share > 0.5 ? veil : dark); return; } out.plate(w.m, a, cut, lo, hi, 0.05, left ? veil : dark); out.plate(w.m, cut, b, lo, hi, 0.05, left ? dark : veil); });
-}
-
-const made = <T>(build: () => T) => madeOf('concrete', { glass: [...PANES, ...VEILS], cloth: [...CLOTHS.flat(), ...LINEN], paint: [...BARS, UNIT, UNIT_OLD, POT, DARK, WORN, '#c9c7c1'], metal: [GRILL, AERIAL, FRAME, RUST, ...ZINC], rubber: [CORD], leaf: [...LEAF, ...BLOOM] }, build);
-/** What is on this building, in its axes. open: the panes of the flats one can enter, by their number on it, with their first corner and how many. */
-export function fittings(index: number): { shape: THREE.BufferGeometry; open: Map<number, [from: number, count: number]> } {
+const made = <T>(build: () => T) => madeOf('concrete', { cloth: [...CLOTHS.flat(), ...LINEN], paint: [...BARS, UNIT, UNIT_OLD, POT, DARK, WORN, '#c9c7c1'], metal: [GRILL, AERIAL, FRAME, RUST, ...ZINC], rubber: [CORD], leaf: [...LEAF, ...BLOOM] }, build);
+/** What is on this building, in its axes. */
+export function fittings(index: number): THREE.BufferGeometry {
   return made(() => {
-    const random = seeded(4001 + index * 77), out = new Faces(), { hw, recessDepth, roof, hl } = SHELL, wealth = 0.5 + random() * 0.8, fear = 0.12 + random() * 0.5, open = new Map<number, [number, number]>();
-    for (let flat = 0; flat < FLATS; flat++) {
-      const from = out.pos.length / 3;
-      for (const w of [1, -1].flatMap(sideWindows)) if (w.flat === flat) panes(out, w, random);
-      if (enterable(doorOf(index, flat))) open.set(flat, [from, out.pos.length / 3 - from]);
-    }
+    const random = seeded(4001 + index * 77), small = seeded(9001 + index * 77), out = new Faces(), { hw, recessDepth, roof, hl } = SHELL, wealth = 0.5 + random() * 0.8, fear = 0.12 + random() * 0.5;
+    for (let flat = 0; flat < FLATS; flat++) for (const w of [1, -1].flatMap(sideWindows)) if (w.flat === flat) for (let r = w.slot ? small : random, i = (r(), r(), r() < 0.45) ? 2 : 1; i > 0; i--) r(); // lots for curtains there once were: without them everything below would look different, and it is approved
     for (const s of [1, -1]) {
       const w = side(s, hw), inside = side(s, hw - recessDepth);
-      for (const { m, a, y, w: wide, row, deep, flat } of sideWindows(s)) {
-        const lived = enterable(doorOf(index, flat)), dries = !lived && deep && row > 0 && random() < 0.3; // one looks out of these windows, so nothing is in front of them
-        if (dries) drying(out, m, a, y, wide, random);
-        else if (!lived && random() < (row === 0 ? 0.88 : fear)) bars(out, m, a, y, wide, random);
+      for (const w of sideWindows(s)) {
+        const { m, a, y, w: wide, tall, row, deep, flat } = w;
+        if (w.slot) { grating(out, w, BARS[Math.floor(small() * BARS.length)], small() < 0.4); continue; }
+        const bare = unbarred(doorOf(index, flat)), dries = !bare && deep && row > 0 && random() < 0.3;
+        if (dries) drying(out, m, a, y, wide, tall, random);
+        else if (!bare && random() < (row === 0 ? 0.88 : fear)) bars(out, m, a, y, wide, tall, random);
         const over = LEDGES[index].some((l) => l.s === s && l.row === row && !deep && Math.abs(-s * l.v - a) < 1) ? 1 : random();
-        if (over < 0.3 * wealth) awning(out, m, a, y + TALL / 2, wide, random);
-        else if (over < 0.3 * wealth + 0.1) out.box(m, a - wide / 2 - 0.15, a + wide / 2 + 0.15, y + TALL / 2 + 0.06, y + TALL / 2 + 0.13, 0, 0.5 + random() * 0.2, { s: SLAB_LOW, t: SLAB });
-        if (random() < 0.12) for (let i = 0; i < 1 + random() * 2; i++) plant(out, m, a - wide * 0.3 + i * 0.3, y - TALL / 2, 0.1, random);
+        if (over < 0.3 * wealth) awning(out, m, a, y + tall / 2, wide, random);
+        else if (over < 0.3 * wealth + 0.1) out.box(m, a - wide / 2 - 0.15, a + wide / 2 + 0.15, y + tall / 2 + 0.06, y + tall / 2 + 0.13, 0, 0.5 + random() * 0.2, { s: SLAB_LOW, t: SLAB });
+        if (random() < 0.12) for (let i = 0; i < 1 + random() * 2; i++) plant(out, m, a - wide * 0.3 + i * 0.3, y - tall / 2, 0.1, random);
       }
       // A column of boxes on each red stripe, not all at the same height.
       for (const a of [-STRIPE.at, STRIPE.at]) { const x = a + (random() - 0.5) * 1.7; for (const y of ROWS) { const h = y - 0.35 + (random() - 0.5) * 0.5; if (random() < 0.45 + wealth * 0.35 && !LEDGES[index].some((l) => l.s === s && Math.abs(-s * l.v - a) < 1 && l.y > h - 0.2 && l.y - l.h < h + 1.2)) cooler(out, w, x + (random() - 0.5) * 0.24, h, random); } }
@@ -153,6 +150,6 @@ export function fittings(index: number): { shape: THREE.BufferGeometry; open: Ma
     }
     const { half, back, front } = TOWER;
     for (let i = 0; i < 2 + random() * 3; i++) { const u = (random() < 0.5 ? -1 : 1) * (half + 1.2 + random() * 3), v = (random() < 0.5 ? back - 0.6 - random() * 2 : front + 1.2 + random() * 2.4); if (Math.abs(v) < hl - 1) (random() < 0.7 ? aerial : dish)(out, u, roof, v, random); }
-    return { shape: out.geometry(), open };
+    return out.geometry();
   });
 }

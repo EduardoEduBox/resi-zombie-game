@@ -5,7 +5,7 @@ spread and so on, with units in `WeaponDef`), `KNIFE`, `ORDER` and `SUPPLIES`. `
 input, reloading, and the weapon on screen. `src/reload.ts` moves the parts of a gun and the hands, `src/knife.ts`
 has the looks and the motion of the knife.
 
-The weapons are `knife`, `pistol`, `shotgun`, `smg`, `sniper` and `rifle` (`ORDER`). A `GunKind` is one that
+The weapons are `knife`, `pistol`, `shotgun`, `smg`, `sniper`, `rifle` and `minigun` (`ORDER`). A `GunKind` is one that
 takes ammo (`GUNS`), a `WeaponKind` also the knife. A game starts with the knife and the guns in `START`, which is the
 pistol, and that is in hand (`FIRST`). The others have to be found, see below. `mag` is what a magazine holds; `loaded` and
 `reserve` are what a gun comes with, at the start or when it is found. A `mag` of 0 could never be reloaded.
@@ -13,7 +13,7 @@ pistol, and that is in hand (`FIRST`). The others have to be found, see below. `
 ## Changing weapon
 
 The weapons are at the bottom of the screen (`#slots`), always there: one slot for each weapon in `ORDER`, and its number key,
-1 to 6: knife, pistol, shotgun, SMG, sniper and rifle. Every slot shows the rounds left for its gun, and a padlock over the ones
+1 to 7: knife, pistol, shotgun, SMG, sniper, rifle and minigun. Every slot shows the rounds left for its gun, and a padlock over the ones
 not found yet. The one in hand is lit. A touch screen has the same bar, with buttons instead of keys.
 
 - A slot whose gun is not found yet is faded. Its number key only says that the player has no such gun.
@@ -73,10 +73,11 @@ and only a gun with `'aim'` aims; `SIGHT` in `src/weapons.ts` still says where e
 | --- | --- | --- |
 | `secondary: 'aim'` | pistol, SMG, rifle, sniper | aims along the sights |
 | `secondary: 'double'` | shotgun | fires two shells at once (`DOUBLE`) |
+| `secondary: 'spin'` | minigun | turns [the barrels](#the-minigun) without firing |
 | `x: 'burst'` | pistol | turns bursts on or off (`SALVO`). While they are on, one left click fires several rounds |
 | `x: 'launcher'` | SMG | pulls [the second trigger](#the-second-trigger) |
 
-`'burst'` and `'double'` are a `FireMode`. They fire the rounds the gun has anyway, so they need no drops. The right button is
+`'burst'`, `'double'` and `'spin'` are a `FireMode`. They fire the rounds the gun has anyway, so they need no drops. The right button is
 `input.second` and X is `input.xKey`; a touch screen has a button for each.
 
 - A burst is no faster than single shots in the long run: the pause after it is as long as its rounds would have taken one by one.
@@ -86,6 +87,29 @@ and only a gun with `'aim'` aims; `SIGHT` in `src/weapons.ts` still says where e
 - Two shells are one shot with twice the pellets, each as strong as ever. `costOf` says what a shot takes. With one shell in the gun it is a normal shot.
 - Online, bursts are single `shot`s, and `takeShot` lets the pistol run `BURST` seconds further ahead of its pace. Two shells are one `shot`
   with `two`, which the server only takes from a gun with `'double'` that has both.
+
+## The minigun
+
+A gun with `spins` in `WEAPONS` only fires once its barrels turn at full speed. `SPIN` has the times, and `wind` is the one rule for
+how fast they turn (`Weapons.spin`, from 0 to 1), for the player, the server and the guns of teammates.
+
+- Either button turns them. The left one fires as soon as they are fast enough, the right one only keeps them ready, so that the left
+  one then fires at once. On a touch screen the aim button turns that on and off.
+- Whoever lets go loses it again over `SPIN.down`, and does not begin anew when pressing once more before that. Reloading, rolling, throwing a
+  grenade and being caught let go as well; putting the gun away stops them at once.
+- The spread closes with the speed, down to `SPIN.steady`, and the view comes a little closer (`BRACE` in `src/weapons.ts`). It is not
+  aiming (`Weapons.aiming`), so the crosshair stays.
+- `pace` in `WEAPONS` is what is left of the speed of whoever has the gun in hand, and `SPIN.pace` slows them further while the barrels turn
+  (`Weapons.stride`). Any gun can have a `pace`.
+- It is as strong as the rifle because both read `FULL_SIZE`.
+- It hardly ever turns up: `RARE` has its share of all the guns that do, from zombies and on the map, also when it is the only one still missing.
+- It comes with all it can hold, so ammo for it is only of use after some shots.
+- In `src/guns.ts` the barrels are a part of their own, `spinner`, built around the z axis, and `axis` is how high that lies. `eject` is
+  where the cartridges fall out. It has about 2100 triangles, 600 of them in the barrels.
+- `Audio.whirl` follows the barrels at every frame: it begins the sound of the start or the end where the speed is at that moment, and plays it once.
+  Nothing goes on while they turn at full speed. A shot fades out the one before it, so that only the last one rings out.
+- Online the page sends `spinning` with every move. The server turns barrels of its own by it (`ServerPlayer.spin`) and refuses shots from a gun that
+  has not turned for long enough, with the same allowance as for bunched shots.
 
 ## The second trigger
 
@@ -135,7 +159,7 @@ Zombies rarely leave a gun behind (`gun-shotgun` and so on, a `GunDrop`; the bar
 - `arms` in `TYPES` (`src/sim/types.ts`) is how likely each zombie is to do so. **It has to grow with the strength of the
   zombie**, going by `score`; a test checks that.
 - `Pickups.anyGun` picks one that someone in the game still lacks and that is not on the ground already. When everyone
-  has all of them, no more are dropped.
+  has all of them, no more are dropped. Those in `RARE` have a small share of their own, see [the minigun](#the-minigun).
 - Whoever has a gun leaves another one of its kind for the others. `lifeOf` gives guns more time than other drops.
 - `guns` is what a player has: in `Weapons` in the browser, in `ServerPlayer` on the server. They are kept after coming back
   from being down, and gone after a new game.
@@ -158,7 +182,7 @@ The browser counts magazine and reserve separately. The server counts only the t
 ## Lying on the map
 
 Apart from what zombies leave behind, supplies lie around on the map, now and then a gun (`Pickups.spread`, `#anyFind`
-for how often each kind turns up). Both hosts call it; not in `npm run map`, `guns` or `bull`.
+for how often each kind turns up). Both hosts call it; not in `npm run sandbox`.
 
 - `SPREAD` in `src/sim/loot.ts` has how many lie around a player, how soon another turns up and how far is too far.
 - They turn up anywhere one can walk to from the car park without climbing or jumping down, also in the halls
@@ -210,13 +234,13 @@ The flashlight (F) takes from its battery while it is on, and goes out when that
   the battery to tell whether a drop is wanted, and passes the light on to everyone in the snapshot (`torch`).
 - `src/torches.ts` draws the flashlights of teammates: a lamp on the chest, its beam in the dark, and real light for the nearest few,
   whose number depends on the graphics (`LIGHTS`). They have no shadow, so the light ends a little behind the wall it points at.
-- `npm run map` and `npm run guns` use up nothing, as no zombies are there to drop any.
+- It uses up nothing while the map is explored or in `npm run sandbox`.
 
 ## Trying weapons
 
-`npm run guns` starts a single player game without zombies, with every gun, full magazines, as much in reserve as can be
+`npm run sandbox` starts a single player game without waves, with every gun, full magazines, as much in reserve as can be
 carried, all grenades and all rounds for the second triggers. Ammo is used up as usual, and Enter fills everything again (`Weapons.fill`). A gun in `GUNS` is
-there by itself. Rooms on the server are not affected, and it only exists during development (`gunsOnly` in `src/main.ts`).
+there by itself. T to P call zombies to shoot at, and C freezes them, see [README.md](../README.md#the-sandbox).
 
 ## Adding a gun
 
@@ -224,9 +248,9 @@ The type checker finds the places marked with ✓ once `GunKind` has the new nam
 
 1. `src/sim/weapons.ts`: `GunKind`, `WEAPONS` ✓ (with its `secondary` and `x`), `SUPPLIES` ✓, `ROUNDS` ✓, and the end of `GUNS`, which
    the type checker does **not** notice. `GUNS` decides, through `ORDER`, the slots of the bar. Also `FOUND` if zombies drop it,
-   or `START` (and out of `FoundKind`) if everyone has it.
+   or `START` (and out of `FoundKind`) if everyone has it, and `RARE` if it should hardly ever turn up.
 2. `src/sim/protocol.ts`: raise `PROTOCOL`. The weapon is sent as its place in `ORDER`, in a byte of its own.
-3. `src/sim/weapons.ts`: its place in `ORDER` is its number key and slot. `src/main.ts`: `[1-6]` in the key handler. `index.html`: the list of controls.
+3. `src/sim/weapons.ts`: its place in `ORDER` is its number key and slot. `src/main.ts`: `[1-7]` in the key handler. `src/style.css`: the width of `#slots li`, also on a touch screen, where the bar has no room to grow. `index.html`: the list of controls.
 4. `src/guns.ts`: its shape in `PARTS` ✓, about as detailed as the others: 1000 to 1500 triangles. `slab` cuts a flat piece along its
    outline from the side, `hull` draws a cross-section out along the gun. The eye gets inside while aiming, so whatever is that far back
    is in pieces, each with an end to look at. `src/weapons.ts`: `HIP` ✓, `SIGHT` ✓ and `WORK` ✓.
@@ -235,7 +259,7 @@ The type checker finds the places marked with ✓ once `GunKind` has the new nam
 5. `src/pickups.ts`: the model ✓ and `RING` ✓ of its ammo, and of the gun itself if it has to be found.
 6. `src/feed.ts`: its icon in `ICONS` ✓.
 7. `src/audio.ts`: `SHOTS` ✓, `SHOT_VOLUME` ✓ and the sound in `shot` ✓ for when a recording is missing.
-   Recordings are `.wav` files in `src/sons/`, found by the start of their name; note where they came from
+   Recordings of shots are `.wav` files in `src/sons/`, found by the start of their name; note where they came from
    in `src/sons/LEIA-ME.md`. The noises of a reload are in `src/sons/efeitos/`, one per `Part` in `src/reload.ts`; `HEAVY` makes them deeper.
 8. `server/player.ts`: `ammo` ✓, in two places.
 9. Ammo from bosses is shared among all weapons, so check that boss waves still give enough.

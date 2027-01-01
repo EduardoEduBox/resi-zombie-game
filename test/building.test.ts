@@ -6,6 +6,7 @@ import { Room } from '../server/room.ts';
 import { OPENINGS, PLAN, SHELL, SITES, TOWER, WINDOWS, floorOf, riseOf } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { FLAT_SITE } from '../src/sim/flats.ts';
+import { CAR_SIZE } from '../src/sim/land.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
 import type { Triple } from '../src/sim/util.ts';
@@ -34,7 +35,7 @@ WAY.push([0, floorOf(attic), TOWER.inner - 0.6]);
 /** The player of the browser, moved by its own rules through the real map, without a browser. */
 function walker(at: Triple, { y: ground, toLocal, toWorld } = SITE) {
   const none = () => {};
-  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { fell: none, step: none, hurt: none } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0, brace: 0, stride: 1 }, hud: { warn: none, hurt: none }, audio: { fell: none, step: none, hurt: none } };
   const player = new Player(game), [x, y, z] = toWorld(...at);
   player.pos.set(x, y + 0.02, z);
   player.safe.copy(player.pos);
@@ -73,7 +74,7 @@ test('nobody gets through the walls, floors and ceilings', () => {
       if (v > SHELL.hl + 0.4 || (y > SHELL.roof - 0.1 && v > TOWER.inner)) break; // out in the street or on the roof
       const where = `from ${i}, direction ${a}: ${[u, y, v].map((n) => n.toFixed(2))}`;
       assert.ok(y > -0.4 && y < TOWER.ceiling, `height ${where}`);
-      if (out) assert.ok(y < 2 && (v > SHELL.hl || Math.abs(u) < SHELL.slot), `outside ${where}`);
+      if (out) assert.ok(y < floorOf(0) + 1.9 && (v > SHELL.hl || Math.abs(u) < SHELL.slot), `outside ${where}`);
       else assert.ok(Math.abs(u) < w - 0.3 && v > back + 0.3, `inside ${where}`);
     }
   }
@@ -91,7 +92,8 @@ test('no head touches a ceiling in a jump, and outside one still gets onto a car
     const top = leap([u, floorOf(k), PLAN.stairs + 1.5], over);
     assert.ok(top > 0.5 && top + TALL < PLAN.room - 0.1, `${top.toFixed(2)} m off the floor of storey ${k}`);
   }
-  assert.ok(leap(STREET, {}) > 1.4);
+  const free = leap(STREET, {});
+  assert.ok(free > CAR_SIZE.pickup.body && free < 1.2, `${free.toFixed(2)} m in the open`);
 });
 
 test('from inside one sees out only through the gate and the windows', () => {
@@ -154,7 +156,7 @@ test('every kind of zombie that fits climbs the stairs, comes down again, and go
 test('every block has the letter it has in the real condo', () => {
   // As on the picture from the air: rows from north to south, each from the car park outwards.
   const rows = (west: boolean) => SITES.filter((s) => s.x < 0 === west).map((s) => s.name).join('');
-  assert.equal(rows(false), 'LMGDNHEOIFPJQ');
+  assert.equal(rows(false), 'LMGDNHEOIFPJQBCA'); // the last three stand up the hill
   assert.equal(rows(true), 'RUZVWSXTY');
   assert.equal(SITES[FLAT_SITE].name, 'V'); // next to the sports court
 });

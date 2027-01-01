@@ -20,7 +20,7 @@ export const BULL = {
    * Under it, where its hooves hurt even whoever jumps. back and front: from its middle along its body; half: to either
    * side; high: above its feet; every: seconds between two kicks; knock: throws them out from under it.
    */
-  under: { back: 3, front: 2.8, half: 1.1, high: 2.5, damage: 20, every: 0.8, knock: 9 },
+  under: { back: 3, front: 2.4, half: 1.1, high: 2.5, damage: 20, every: 0.8, knock: 9 },
   /** The charge against a building with players in it. from: how close to its walls; runUp: the way it needs between them and its middle. */
   ram: { from: 11, runUp: 9, damage: 28 },
 };

@@ -8,7 +8,7 @@ One Node.js process with up to `MAX_ROOMS` rooms of 16 players. Hosting is in
 | The server | The player's browser |
 | --- | --- |
 | Zombies, waves, damage, health, drops, scores | Its own movement and view |
-| Whether a shot or a blow was allowed and what it hit | Magazine, reloading, energy and the flashlight with its battery |
+| Whether a shot or a blow was allowed and what it hit | Magazine, reloading, energy, the button that turns the barrels of a minigun, and the flashlight with its battery |
 
 - **Nobody can pause or skip the countdown.** This is a requirement. No message for it exists, and a test
   makes sure that unknown messages do nothing. Esc only opens a menu while the game goes on.
@@ -80,8 +80,8 @@ Players send `use` with what they mean, and `offerFor` checks it. Someone who jo
 
 ## Doors
 
-`Doors` in `src/sim/doors.ts` runs on the server. A player sends `use` with `door`, the server finds the door that is close enough and sends `doors`: every
-one that is not shut. How a door is beaten down comes as the events `door` and `bang`.
+`Doors` in `src/sim/doors.ts` runs on the server. A player sends `use` with the number of a `door`, the server checks that it is close enough and not locked, and sends `doors`: every
+one that is not shut or was unlocked, and `lots`, the number from which both sides work out which doors are locked in this game. How a door is beaten down comes as the events `door` and `bang`.
 
 ## Fog
 

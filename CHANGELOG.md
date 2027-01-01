@@ -7,8 +7,42 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.44.0
+
+- The condo is complete: the blocks A, B and C stand on the hill behind the terrace. Their halls, flats and roofs can be entered like those of all others.
+- Two ways lead up there, as in reality: the stairs of stone without a rail, and the ramp of concrete along the wall.
+- On the hill are the big old water tower on its four legs, garages, parked cars, and plenty of scrub, tall grass and trees.
+- The old gate of the condo, two leaves of rusty metal, stands at the end of the old road. It is locked, and nobody gets through.
+- The wall now goes all the way around the hill. Zombies come from up there too, and street lamps light it at night.
+- Walking down a long slope is smooth, and no longer counts as a fall.
+
+## 0.43.0
+
+- A new weapon, the minigun, under 7: six barrels, 200 rounds in its drum and 200 more, each as strong as one of the rifle, at about 20 a second.
+- It does not fire at once. Hold the left button for two seconds while the barrels begin to turn and the crosshair closes, and let go to lose it again. The right button turns them without a shot, and the left one then fires right away.
+- Whoever carries it walks and runs more slowly, and slower still while the barrels turn.
+- It hardly ever turns up: most games end without anyone finding it.
+
+## 0.42.0
+
+- Which flats are locked is drawn anew in every game, in every block: one to three on each storey are open. Locked ones have a grille in front of the door, and they are real flats now, with their rooms behind the windows. So one no longer tells from outside which flats are open.
+- Both bedrooms and the bathroom of every flat have doors. They open and shut with E, stop looks and shots, and zombies beat them down.
+- Someone inside a flat can always open its front door, and it stays unlocked.
+- The only roof over the entrance is the one right above the gate, as in reality: the recess at the front is open to the sky from there up. Whoever falls onto it from the roof cannot stay there for long.
+- Players jump lower, about one metre instead of one and a half. Cars can still be climbed, over the bonnet.
+
+## 0.41.0
+
+- The flats have the plan of the real ones: a living room that goes through to the outer wall, a corridor, a kitchen, two bedrooms of the same size and a bathroom at the end, with the windows where they really are. Colours, floors and furniture still differ from flat to flat.
+- The entrance of every block is as in reality: a wider and deeper recess in the white of the front, a wider gate at the top of a few steps, and the windows of kitchens and bathrooms with their bars on both sides.
+- The power transformer stands beside every entrance, on the right of whoever walks in.
+- The doors of neighbouring flats are right beside each other, and doors inside the flats lie against the wall instead of standing in the way.
+- Blocks that stand in a row are a little further apart sideways. Zombies also get into the recess at the back of a block.
+
 ## 0.40.0
 
+- Windows and gates are no longer black from far away: one sees the rooms of the flats that can be entered, with their colours, doors and furniture, and the halls with their stairs. This goes for all graphics, very low included.
+- The windows of the locked flats stay dark or have their curtains drawn, so one can tell from outside which flats can be entered.
 - The waves have a new order: walkers, then Leapers in the second, Bloaters in the third, the mission Apagão as the fourth, the Brute in the fifth, Harpies from the sixth, a normal seventh, and the Bull in the eighth. Both bosses bring half a horde.
 - The Bull has more health, runs faster and charges much faster.
 - The tremor of the Bull's stomp reaches twice as far, and throws up pieces of the ground, dust and cracks.

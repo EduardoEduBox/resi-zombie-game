@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { CHANGE, DOUBLE, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, WEAPONS, rightOf, type Blow, type GunKind, type SecondaryKind, type WeaponKind } from '../src/sim/weapons.ts';
+import { CHANGE, DOUBLE, GRENADE, GUNS, KNIFE, ORDER, SALVO, SECONDARY, SPIN, WEAPONS, rightOf, type Blow, type GunKind, type SecondaryKind, type WeaponKind } from '../src/sim/weapons.ts';
 import { ROLL } from '../src/sim/roll.ts';
 
 interface Body { stamina: number; aim: number; pitch: number; pos: THREE.Vector3; held: number; readonly helpless: boolean; seize(by: number): void; daze(seconds: number): void; feel(amount: number, from: null, knock: number, lift?: number): void; reset(x: number, z: number): void; update(dt: number, input: object): void; updateCamera(camera: THREE.Camera, dt: number): void }
@@ -12,6 +12,7 @@ interface Arms {
   readonly aims: boolean; readonly bursts: boolean; readonly aiming: boolean; readonly scoped: boolean; readonly current: WeaponKind; readonly picked: WeaponKind | null;
   cycle(n: number): void; confirm(): boolean; reach(slot: number): void;
   secondary: Record<SecondaryKind, number>;
+  spin: number; readonly spinning: boolean; readonly spread: number;
   grenades: number; readonly throwing: boolean; toss(): void; take(k: GunKind): void; fill(): void; select(k: WeaponKind): void; reload(): void; update(dt: number, input: object): void;
 }
 const files = ['../src/player.ts', '../src/weapons.ts']; // in variables, because the types behind them need a browser and these files are checked without
@@ -23,12 +24,12 @@ before(() => { map = loadMap(); });
 const STEP = 1 / 60;
 /** The player of the browser with a weapon in hand, stepped as `Game.step` does, without a browser and without zombies. */
 function setup(weapon: WeaponKind) {
-  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], thrown: THREE.Vector3[] = [], pins: number[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false, x: false };
+  const none = () => { }, blows: Blow[] = [], toasts: string[] = [], launched: THREE.Vector3[] = [], thrown: THREE.Vector3[] = [], pins: number[] = [], whirls: (string | null)[] = [], held = { fire: false, aim: false, sprint: false, roll: false, move: false, x: false };
   const camera = new THREE.PerspectiveCamera(75, 16 / 9);
   const game = {
     scene: new THREE.Scene(), camera, world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, settings: { fov: 75 }, input: held, stats: { shots: 0, hits: 0 },
     hud: { warn: none, hurt: none, hitmarker: none, toast: (s: string) => { toasts.push(s); } },
-    audio: { step: none, click: none, reload: none, cycle: none, hush: none, shot: none, second: none, pin: () => { pins.push(thrown.length); }, toss: none, whoosh: (b: Blow) => { blows.push(b); } },
+    audio: { step: none, click: none, reload: none, cycle: none, hush: none, shot: none, second: none, whirl: (_who: null, phase: string | null) => { if (phase !== (whirls.at(-1) ?? null)) whirls.push(phase); }, pin: () => { pins.push(thrown.length); }, toss: none, whoosh: (b: Blow) => { blows.push(b); } },
     fx: { burst: none, tracer: none, muzzleFlash: none }, zombieView: { hitTest: () => null }, horde: { get: none }, ball: { struck: none },
     grenades: { launch: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { launched.push(dir.clone()); }, toss: (_by: object, _from: THREE.Vector3, dir: THREE.Vector3) => { thrown.push(dir.clone()); } },
   };
@@ -48,7 +49,7 @@ function setup(weapon: WeaponKind) {
   if (weapon !== 'knife') weapons.take(weapon);
   weapons.select(weapon);
   run(1);
-  return { game, player, camera, weapons, blows, toasts, launched, thrown, pins, run };
+  return { game, player, camera, weapons, blows, toasts, launched, thrown, pins, whirls, run };
 }
 
 test('guns do not fire or use ammunition during a roll, but work afterwards', () => {
@@ -57,9 +58,53 @@ test('guns do not fire or use ammunition during a roll, but work afterwards', ()
     run(ROLL.duration / 2, { move: true, roll: true, fire: true });
     assert.equal(weapons.ammo[kind].mag, before, kind);
     run(ROLL.duration, { move: true });
+    if (WEAPONS[kind].spins) run(SPIN.up + STEP, { aim: true });
     run(STEP, { fire: true });
     assert.equal(weapons.ammo[kind].mag, before - 1, kind);
   }
+});
+
+test('the minigun fires once its barrels turn at full speed, and ever more precisely until then', () => {
+  const { weapons, player, whirls, run } = setup('minigun'), { mag, rate } = WEAPONS.minigun, wide = weapons.spread;
+  let last = wide;
+  for (let t = 0; t < SPIN.up - 0.2; t += 0.2) { run(0.2, { fire: true }); assert.ok(weapons.spread < last && !weapons.aiming); last = weapons.spread; }
+  assert.equal(weapons.ammo.minigun.mag, mag, 'not a shot before');
+  run(0.2 + STEP, { fire: true });
+  assert.ok(weapons.ammo.minigun.mag < mag && weapons.spread < wide / 2 && player.aim > 0);
+  const had = weapons.ammo.minigun.mag;
+  run(1, { fire: true });
+  assert.ok(had - weapons.ammo.minigun.mag > 0.8 / rate, 'then without a break');
+  run(SPIN.down / 2);
+  assert.ok(weapons.spin > 0 && weapons.spin < 1 && weapons.spread > last, 'whoever lets go loses it');
+  const left = weapons.ammo.minigun.mag;
+  run(SPIN.up / 4, { fire: true });
+  assert.equal(weapons.ammo.minigun.mag, left);
+  run(SPIN.up / 2, { fire: true });
+  assert.ok(weapons.ammo.minigun.mag < left, 'but does not begin anew while they still turn');
+  run(SPIN.down + STEP);
+  assert.deepEqual([weapons.spin, whirls], [0, ['up', 'down', 'up', 'down', null]]);
+});
+
+test('the right button turns the barrels without a shot, and the left one then fires at once', () => {
+  const { weapons, run } = setup('minigun'), { mag } = WEAPONS.minigun;
+  run(SPIN.up + 1, { aim: true });
+  assert.deepEqual([weapons.spin, weapons.ammo.minigun.mag], [1, mag]);
+  run(STEP, { aim: true, fire: true });
+  assert.equal(weapons.ammo.minigun.mag, mag - 1);
+  run(1, { aim: true });
+  assert.deepEqual([weapons.spin, weapons.ammo.minigun.mag], [1, mag - 1], 'and they go on turning after it');
+  weapons.reload();
+  run(STEP * 2, { aim: true, fire: true });
+  assert.ok(weapons.reloading > 0 && !weapons.spinning, 'not with a hand on the drum');
+  weapons.select('pistol');
+  assert.equal(weapons.spin, 0);
+});
+
+test('the minigun slows down whoever carries it, and more so while its barrels turn', () => {
+  const far = (weapon: GunKind, over: object) => { const { player, run } = setup(weapon), from = player.pos.clone(); run(0.7, { move: true, ...over }); return player.pos.distanceTo(from); };
+  const pistol = far('pistol', {}), carried = far('minigun', {}), turning = far('minigun', { aim: true });
+  assert.ok(carried < pistol * 0.8 && turning < carried * 0.8, `${pistol}, ${carried}, ${turning}`);
+  assert.ok(far('minigun', { sprint: true }) < far('pistol', { sprint: true }) * 0.8);
 });
 
 test('the rifle hits harder than the SMG, and is harder to hold down', () => {
@@ -68,7 +113,7 @@ test('the rifle hits harder than the SMG, and is harder to hold down', () => {
   for (const seconds of [STEP, 1]) assert.ok(climb('rifle', seconds) > climb('smg', seconds) * 1.3, `after ${seconds} s`);
 });
 
-test('npm run guns gives every gun with all it can hold, also in the middle of a reload', () => {
+test('the sandbox gives every gun with all it can hold, also in the middle of a reload', () => {
   const { weapons, run } = setup('shotgun'), full = Object.fromEntries(GUNS.map((k) => [k, { mag: WEAPONS[k].mag, reserve: WEAPONS[k].max }]));
   weapons.ammo.shotgun.mag = 1;
   weapons.reload();

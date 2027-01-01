@@ -2,21 +2,23 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
-import { DOORWAYS, PLAN, SHELL, SITES, floorOf, frontDoor } from '../src/sim/building.ts';
+import { DOORWAYS, SITES, floorOf, frontDoor, placeOf } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
-import { BROKEN, DOORS, OPEN, SHUT, doorFor } from '../src/sim/doors.ts';
-import { FLATS, FLAT_SITE, GLASS, PER_STOREY, SPOTS, buildingOf, doorAt, doorOf, enterable, numberOf, planOf, sideOf, standAt, storeyOf, windowsOf } from '../src/sim/flats.ts';
+import { BROKEN, DOORS, OPEN, SHUT, UNLOCKED, doorFor, drawLocks, lockedFor, middleOf } from '../src/sim/doors.ts';
+import { DOOR_NUMBERS, FLATS, FLAT_SITE, INNER, INNER_FROM, PER_STOREY, SPOTS, buildingOf, doorAt, doorOf, homeOf, innerDoor, numberOf, planOf, sideOf, standAt, storeyOf, windowsOf } from '../src/sim/flats.ts';
 import type { Triple } from '../src/sim/util.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { Room } from '../server/room.ts';
 
 const file = '../src/player.ts'; // in a variable, because the types behind it need a browser and these files are checked without
-const { Player } = await import(file) as { Player: new (game: object) => { pos: THREE.Vector3; safe: THREE.Vector3; yaw: number; update(dt: number, input: object): void } };
+const { Player } = await import(file) as { Player: new (game: object) => { pos: THREE.Vector3; safe: THREE.Vector3; yaw: number; drop: { reset(): void }; update(dt: number, input: object): void } };
 
-/** Every door, open or not; a few that open, one of each side and end; and those of the mission. */
-const SOME = [[0, 1], [0, -1], [1, 1], [1, -1]].flatMap(([front, side]) => DOORWAYS.filter((d) => (d % PER_STOREY < 2 ? 1 : 0) === front && sideOf(d) === side).filter((_, i) => i % 23 === 7)), HERE = DOORWAYS.filter((d) => buildingOf(d) === FLAT_SITE);
+/** A few flats, some of each side and end; and those of the mission. */
+const SOME = [[0, 1], [0, -1], [1, 1], [1, -1]].flatMap(([front, side]) => DOORWAYS.filter((d) => (d % PER_STOREY < 2 ? 1 : 0) === front && sideOf(d) === side).filter((_, i) => i % 41 === 9)), HERE = DOORWAYS.filter((d) => buildingOf(d) === FLAT_SITE);
+/** The doors inside a flat. */
+const inside = (door: number) => Array.from({ length: INNER }, (_, n) => innerDoor(door, n));
 let shared: Collision, map: Collision;
-before(() => { shared = loadMap(); map = shared.fork(); for (const d of DOORWAYS) { map.setDoor(d, OPEN); map.nav.setLived(d, true); } });
+before(() => { shared = loadMap(); map = shared.fork(); for (const d of DOORWAYS) { for (const e of [d, ...inside(d)]) map.setDoor(e, OPEN); map.nav.setLived(d, true); } });
 
 /** In front of the n-th thing in a flat that can be searched, in the world. */
 const front = (door: number, n: number, far?: number): Triple => { const [u, v] = standAt(door, planOf(door).spots[n], far); return SITES[buildingOf(door)].toWorld(u, floorOf(storeyOf(door)), v); };
@@ -24,10 +26,64 @@ const front = (door: number, n: number, far?: number): Triple => { const [u, v] 
 const inHall = (door: number, off = 0.8): Triple => frontDoor(door, off);
 const way = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-test('two flats on every storey can be entered, the same ones for everybody, and they are not all alike', () => {
-  for (const [b] of SITES.entries()) for (let k = 0; k < PLAN.storeys; k++) assert.equal(DOORWAYS.filter((d) => buildingOf(d) === b && storeyOf(d) === k).length, 2);
+test('no two flats are alike, and each is the same for everybody', () => {
+  assert.equal(DOORWAYS.length, SITES.length * FLATS);
   assert.ok(new Set(DOORWAYS.map((d) => JSON.stringify(planOf(d).spots.map((p) => [p.a0.toFixed(1), p.v0.toFixed(1)])))).size > DOORWAYS.length * 0.95);
-  assert.ok(new Set(DOORWAYS.map((d) => d % PER_STOREY)).size === PER_STOREY);
+});
+
+test('which flats are locked is drawn for every game, and on every storey one gets into some', () => {
+  const open = (locks: Uint8Array, first: number) => [0, 1, 2, 3].filter((f) => !locks[first + f]).length, sorts = new Set<number>(), times = new Float64Array(DOORWAYS.length);
+  for (let lots = 0; lots < 60; lots++) {
+    const locks = drawLocks(lots * 7919);
+    assert.deepEqual(locks, drawLocks(lots * 7919), 'the same number, the same locks');
+    for (let first = 0; first < locks.length; first += PER_STOREY) { const n = open(locks, first); sorts.add(n); if (buildingOf(first) === FLAT_SITE) assert.equal(n, UNLOCKED.mission); else assert.ok(UNLOCKED.each.includes(n)); }
+    locks.forEach((l, d) => { times[d] += l; });
+  }
+  assert.deepEqual([...sorts].sort(), [...new Set(UNLOCKED.each)].sort());
+  assert.ok(times.every((n) => n > 10 && n < 50), 'no flat is always open or always locked');
+  const room = new Room({ code: 'DOORS', map: shared }), was = room.doors.lots, before = room.world.locked.slice();
+  room.doors.clear();
+  assert.notEqual(room.doors.lots, was);
+  assert.notDeepEqual(room.world.locked, before, 'another game, other locks');
+});
+
+test('a locked door opens only from inside, and then stays unlocked for everyone', () => {
+  const room = new Room({ code: 'DOORS', map: shared }), player = room.join('Ana', () => {}), { world, doors } = room, door = DOORWAYS.find((d) => world.locked[d])!;
+  player.pos.set(...inHall(door));
+  const yaw = Math.atan2(player.pos.x - middleOf(door)[0], player.pos.z - middleOf(door)[2]);
+  assert.equal(doorFor(world, player.pos, yaw), door, 'one is told that it is locked');
+  assert.ok(lockedFor(world, door, player.pos) && !doors.use(player, 1, door) && world.doors[door] === SHUT);
+  player.pos.set(...inHall(door, -0.9));
+  assert.ok(!lockedFor(world, door, player.pos) && doors.use(player, 1, door) && doors.use(player, 1, door));
+  assert.ok((world.doors[door] as number) === SHUT && doors.list.some(([d, state]) => d === door && state === SHUT), 'shut again, and everyone hears that it is not locked');
+  player.pos.set(...inHall(door));
+  assert.ok(doors.use(player, 1, door));
+});
+
+test('bedrooms and bathroom have doors: they stop looks and shots, people and zombies, until somebody opens them', () => {
+  const game = shared.fork();
+  for (const home of SOME) for (const door of inside(home)) {
+    assert.ok(door >= INNER_FROM && door < DOOR_NUMBERS && homeOf(door) === home && buildingOf(door) === buildingOf(home));
+    const site = SITES[buildingOf(home)], { u, v, across } = placeOf(door), at = (off: number) => way(...site.toWorld(u + (across ? 0 : off), floorOf(storeyOf(home)) + 1.2, v + (across ? off : 0)));
+    for (const side of [1, -1]) {
+      game.setDoor(door, SHUT);
+      assert.ok(!game.hasLineOfSight(at(side * 0.5), at(side * -0.5)), `door ${door} is shut`);
+      const hit = game.raycast(at(side * 0.5), at(0).sub(at(side * 0.5)).normalize(), 1)!;
+      assert.ok(Math.abs(hit.distance - 0.5) < 0.01 && hit.face!.normal.dot(at(side * 0.5).sub(at(0))) > 0.4, 'and its front looks at whoever shoots');
+      const body = at(side * 0.1).setY(at(0).y - 1.2); game.keepOut(body, 0.38);
+      const [bu, bv] = site.toLocal(body.x, body.z);
+      assert.ok(Math.abs((across ? bv - v : bu - u) - side * 0.38) < 1e-3, 'nobody stands in it');
+      assert.ok(!game.nav.canStand(at(0.05).x, at(0.05).z, at(0).y - 1.2));
+      game.setDoor(door, OPEN);
+      assert.ok(game.hasLineOfSight(at(side * 0.5), at(side * -0.5)), `door ${door} is open`);
+      assert.ok(game.nav.canStand(at(0.05).x, at(0.05).z, at(0).y - 1.2));
+    }
+  }
+  const room = new Room({ code: 'DOORS', map: shared }), player = room.join('Ana', () => {}), [home] = SOME, bath = inside(home)[2], { u, v } = placeOf(bath), towards = Math.sign(v);
+  player.pos.set(...SITES[buildingOf(home)].toWorld(u, floorOf(storeyOf(home)), v - towards * 0.9));
+  const [mx, , mz] = middleOf(bath), yaw = Math.atan2(player.pos.x - mx, player.pos.z - mz);
+  assert.equal(doorFor(room.world, player.pos, yaw), bath, 'the one that is looked at, although that of a bedroom is closer');
+  assert.ok(room.doors.use(player, 1, bath) && room.world.doors[bath] === OPEN && !room.doors.use(player, 1, home), 'the front door is too far away');
 });
 
 test('the ground floor begins with 001 and the storey over it with 101, in every building', () => {
@@ -56,30 +112,27 @@ test('shut doors stop shots and looks, and only in their own game', () => {
     assert.equal((game.raycast(from, dir, 1.6)?.distance ?? 9) < 0.9, door === shut);
     assert.ok((other.raycast(from, dir, 1.6)?.distance ?? 9) < 0.9, 'open in another game');
   }
-  const locked = Array.from({ length: FLATS }, (_, f) => doorOf(3, f)).filter((d) => !enterable(d));
-  for (const d of locked) { const from = way(...inHall(d)); from.y += 1.2; assert.ok(map.raycast(from, way(...frontDoor(d, -0.5)).setY(from.y).sub(from).normalize(), 1.6)!.distance < 0.9, 'the others are locked'); assert.equal(doorFor(map, way(...inHall(d))) === d, false); }
 });
 
-test('one can look and shoot out of the windows of a flat, and those of the others are shut', () => {
+test('one can look and shoot out of the windows of a flat', () => {
+  const at = way;
   for (const d of [...SOME, ...HERE]) for (const w of windowsOf(d)) {
-    const site = SITES[buildingOf(d)], y = floorOf(storeyOf(d)) + GLASS.sill + 0.6, a = SHELL.hw - (w.deep ? SHELL.recessDepth : 0);
+    const site = SITES[buildingOf(d)], y = floorOf(storeyOf(d)) + w.sill + w.tall * 0.6, way = Math.sign(w.out - w.in), low = w.tall * 0.6 + 0.2;
     for (const k of [-0.4, 0, 0.4]) {
-      const from = way(...site.toWorld(w.s * (a - 0.4), y, w.v + k * w.w)), to = way(...site.toWorld(w.s * (a + 0.2), y, w.v + k * w.w));
+      const from = at(...site.toWorld(w.s * (w.in - way * 0.15), y, w.v + k * w.w)), to = at(...site.toWorld(w.s * (w.out + way * 0.2), y, w.v + k * w.w));
       assert.ok(map.hasLineOfSight(from, to), `window at ${w.s} ${w.v} of ${d}`);
-      assert.ok(!map.hasLineOfSight(from.setY(from.y - 0.8), to.setY(to.y - 0.8)), 'the wall below it is solid');
+      assert.ok(!map.hasLineOfSight(from.setY(from.y - low), to.setY(to.y - low)), 'the wall below it is solid');
     }
   }
-  const other = Array.from({ length: FLATS }, (_, f) => doorOf(FLAT_SITE, f)).find((d) => !enterable(d))!, [w] = windowsOf(other), a = SHELL.hw - (w.deep ? SHELL.recessDepth : 0), y = floorOf(storeyOf(other)) + GLASS.sill + 0.6;
-  assert.ok(!map.hasLineOfSight(way(...SITES[FLAT_SITE].toWorld(w.s * (a + 0.2), y, w.v)), way(...SITES[FLAT_SITE].toWorld(w.s * (a - 0.4), y, w.v))));
 });
 
 test('a player gets through the doors into every room and to everything in it, and never through a wall', () => {
   const none = () => {}, { nav } = map;
-  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none, fell: none } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0, brace: 0, stride: 1 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none, fell: none } };
   const player = new Player(game), input = { x: 0, z: -1, sprint: false, jump: false, fire: false, aim: false }, dir = new THREE.Vector3();
   for (const door of SOME) for (let i = 0; i < SPOTS; i++) {
     const to = front(door, i, 0.55), [x, y, z] = inHall(door);
-    player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos);
+    player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos); player.drop.reset(); // being put into the next building is no fall
     nav.updateField([{ x: to[0], y: to[1], z: to[2] }]);
     let near = Infinity;
     for (let t = 0; t < 14 && near > 0.6; t += 1 / 60) {
@@ -103,6 +156,7 @@ test('nothing in a flat stands in a wall, in something else or in front of its d
 
 test('E opens and shuts the door one stands at, but not on somebody', () => {
   const room = new Room({ code: 'DOORS', map: shared }), player = room.join('Ana', () => {}), [door] = SOME, { world, doors } = room;
+  world.locked[door] = 0;
   const stand = (off: number) => { player.pos.set(...inHall(door, off)); return player; };
   assert.equal(doorFor(world, stand(0.8).pos), door);
   assert.ok(doors.use(player) && world.doors[door] === OPEN);

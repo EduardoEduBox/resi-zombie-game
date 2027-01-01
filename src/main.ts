@@ -9,17 +9,17 @@ import { Ragdolls } from './ragdoll.ts';
 import { ZombieView } from './zombies.ts';
 import { GrenadeView } from './grenades.ts';
 import { PickupView } from './pickups.ts';
-import { describeBosses, playEvent } from './events.ts';
+import { playEvent } from './events.ts';
 import { Lobby } from './lobby.ts';
 import { showCredits } from './credits.ts';
-import { GUNS, ORDER, WEAPONS, type Wound } from './sim/weapons.ts';
+import { ORDER, type Wound } from './sim/weapons.ts';
 import type { GameEvent, Host, HostPlayer } from './sim/host.ts';
 import { TYPE_NAMES, type ZombieState } from './sim/types.ts';
 import { Horde, type Zombie } from './sim/zombies.ts';
-import { BULL } from './sim/bull.ts';
 import { Waves, type WaveStatus } from './sim/waves.ts';
 import { Pickups, type Drop } from './sim/pickups.ts';
 import type { Online } from './online.ts';
+import type { Sandbox } from './sandbox.ts';
 import { NIGHT, NOON, dayPart } from './sim/daytime.ts';
 import { Fog, fogAt, type FogEvent } from './sim/fog.ts';
 import { Rain, RAIN, cloudsAt, rainAt, type RainEvent } from './sim/rain.ts';
@@ -72,8 +72,11 @@ export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
 type GameState = 'loading' | 'menu' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
-/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun or fires it two shells at once, which is `second`; X turns bursts on or off or pulls a second trigger, which is `xKey`; with the knife, the right button stabs. */
+/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, or is `second`: it fires two shells at once or turns the barrels of the minigun; X turns bursts on or off or pulls a second trigger, which is `xKey`; with the knife, the right button stabs. */
 export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; second: boolean; xKey: boolean; stab: boolean }
+
+/** A button of the pause menu that only some games have. In the sandbox its key does the same while playing. */
+export interface Tool { key: string; text(): string; press(): void }
 
 const NOTHING: Readonly<Input> = { x: 0, z: 0, jump: false, roll: false, sprint: false, fire: false, aim: false, second: false, xKey: false, stab: false };
 
@@ -105,7 +108,6 @@ export class Game implements Host, LiveView {
   stats = { shots: 0, hits: 0, kills: 0, heads: 0 };
   input = { keys: new Set<string>(), fire: false, aim: false, stick: { x: 0, z: 0 } };
   fieldT = 0;
-  bullCalled = false;
   strikeDelay = 0;
 
   renderer: THREE.WebGLRenderer;
@@ -153,8 +155,11 @@ export class Game implements Host, LiveView {
   rainView!: RainView;
   /** Only walking around: no horde, no waves, no weapons. */
   exploring = false;
-  /** While the map is explored: the weather and the time of day chosen in the pause menu. */
-  mapSky = { rain: true, fog: false, noon: false };
+  /** What `npm run sandbox` adds to a game, and only that. */
+  sandbox?: Sandbox;
+  /** Where the map is free to roam: the weather and the time of day chosen in the pause menu. */
+  mapSky = { rain: false, fog: false, noon: true };
+  tools: Tool[] = [];
   hud!: Hud;
   /** The buttons on the screen, where there is no mouse. */
   touch?: Touch;
@@ -287,8 +292,9 @@ export class Game implements Host, LiveView {
 
     this.lobby = new Lobby(this, store);
     this.#bind();
-    this.#mapPanel();
-    this.setState('menu');
+    if (import.meta.env.DEV && import.meta.env.MODE === 'sandbox') this.sandbox = new (await import('./sandbox.ts')).Sandbox(this);
+    this.#toolPanel();
+    if (this.sandbox) this.play(true); else this.setState('menu');
     this.#loaded = true;
     this.lastT = undefined;
     this.renderer.setAnimationLoop((t) => this.frame(t));
@@ -324,12 +330,11 @@ export class Game implements Host, LiveView {
     this.player.torch = false; // F turns it on
     this.player.reset(nav.cellX(home), nav.cellZ(home));
     this.fieldT = 0;
-    this.bullCalled = false;
     this.hud.reset();
     this.letGo();
     document.body.toggleAttribute('data-explore', this.exploring);
-    $('sky').hidden = !this.mapOnly;
-    if (this.mapOnly) this.#mapWeather();
+    $('tools').hidden = !this.roaming;
+    if (this.roaming) this.#mapWeather();
   }
 
   setState(s: GameState) {
@@ -338,6 +343,7 @@ export class Game implements Host, LiveView {
     this.hud.show(s === 'playing' || s === 'paused' || s === 'dying');
     $('best').textContent = this.best.score ? `Recorde: ${this.best.score.toLocaleString('pt-BR')} pontos, onda ${this.best.wave}` : '';
     if (s !== 'playing') this.letGo();
+    if (s === 'paused') this.#showTools();
     this.audio.scene(['playing', 'paused', 'dying'].includes(s));
     this.audio.pause(s === 'paused' && !this.online);
   }
@@ -352,33 +358,33 @@ export class Game implements Host, LiveView {
     this.fogSchedule.event = fog ? { start: this.clock, duration: Infinity, direction: 1 } : null;
   }
 
-  /** Buttons in the pause menu for the time of day, the rain and the fog. */
-  #mapPanel() {
-    const button = (text: () => string, press: () => void) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      const show = () => { b.textContent = text(); };
-      b.addEventListener('click', () => { press(); this.#mapWeather(); this.#skyButtons(); });
-      $('sky').append(b);
-      return show;
-    };
-    const { mapSky: sky } = this;
-    if (import.meta.env.DEV && import.meta.env.MODE === 'map') {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = 'Chamar o Touro';
-      b.addEventListener('click', () => { if (this.canCallBull && !this.horde.aliveCount) this.callBull(); });
-      $('sky').append(b);
-    }
-    const all = [
-      button(() => `Hora: ${sky.noon ? 'dia' : 'noite'}`, () => { sky.noon = !sky.noon; }),
-      button(() => `Chuva: ${sky.rain ? 'sim' : 'não'}`, () => { sky.rain = !sky.rain; }),
-      button(() => `Névoa: ${sky.fog ? 'sim' : 'não'}`, () => { sky.fog = !sky.fog; }),
-    ];
-    this.#skyButtons = () => all.forEach((show) => show());
-    this.#skyButtons();
+  /** Buttons in the pause menu for the time of day, the rain and the fog, and for all that the sandbox can do. */
+  #toolPanel() {
+    const { mapSky: sky, sandbox } = this, turn = (what: keyof typeof sky) => () => { sky[what] = !sky[what]; this.#mapWeather(); };
+    const weather: Tool[] = [
+      { key: 'KeyJ', text: () => `Hora: ${sky.noon ? 'dia' : 'noite'}`, press: turn('noon') },
+      { key: 'KeyK', text: () => `Chuva: ${sky.rain ? 'sim' : 'não'}`, press: turn('rain') },
+      { key: 'KeyL', text: () => `Névoa: ${sky.fog ? 'sim' : 'não'}`, press: turn('fog') },
+    ], rows = [weather, ...(sandbox?.rows ?? [])];
+    this.tools = rows.flat();
+    const shows = rows.flatMap((tools) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      $('tools').append(row);
+      return tools.map(({ key, text, press }) => {
+        const b = document.createElement('button'), label = document.createElement('span');
+        b.type = 'button';
+        b.append(label);
+        if (sandbox && !TOUCH) { const k = document.createElement('kbd'); k.textContent = key.replace('Key', ''); b.append(k); }
+        b.addEventListener('click', () => { press(); this.#showTools(); });
+        row.append(b);
+        return () => { label.textContent = text(); };
+      });
+    });
+    this.#showTools = () => shows.forEach((show) => show());
+    this.#showTools();
   }
-  #skyButtons = () => {};
+  #showTools = () => {};
 
   /** What is on screen: this page's own game, or the server's. */
   get live(): LiveView { return this.online ?? this; }
@@ -395,37 +401,10 @@ export class Game implements Host, LiveView {
   get rainAmount() { return rainAt(this.live.rain, this.live.clock); }
   /** The sky while it rains. Very low graphics have the clouds, but no lightning. */
   get storm(): Storm { return { rain: this.rainAmount, clouds: cloudsAt(this.live.rain, this.live.clock), flash: look.plain ? 0 : this.rainView.flash, clock: this.live.clock }; }
-  /** A single player game without zombies: the map is explored, or `npm run map`, which has weapons and is never in a build. */
-  get mapOnly() { return this.exploring || import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online; }
-  /** `npm run bull`: the same with a bull and nothing else, to try that boss. */
-  get bullOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'bull' && !this.online; }
-  /** `npm run guns`: no zombies, but every weapon with all the ammo it can hold, to try them. */
-  get gunsOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'guns' && !this.online; }
-
+  /** No waves, no story, and nothing that keeps anyone from any place: the map is explored, or this is the sandbox. */
+  get roaming() { return this.exploring || !!this.sandbox; }
   /** `npm run blackout`: the mission begins at once, in the middle of the night. */
   get blackoutOnly() { return import.meta.env.DEV && import.meta.env.MODE === 'blackout' && !this.online; }
-
-  /** In `npm run map` a bull can be called, to see it in a quiet condo. */
-  get canCallBull() { return import.meta.env.DEV && import.meta.env.MODE === 'map' && !this.online && !this.exploring; }
-
-  /** Puts a bull in front of the player, in plain view if there is such a place. */
-  callBull() {
-    const { world, player: { pos, eye, yaw } } = this, { nav } = world, at = new THREE.Vector3();
-    this.bullCalled = true;
-    for (const k of GUNS) { this.weapons.take(k); this.weapons.addAmmo(k, WEAPONS[k].max); } // no horde to get any from
-    for (const far of [20, 16, 24, 12]) for (let i = 0; i < 24; i++) {
-      const way = yaw + Math.PI + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 12), x = pos.x + Math.sin(way) * far, z = pos.z + Math.cos(way) * far;
-      const room = [0, 1, 2, 3, 4, 5, 6, 7].every((k) => nav.canStand(x + Math.cos(k * Math.PI / 4) * BULL.room, z + Math.sin(k * Math.PI / 4) * BULL.room, pos.y));
-      if (!room || !nav.playable(nav.index(x, z)) || !world.hasLineOfSight(eye, at.set(x, nav.heightAt(x, z) + 2, z))) continue;
-      this.horde.spawn('bull', x, z, 1);
-      this.hud.banner('Luta contra chefe', describeBosses(['bull']));
-      this.audio.title('bossTitle');
-      return;
-    }
-    const spot = this.waves.findSpawn();
-    if (spot) this.horde.spawn('bull', spot.x, spot.z, 1);
-    else this.bullCalled = false; // next time, then
-  }
 
   enterOnline(online: Online) {
     this.online?.dispose();
@@ -453,14 +432,13 @@ export class Game implements Host, LiveView {
   explore() {
     this.exploring = true;
     Object.assign(this.mapSky, { rain: false, fog: false, noon: true });
-    this.#skyButtons();
     this.play(true);
     this.hud.banner('Explorar o mapa', TOUCH ? 'Sem zumbis: ande à vontade' : 'Sem zumbis: ande à vontade. E abre as portas, F é a lanterna');
   }
 
   play(fresh: boolean) {
     this.audio.unlock();
-    if (fresh) { this.reset(); if (this.gunsOnly) this.weapons.fill(); }
+    if (fresh) { this.reset(); this.sandbox?.begin(); }
     this.setState('playing');
     this.lock();
   }
@@ -513,7 +491,7 @@ export class Game implements Host, LiveView {
 
   onPlayerDeath() {
     this.setState('dying');
-    const newBest = this.score > this.best.score;
+    const newBest = !this.sandbox && this.score > this.best.score;
     if (newBest) { this.best = { score: this.score, wave: this.waves.n }; store.set('best', this.best); }
     const s = this.stats;
     $('overWave').textContent = `Você chegou à onda ${this.waves.n}`;
@@ -533,9 +511,12 @@ export class Game implements Host, LiveView {
   /** A key, or the button on a touch screen that stands for it. */
   press(code: string) {
     this.input.keys.add(code);
+    const tool = this.sandbox && this.tools.find((t) => t.key === code);
+    if (tool) { tool.press(); return; }
     if (this.exploring && !/^Key[EFV]$/.test(code)) return;
+    if (this.player.ghost && code !== 'KeyF') return;
     if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(code)) return;
-    const digit = Number(/^(?:Digit|Numpad)([1-6])$/.exec(code)?.[1]);
+    const digit = Number(/^(?:Digit|Numpad)([1-7])$/.exec(code)?.[1]);
     if (digit && TOUCH) this.weapons.select(ORDER[digit - 1]); // each weapon has a button of its own
     else if (digit) this.weapons.reach(digit);
     else if (code === 'KeyG') this.weapons.toss();
@@ -543,8 +524,6 @@ export class Game implements Host, LiveView {
     else if (code === 'KeyV') this.toggleView();
     else if (code === 'KeyE') this.storyView.use();
     else if (code === 'KeyF') this.player.toggleTorch();
-    else if (code === 'Enter' && (this.bullOnly || this.canCallBull)) { if (!this.horde.aliveCount) this.callBull(); }
-    else if (code === 'Enter' && this.gunsOnly) this.weapons.fill();
     else if (code === 'Enter' && !this.online) this.waves.skip(); // online, the countdown belongs to the server
   }
 
@@ -554,6 +533,7 @@ export class Game implements Host, LiveView {
       if (this.state !== 'playing') return;
       if (['Space', 'AltLeft', 'Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
+      if (this.sandbox && e.code === 'Escape' && !this.locked) { this.setState('paused'); return; } // it begins without a click, so nothing has the mouse yet that Esc could let go
       this.press(e.code);
     });
     addEventListener('keyup', (e) => input.keys.delete(e.code));
@@ -575,7 +555,7 @@ export class Game implements Host, LiveView {
       this.player.look(e.movementX, e.movementY, 0.0021 * this.settings.sens);
       this.weapons.sway(e.movementX, e.movementY);
     });
-    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless && !this.exploring) this.weapons.cycle(Math.sign(e.deltaY)); }, { passive: true });
+    addEventListener('wheel', (e) => { if (this.state === 'playing' && e.deltaY && !this.player.helpless && !this.player.ghost && !this.exploring) this.weapons.cycle(Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!this.locked && this.state === 'playing') this.setState('paused'); });
 
     addEventListener('pointerdown', () => this.audio.unlock(), { once: true }); // menu music starts with the first click
@@ -677,11 +657,10 @@ export class Game implements Host, LiveView {
     document.body.classList.toggle('film', filming);
     this.weapons.update(dt, input);
     if (!online) {
-      const weather = !this.mapOnly && !onMission(this.story.state); // the map is seen better without fog
+      const weather = !this.roaming && !onMission(this.story.state); // there, buttons decide
       if (weather && this.fogSchedule.update(this.clock)) this.emit({ e: 'fog' });
       if (weather) this.rainSchedule.update(this.clock); // no message: the rain simply begins
-      if (this.bullOnly) { if (!this.bullCalled) this.callBull(); }
-      else if (!this.mapOnly && !this.gunsOnly) {
+      if (!this.roaming) {
         this.waves.update(dt);
         this.pickups.spread(dt);
         if (this.blackoutOnly && !this.waves.n) this.story.hasten();
@@ -692,7 +671,7 @@ export class Game implements Host, LiveView {
       this.pickups.update(dt);
       this.grenades.update(dt);
       this.ball.update(dt);
-      this.zombieView.sync(this.horde.list, this.time, dt);
+      this.zombieView.sync(this.horde.list, this.sandbox?.still ?? this.time, dt);
     }
     this.pickupView.sync(this.live.pickups.list);
     this.grenadeView.sync(this.live.grenades.list, dt);
@@ -721,18 +700,18 @@ export class Game implements Host, LiveView {
       this.weapons.view.visible = false;
       this.player.rig.root.visible = false;
     }
-    const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.pos;
+    const f = ['menu', 'options', 'controls', 'credits', 'lobby', 'over'].includes(this.state) ? this.camera.position.clone().multiplyScalar(0.3).setY(0) : this.player.focus;
     const pixels = this.renderer.domElement.height * (look.plain ? 1 : this.picture.scale) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2;
-    const { nav } = this.world, seen = this.storyView.filming ? this.camera.position : this.player.pos, cell = nav.index(seen.x, seen.z, seen.y), indoors = nav.indoors(cell) && !nav.onTop(cell);
+    const { nav } = this.world, seen = this.storyView.filming ? this.camera.position : this.player.focus, cell = nav.index(seen.x, seen.z, seen.y), indoors = nav.indoors(cell) && !nav.onTop(cell);
     const held = !this.online && (this.state === 'paused' || (this.state === 'playing' && !!this.touch?.upright));
     this.rainView.update(held ? 0 : dt, this.time, this.camera.position, this.rainAmount, this.daylight.bright, pixels, indoors); // before the sky: the lightning lights it
-    this.daylight.update(this.mapOnly ? (this.mapSky.noon ? NOON : NIGHT) : dayPart(Math.max(0, skyAt(this.live.story.state, this.live.clock))), f, this.fogAmount, this.storm);
+    this.daylight.update(this.roaming ? (this.mapSky.noon ? NOON : NIGHT) : dayPart(Math.max(0, skyAt(this.live.story.state, this.live.clock))), f, this.fogAmount, this.storm);
     this.audio.ambience(this.daylight.dark, this.rainAmount, indoors);
     const shine = this.daylight.torch * this.storyView.torch;
     this.torch.intensity = this.player.torch ? shine : 0; // never hidden: with another number of lights every shader would be built again
     this.torches.update(dt, this.online?.team.values() ?? [], this.camera.position, shine, switchedOn(this.daylight.dark));
     const { power } = this.storyView;
-    this.world.halls.update(dt, this.camera.position, seen, this.daylight.dark, { doors: this.world.doors, searched: this.live.story.state.searched, power, outside: this.daylight.bright }, this.storyView.glow);
+    this.world.halls.update(dt, this.camera.position, seen, this.daylight.dark, { doors: this.world.doors, locked: this.world.locked, searched: this.live.story.state.searched, power, outside: this.daylight.bright }, this.storyView.glow);
     this.world.windows.update(switchedOn(this.daylight.dark) * power);
     if (!look.plain) {
       this.lamps.update(dt, this.time, f, this.daylight.dark, power);

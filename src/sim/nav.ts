@@ -1,5 +1,6 @@
 import type { Box3, Vector3 } from 'three';
 import { SHELL, type House } from './building.ts';
+import { isInner } from './flats.ts';
 
 // Navigation grid derived from the raw triangles of the map, plus a flow field that
 // leads every zombie to the nearest player. One field serves any number of zombies.
@@ -84,7 +85,7 @@ export class NavGrid {
   /** Where the cells of each building begin, and for each indoor cell whose it is. */
   first: number[] = [];
   owner: Uint8Array;
-  /** For the indoor cells in the doorway of a flat: SHUT if its door is, and EMPTY if there is nobody in there to go to. */
+  /** For the indoor cells in a doorway: SHUT if its door is, and EMPTY if it is the front door of a flat with nobody in there to go to. */
   shut: Uint8Array;
   /** The number of the door for each cell in a doorway, and the other way round. */
   doors = new Map<number, number>();
@@ -152,7 +153,7 @@ export class NavGrid {
   /** Whether there is a reason to work out the ways inside a flat. */
   setLived(door: number, lived: boolean) { this.markDoor(door, EMPTY, !lived); }
   /** Shuts every door, with nobody behind it. */
-  shutDoors() { for (const c of this.doors.keys()) this.shut[c - this.outdoors] = SHUT | EMPTY; this.goal = ''; }
+  shutDoors() { for (const [c, door] of this.doors) this.shut[c - this.outdoors] = isInner(door) ? SHUT : SHUT | EMPTY; this.goal = ''; }
   isShut(c: number) { return c >= this.outdoors && !!(this.shut[c - this.outdoors] & SHUT); }
   /** The number of the flat an indoor cell belongs to, its doorway included, or -1. */
   flatOf(c: number) { return c < this.outdoors ? -1 : this.houseOf(c).flat?.(...this.indoorPlace(c)) ?? -1; }
@@ -180,7 +181,7 @@ export class NavGrid {
 
   /**
    * Fixes the playable region (everything that can walk to x,z) and the places in it where
-   * zombies may appear: flat, low, away from walls and not under a roof or a tree.
+   * zombies may appear: flat, away from walls and not under a roof or a tree.
    */
   setHome(x: number, z: number) {
     this.main = null;
@@ -193,7 +194,7 @@ export class NavGrid {
       const c = j * w + i;
       if (dist[c] === INF) continue;
       this.main[c] = 1;
-      if (ceiling[c] - ground[c] > 2 || ground[c] > 5) continue;
+      if (ceiling[c] - ground[c] > 2) continue;
       let ok = true;
       for (let b = -2; b <= 2 && ok; b++) for (let a = -2; a <= 2; a++) {
         const n = c + a + b * w;

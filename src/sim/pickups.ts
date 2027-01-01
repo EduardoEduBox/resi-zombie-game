@@ -1,7 +1,7 @@
 import type { Host, HostPlayer } from './host.ts';
 import { SPREAD, freeSpot, groundSpots } from './loot.ts';
 import { xyz, type Point } from './util.ts';
-import { FOUND, GRENADE, GUNS, SECONDARY, gunIn, isGunDrop, isSecondary, secondaryOf, type GunDrop, type PickupKind } from './weapons.ts';
+import { FOUND, GRENADE, GUNS, RARE, SECONDARY, gunIn, isGunDrop, isSecondary, secondaryOf, type GunDrop, type PickupKind } from './weapons.ts';
 import type { Zombie } from './zombies.ts';
 
 /** gain: per vest; max: the most a player can wear; share: how much of a blow it takes until it is worn out. */
@@ -67,13 +67,13 @@ export class Pickups {
   anySecondary() { return pick(this.host.players.flatMap((p) => p.guns.map(secondaryOf).filter((k) => k !== null))); }
 
   /**
-   * A gun that someone still lacks and that is not already waiting on the ground, if there is one.
+   * A gun that someone still lacks and that is not already waiting on the ground, if there is one. Those in RARE have a small share of their own.
    * @param onMap count those lying somewhere on the map too; a zombie's gun does not care about them
    */
   anyGun(onMap = false): GunDrop | undefined {
     const lacking = this.host.players.flatMap((p) => FOUND.filter((k) => !p.guns.includes(k)));
     for (const { kind, stays } of this.list) if ((onMap || !stays) && isGunDrop(kind) && lacking.includes(gunIn(kind))) lacking.splice(lacking.indexOf(gunIn(kind)), 1);
-    const gun = pick(lacking);
+    const gun = FOUND.find((k) => lacking.includes(k) && Math.random() < (RARE[k] ?? 0)) ?? pick(lacking.filter((k) => !RARE[k]));
     return gun && `gun-${gun}`;
   }
 

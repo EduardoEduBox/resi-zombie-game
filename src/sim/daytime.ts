@@ -11,9 +11,9 @@ export const START: DayPart = 'day';
 
 export const PARTS = Object.keys(MINUTES) as DayPart[];
 
-/** `npm run map` stays at night, so that the street lamps can be looked at, unless its button says day. */
+/** Where a button decides between night and day, it is this moment of the night. */
 export const NIGHT: DayMoment = { part: 'night', share: 0 };
-/** Midday, for the day of `npm run map`. */
+/** And this one of the day: noon. */
 export const NOON: DayMoment = { part: 'day', share: 0.5 };
 
 /** The time of day after so many seconds of a game. */

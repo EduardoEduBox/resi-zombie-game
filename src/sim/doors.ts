@@ -1,84 +1,121 @@
-import { DOORWAYS, SITES, frontDoor, PLAN } from './building.ts';
+import { PLAN, SITES, floorOf, frontDoor, placeOf } from './building.ts';
 import type { Collision } from './collision.ts';
-import { DOOR, FLATS, PER_STOREY, buildingOf, doorAt, doorOf, enterable } from './flats.ts';
+import { DOOR, FLATS, FLAT_SITE, INNER, PER_STOREY, buildingOf, doorOf, flatAt, homeOf, inFlat, innerDoor, isInner, storeyOf } from './flats.ts';
 import type { Host, HostPlayer } from './host.ts';
 import type { ZombieType } from './types.ts';
-import type { Point, Triple } from './util.ts';
+import { seeded, type Point, type Triple } from './util.ts';
 
-// The front doors of the flats that can be entered. E opens and shuts them, and the horde beats down the ones that are in its
-// way. How each of them is stands in Collision.doors, where whoever looks for a way or shoots needs it; here is what changes it.
+// The doors of the flats: the front doors, and inside those of the bedrooms and of the bathroom. E opens and shuts them, and the
+// horde beats down the ones that are in its way. Some front doors are locked, other ones in every game. How each of them is stands
+// in Collision.doors and Collision.locked, where whoever looks for a way or shoots needs it; here is what changes it.
 
 /** What a door can be. A broken one stays open for the rest of the game. */
 export const SHUT = 0, OPEN = 1, BROKEN = 2;
 export type DoorState = typeof SHUT | typeof OPEN | typeof BROKEN;
-/** hp: what it takes to beat one down; reach: how close one has to be to its middle to use it; blow: what each kind does to it. */
-export const DOORS: { hp: number; reach: number; blow: Record<ZombieType, number> } = {
-  hp: 190, reach: 1.7, blow: { walker: 12, runner: 8, bloater: 34, flyer: 7, brute: 70, bull: 0 },
+/** hp, inner: what it takes to beat down a front door, and one inside a flat; reach: how close one has to be to its middle to use it; blow: what each kind does to it. */
+export const DOORS: { hp: number; inner: number; reach: number; blow: Record<ZombieType, number> } = {
+  hp: 190, inner: 80, reach: 1.7, blow: { walker: 12, runner: 8, bloater: 34, flyer: 7, brute: 70, bull: 0 },
 };
+/**
+ * How many of the four flats on a storey are not locked: one of these numbers is drawn for every storey of every building in each game, and then
+ * which flats they are. In the building of the mission it is always `mission`, as the fuses are in three of them.
+ */
+export const UNLOCKED = { each: [1, 2, 2, 3], mission: 2 };
 
-/** All that are not shut. */
+/** All that are not shut, and those that were locked and no longer are. */
 export type DoorList = [door: number, state: DoorState][];
 
-/** The middle of every door that opens. */
-const MIDDLE = new Map(DOORWAYS.map((d) => [d, frontDoor(d)] as const));
-export const middleOf = (door: number): Triple => MIDDLE.get(door) ?? frontDoor(door);
+/** The locks of a game: 1 for each front door that is locked. Always the same ones for the same number. */
+export function drawLocks(lots: number): Uint8Array {
+  const random = seeded(lots), locked = new Uint8Array(SITES.length * FLATS).fill(1);
+  for (let first = 0; first < locked.length; first += PER_STOREY) {
+    const some = random(), flats = [0, 1, 2, 3], n = buildingOf(first) === FLAT_SITE ? UNLOCKED.mission : UNLOCKED.each[Math.floor(some * UNLOCKED.each.length)];
+    for (let i = 0; i < n; i++) locked[first + flats.splice(Math.floor(random() * flats.length), 1)[0]] = 0;
+  }
+  return locked;
+}
 
-/**
- * The door that E is for, if there is one: also asked by the page, to say so.
- * @param slack how much further away it may be
- */
-export function doorFor(world: Collision, p: Point, slack = 1): number {
-  let best = -1, bd = DOORS.reach * slack;
+const middles = new Map<number, Triple>();
+/** The middle of a door, on the floor. */
+export function middleOf(door: number): Triple {
+  let at = middles.get(door);
+  if (!at) { const { u, v } = placeOf(door); middles.set(door, (at = isInner(door) ? SITES[buildingOf(door)].toWorld(u, floorOf(storeyOf(homeOf(door))), v) : frontDoor(door))); }
+  return at;
+}
+
+/** The doors close enough to be used from here: in the hall the front doors, in a flat its own ones. */
+function around(world: Collision, p: Point, slack: number): { door: number; x: number; z: number; far: number }[] {
   const c = world.nav.index(p.x, p.z, p.y);
-  if (!world.nav.indoors(c)) return -1;
-  const { home } = world.nav.houseOf(c), k = Math.round((p.y - SITES[home].y - PLAN.ground) / PLAN.storey);
-  for (let f = Math.max(0, k * PER_STOREY); f < Math.min(FLATS, (k + 1) * PER_STOREY); f++) {
-    const d = doorOf(home, f);
-    if (!enterable(d) || world.doors[d] === BROKEN) continue;
-    const [x, y, z] = middleOf(d), far = Math.hypot(x - p.x, z - p.z);
-    if (far < bd && Math.abs(y - p.y) < 1.2) { bd = far; best = d; }
+  if (!world.nav.indoors(c)) return [];
+  const { home } = world.nav.houseOf(c), S = SITES[home], k = Math.round((p.y - S.y - PLAN.ground) / PLAN.storey), [u, v] = S.toLocal(p.x, p.z);
+  if (k < 0 || k >= PLAN.storeys) return [];
+  const first = doorOf(home, k * PER_STOREY), mine = first + flatAt(u, v), list = inFlat(u, v) ? [mine, ...Array.from({ length: INNER }, (_, n) => innerDoor(mine, n))] : [0, 1, 2, 3].map((f) => first + f);
+  return list.filter((d) => world.doors[d] !== BROKEN).map((door) => { const [x, , z] = middleOf(door), dx = x - p.x, dz = z - p.z; return { door, x: dx, z: dz, far: Math.hypot(dx, dz) }; })
+    .filter(({ door, far }) => far < DOORS.reach * slack && Math.abs(middleOf(door)[1] - p.y) < 1.2);
+}
+
+/** The door that E is for, if there is one. Of two it is the one that somebody who looks this way means. It may be locked. */
+export function doorFor(world: Collision, p: Point, yaw?: number): number {
+  let best = -1, least = Infinity;
+  for (const { door, x, z, far } of around(world, p, 1)) {
+    const ahead = yaw === undefined || far < 0.01 ? 0 : (-Math.sin(yaw) * x - Math.cos(yaw) * z) / far, score = far * (1.6 - ahead);
+    if (score < least) { least = score; best = door; }
   }
   return best;
 }
+/** Is a door locked for somebody here? From inside the flat it can always be opened. */
+export function lockedFor(world: Collision, door: number, { x, z }: Point) { return !!world.locked[door] && !inFlat(...SITES[buildingOf(door)].toLocal(x, z)); }
 
 export class Doors {
   host: Host;
   hp = new Map<number, number>();
+  /** What the locks of this game were drawn from, and those that somebody has opened since. */
+  lots = 0;
+  #undone = new Set<number>();
   /** Changed in a way that everyone has to hear of. */
   dirty = true;
   /** The flats with someone in them. */
   #lived = new Set<number>();
 
-  constructor(host: Host) { this.host = host; }
+  constructor(host: Host) { this.host = host; this.#lock(); }
 
   clear() {
     this.hp.clear();
     this.#lived.clear();
     this.host.world.resetDoors();
+    this.#lock();
     this.dirty = true;
   }
 
+  #lock() {
+    this.lots = Math.floor(Math.random() * 2 ** 31);
+    this.#undone.clear();
+    this.host.world.locked.set(drawLocks(this.lots));
+  }
+
   /** What has to be told to someone who joins. */
-  get list(): DoorList { return listOf(this.host.world); }
+  get list(): DoorList { return [...this.host.world.doors].flatMap((state, door): DoorList => (state || this.#undone.has(door) ? [[door, state as DoorState]] : [])); }
 
   #set(door: number, state: DoorState) {
-    this.host.world.setDoor(door, state);
+    const { world } = this.host;
+    world.setDoor(door, state);
+    if (world.locked[door]) { world.locked[door] = 0; this.#undone.add(door); }
     this.dirty = true;
     this.host.emit({ e: 'door', n: door, s: state, p: middleOf(door) });
   }
 
   /** Is someone standing where the leaf has to go? */
   #inTheWay(door: number) {
-    const { toLocal } = SITES[buildingOf(door)], y = middleOf(door)[1], v0 = doorAt(door);
-    const there = ({ x, y: h, z }: Point) => { if (Math.abs(h - y) > 1.5) return false; const [u, v] = toLocal(x, z); return Math.abs(Math.abs(u) - PLAN.half) < 0.5 && Math.abs(v - v0) < DOOR.half + 0.15; };
+    const { toLocal } = SITES[buildingOf(door)], y = middleOf(door)[1], at = placeOf(door);
+    const there = ({ x, y: h, z }: Point) => { if (Math.abs(h - y) > 1.5) return false; const [u, v] = toLocal(x, z), [off, side] = at.across ? [v - at.v, u - at.u] : [u - at.u, v - at.v]; return Math.abs(off) < 0.5 && Math.abs(side) < DOOR.half + 0.15; };
     return this.host.players.some((p) => p.alive && there(p.pos)) || this.host.horde.list.some((z) => z.alive && there(z.pos));
   }
 
-  /** Opens or shuts a door for a player. @returns whether it did */
-  use(p: HostPlayer, slack = 1) {
-    const door = p.alive ? doorFor(this.host.world, p.pos, slack) : -1;
-    if (door < 0) return false;
-    const open = this.host.world.doors[door] === OPEN;
+  /** Opens or shuts a door for a player. @param door the one that is meant  @param slack how much further away it may be  @returns whether it did */
+  use(p: HostPlayer, slack = 1, door = doorFor(this.host.world, p.pos)) {
+    const { world } = this.host;
+    if (!p.alive || !around(world, p.pos, slack).some((d) => d.door === door) || lockedFor(world, door, p.pos)) return false;
+    const open = world.doors[door] === OPEN;
     if (open && this.#inTheWay(door)) return false;
     this.#set(door, open ? SHUT : OPEN);
     return true;
@@ -87,9 +124,9 @@ export class Doors {
   /** A blow of the horde. */
   hit(door: number, by: ZombieType) {
     if (this.host.world.doors[door] !== SHUT) return;
-    const left = (this.hp.get(door) ?? DOORS.hp) - DOORS.blow[by];
+    const full = isInner(door) ? DOORS.inner : DOORS.hp, left = (this.hp.get(door) ?? full) - DOORS.blow[by];
     this.hp.set(door, left);
-    if (left > 0) this.host.emit({ e: 'bang', n: door, p: middleOf(door), d: 1 - left / DOORS.hp });
+    if (left > 0) this.host.emit({ e: 'bang', n: door, p: middleOf(door), d: 1 - left / full });
     else this.#set(door, BROKEN);
   }
 
@@ -109,5 +146,3 @@ export class Doors {
     nav.updateField(targets, reach);
   }
 }
-
-export const listOf = ({ doors }: Collision): DoorList => DOORWAYS.filter((d) => doors[d]).map((d) => [d, doors[d] as DoorState]);

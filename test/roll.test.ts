@@ -23,9 +23,9 @@ const STEP = 1 / 60;
 function setup() {
   const toasts: string[] = [], none = () => {};
   const game = {
-    scene: new THREE.Scene(), world: map, obstacles: [], mapOnly: true, online: null, time: 0, settings: { fov: 75 },
+    scene: new THREE.Scene(), world: map, obstacles: [], roaming: true, online: null, time: 0, settings: { fov: 75 },
     hud: { warn: none, toast: (s: string) => toasts.push(s) }, audio: { step: none },
-    weapons: { swing: null, scoped: false },
+    weapons: { swing: null, scoped: false, brace: 0, stride: 1 },
   };
   const player = new Player(game);
   player.reset(map.nav.cellX(map.home), map.nav.cellZ(map.home));

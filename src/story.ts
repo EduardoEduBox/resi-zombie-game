@@ -7,8 +7,8 @@ import { LINES, PAIN, SPEECH, Speech, THANKS } from './speech.ts';
 import { ball, box, madeOf, merge, pipe, sharedMaterial, tube } from './lowpoly.ts';
 import { GATE, SITES } from './sim/building.ts';
 import { COURT } from './sim/court.ts';
-import { doorFor } from './sim/doors.ts';
-import { FLAT_SITE, PER_STOREY, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
+import { doorFor, lockedFor } from './sim/doors.ts';
+import { FLAT_SITE, PER_STOREY, homeOf, innerDoor, isInner, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
 import { GENERATOR_AT, SPOT_AT, STORY, carries, inGloom, offerFor, onMission, powered, watching, type Offer, type Phase, type StoryState } from './sim/story.ts';
 import { BOLT as STRIKE } from './sim/storm.ts';
 import { angleTo, clamp, type Point, type Triple } from './sim/util.ts';
@@ -26,6 +26,8 @@ const NTH = ['térreo', 'primeiro andar', 'segundo andar', 'terceiro andar'];
 const SEARCH: Record<SpotKind, string> = { rack: 'Abrir a gaveta do rack', shelf: 'Abrir a estante', drawers: 'Abrir a gaveta da cozinha', fridge: 'Abrir a geladeira', nightstand: 'Abrir o criado-mudo', wardrobe: 'Abrir o guarda-roupa', dresser: 'Abrir a cômoda', sink: 'Abrir o armário do banheiro', closet: 'Abrir o armário' };
 const PLACE: Record<SpotKind, string> = { rack: 'na gaveta do rack', shelf: 'na estante', drawers: 'na gaveta da cozinha', fridge: 'na geladeira', nightstand: 'no criado-mudo', wardrobe: 'no guarda-roupa', dresser: 'na cômoda', sink: 'no armário do banheiro', closet: 'no armário' };
 const describe = (o: Offer) => (o.do === 'talk' ? 'Falar com o Diógenes' : o.do === 'lift' ? 'Levantar o Diógenes' : o.do === 'give' ? 'Entregar o fusível' : o.do === 'restart' ? 'Reiniciar o gerador' : o.do === 'search' ? SEARCH[spotOf(o.n).kind] : 'Pegar o fusível');
+/** The doors inside a flat, in the order of INNERS. */
+const INNER_NAMES = ['quarto', 'quarto', 'banheiro'];
 const listOf = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' e $1');
 
 const made = (what: Parameters<typeof madeOf>[0], build: () => THREE.BufferGeometry[]) => { const m = new THREE.Mesh(madeOf(what, {}, () => merge(build())), sharedMaterial); m.castShadow = m.receiveShadow = true; return m; };
@@ -127,6 +129,7 @@ export class StoryView {
   #workT = 1;
   /** The front door that E is for, or -1. */
   #door = -1;
+  #locked = false;
   #texts: Record<string, string> = {};
 
   constructor(game: Game) {
@@ -185,7 +188,8 @@ export class StoryView {
     if (game.online?.help()) return; // a friend on the ground comes first
     if (!offer) {
       if (this.#door < 0) return;
-      if (game.online) game.online.use(undefined, true); else game.doors.use(game.player);
+      if (this.#locked) game.audio.door('locked', game.player.pos);
+      else if (game.online) game.online.use(undefined, this.#door); else game.doors.use(game.player, 1, this.#door);
       return;
     }
     if (game.online) game.online.use(offer.do === 'search' ? offer.n : undefined);
@@ -289,7 +293,8 @@ export class StoryView {
 
     const friend = online?.friend ?? null; // comes before everything else
     this.offer = player.alive && !player.helpless && !friend ? offerFor(s, player.pos, id) : null;
-    this.#door = player.alive && !player.helpless && !this.offer && !friend ? doorFor(world, player.pos) : -1;
+    this.#door = player.alive && !player.helpless && !this.offer && !friend ? doorFor(world, player.pos, player.yaw) : -1;
+    this.#locked = this.#door >= 0 && lockedFor(world, this.#door, player.pos);
     weapons.burdened = carries(s, id);
     weapons.extended = s.prize;
     if (weapons.burdened && weapons.gun && weapons.gun !== 'pistol') weapons.select('pistol');
@@ -320,7 +325,8 @@ export class StoryView {
     $('prompt').hidden = !offer && this.#door < 0 && (!friend || (!!online?.helping && !TOUCH)); // it would cover the two, but a finger is on it
     if (friend) this.#text('promptText', `Segure para levantar ${friend.name}`);
     else if (offer) this.#text('promptText', describe(offer));
-    else if (this.#door >= 0) this.#text('promptText', `${world.doors[this.#door] ? 'Fechar' : 'Abrir'} a porta do ${numberOf(this.#door)}`);
+    else if (this.#locked) this.#text('promptText', `O ${numberOf(this.#door)} está trancado`);
+    else if (this.#door >= 0) this.#text('promptText', `${world.doors[this.#door] ? 'Fechar' : 'Abrir'} a porta do ${isInner(this.#door) ? INNER_NAMES[this.#door - innerDoor(homeOf(this.#door), 0)] : numberOf(this.#door)}`);
     $('fuses').hidden = s.phase !== 'search';
     if (s.phase === 'search') s.fuses.forEach((f, i) => { const el = $('fuses').children[i] as HTMLElement; el.dataset.is = f.is; });
     $('work').hidden = s.phase !== 'repair';

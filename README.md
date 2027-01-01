@@ -6,9 +6,7 @@ Low-poly, wave-based zombie shooter in three.js, set in a real condo that is bui
 
     npm install
     npm start        # opens the game in the browser
-    npm run map      # the same without zombies, to look around the map; buttons for rain, fog and day; Enter calls the Bull (the menu has "Explorar o mapa" for players)
-    npm run bull     # nothing but a Bull, to try that boss
-    npm run guns     # no zombies, but every weapon with full ammo, to try them
+    npm run sandbox  # to try things: no menu, no waves, every weapon, any zombie at the press of a button (the menu has "Explorar o mapa" for players)
     npm run build    # static build in dist/
     npm test         # game rules and multiplayer server
     npm run typecheck
@@ -22,8 +20,8 @@ For multiplayer on your own machine, run `npm run server` in a second terminal. 
 Play Multiplayer in the menu, pick a nickname and create a room.
 
 Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the pistol, SMG, rifle and sniper,
-fire two shells at once with the shotgun, X turn burst fire on or off with the pistol or launch a grenade with the SMG
-(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), E use things, or hold it to help a friend up (multiplayer), Enter start the
+fire two shells at once with the shotgun or turn the barrels of the minigun, which has to be held for a moment before it fires, X turn burst fire on or off with the pistol or launch a grenade with the SMG
+(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 7 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), E use things, or hold it to help a friend up (multiplayer), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 
@@ -33,6 +31,21 @@ scores and pause. Tap a weapon to take it in hand. A finger anywhere else looks 
 button. "Tap here to start now" begins the next wave.
 
 Play online: <https://almeidiano.github.io/resi-zombie-game/>
+
+## The sandbox
+
+`npm run sandbox` goes straight into a game without waves, with every weapon and full ammo. Esc opens the settings together with these
+buttons, and each has a key that does the same while playing:
+
+| Key | What it does |
+| --- | --- |
+| J, K, L | Day or night, rain, fog |
+| T, Y, U, I, O, P | Calls a Walker, Leaper, Bloater, Harpy, Brute or Bull, in front of you |
+| C | Freezes all zombies, or lets them go on. They can still be shot |
+| N | Spectator: fly through everything, unseen by the zombies. WASD goes where you look, Space up, Left Alt down, Shift faster. N again comes down right there |
+| Enter | Fills up all ammo, grenades and rounds |
+
+Zombies hurt as usual, but falls, rooftops and the flashlight cost nothing. "Recomeçar" in the pause menu starts over.
 
 ## Where to tune things
 
@@ -46,7 +59,8 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
 | The football on the court: kicks, bounce, how soon it comes back | `BALL` in `src/sim/ball.ts` |
 | Grenades: how many you get and can carry, throw, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
-| What the right button does with each gun: aim, or two shells at once; what X does: burst fire or a second trigger | `secondary` and `x` in `WEAPONS`, `src/sim/weapons.ts` |
+| How long the minigun's barrels take to turn, and how much they slow one down; how rare it is | `SPIN`, `pace` in `WEAPONS` and `RARE` in `src/sim/weapons.ts` |
+| What the right button does with each gun: aim, two shells at once, or turning the barrels; what X does: burst fire or a second trigger | `secondary` and `x` in `WEAPONS`, `src/sim/weapons.ts` |
 | Bursts: rounds and pace. Two shells at once: the wait after them, and the kick | `SALVO` and `DOUBLE` in `src/sim/weapons.ts` |
 | Grenade launcher: how many rounds you can carry, pace, flight | `SECONDARY` and `LAUNCHER` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |
@@ -64,8 +78,9 @@ Play online: <https://almeidiano.github.io/resi-zombie-game/>
 | Field of view before a player changes it, and how much aiming narrows it | `settings` in `src/main.ts`, `AIM_ZOOM` in `src/player.ts` |
 | How bodies fall: joints, gravity, how many at once | the constants and `LIMBS` in `src/ragdoll.ts`, `BLOW` in `src/zombies.ts` |
 | The mission Apagão: times, fuses, points, how rain and darkness come, how often the power fails later | `STORY`, `DUSK`, `HORDE`, `MAN` and `OUTAGE` in `src/sim/story.ts`; how long he waits between lines is `SPEECH` in `src/speech.ts` |
+| How high a player jumps, in metres | `JUMP` in `src/player.ts` |
 | The doors of the flats: how much they take, and what each zombie does to them | `DOORS` in `src/sim/doors.ts` |
-| Which flats can be entered | `enterable` in `src/sim/flats.ts` |
+| How many flats on each storey are not locked | `UNLOCKED` in `src/sim/doors.ts` |
 | Where the map ends, cars, plants, trees, poles | `BORDER`, `CARS`, `PLANTS`, `SHADES` and `LAND_POLES` in `src/sim/land.ts` |
 | How much each level of graphics shows, and how far | the table in `applyQuality`, `src/main.ts` |
 | How fast zombies climb walls | `SCALE` in `src/sim/zombies.ts` |

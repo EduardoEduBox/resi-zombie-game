@@ -742,8 +742,15 @@ export class Horde {
   fieldT = 0;            // seconds until the way of the bulls is worked out anew
   steady = new WeakMap<HostPlayer, number>(); // until when a player cannot be dazed
   trod = new WeakMap<HostPlayer, number>();   // until when a player under a bull is not kicked again
+  frozen = false;        // see freeze()
 
   constructor(host: Host) { this.host = host; }
+
+  /** Those alive stand still in whatever they were doing, and let go of whoever they carry. Only the sandbox does this. */
+  freeze(on: boolean) {
+    this.frozen = on;
+    if (on) for (const p of this.host.players) p.release();
+  }
 
   /** Several bulls would otherwise take turns, and whoever was dazed once would never get away. */
   daze(p: HostPlayer) {
@@ -780,7 +787,7 @@ export class Horde {
       if (z.nav.canStep(z.pos, nx, nz)) { z.pos.x = nx; z.pos.z = nz; }
     };
     // Personal space, so a crowd surrounds the player instead of stacking up.
-    for (let i = 0; i < L.length; i++) {
+    for (let i = 0; i < L.length && !this.frozen; i++) {
       const p = L[i];
       if (!p.alive || p.wall || DASHES.has(p.state)) continue;
       for (let j = i + 1; j < L.length; j++) {
@@ -796,6 +803,7 @@ export class Horde {
     }
     const { waves } = this.host, hurry = waves.phase === 'fight' && waves.remaining <= 3 ? 1.3 : 1; // the last few come running, except bosses
     this.list = L.filter((z) => {
+      if (this.frozen && z.alive && z.state !== 'spawn') { z.push.set(0, 0, 0); return true; } // out of the ground first, or there would be nothing to see
       if (z.update(dt, z.def.boss ? 1 : hurry)) return true;
       this.byId.delete(z.id);
       return false;
@@ -805,5 +813,5 @@ export class Horde {
   /** Takes one away, without a trace. */
   dismiss(z: Zombie) { this.list = this.list.filter((o) => o !== z); this.byId.delete(z.id); }
 
-  clear() { this.list = []; this.byId.clear(); this.steady = new WeakMap(); this.trod = new WeakMap(); }
+  clear() { this.list = []; this.byId.clear(); this.steady = new WeakMap(); this.trod = new WeakMap(); this.frozen = false; }
 }
