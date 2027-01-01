@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { Faces, madeOf, type Space } from './lowpoly.ts';
 import { frond, palm, spikes, tube, wire } from './entrance.ts';
-import { surfaceId } from './surfaces.ts';
-import { GATE, SHELL, SITES, covers } from './sim/building.ts';
+import { surfaceId, type Surface } from './surfaces.ts';
+import { GATE, SHELL, SITES, UPPER, covers } from './sim/building.ts';
 import { HOMES, type Heights, type P2 } from './sim/entrance.ts';
 import {
-  BENCHES, CABLES, CARS, CAR_SIZE, FIELDS, KERB_U, LAND_HOMES, LAND_POLES, LIP, PATHS, PLANTS, RAMPS, RETAINING, SHADES, STAIRS, STUMP, TERRACE, WALL_U, fieldCorners, landAt, toBorder, within,
+  BENCHES, BORDER, CABLES, CARS, CAR_SIZE, FIELDS, KERB_U, LAND_HOMES, LAND_POLES, LIP, PATHS, PLANTS, RAMPS, RETAINING, SHADES, STAIRS, STUMP, TERRACE, WALL_U, fieldCorners, landAt, toBorder, within,
   type Car, type Plant, type Pole, type Retaining, type Shade,
 } from './sim/land.ts';
+import { RAMP, TRACKS, UPPER_CARS, YARD, offWay } from './sim/upper.ts';
 import { clamp, lerp, seeded, type Triple } from './sim/util.ts';
 
 // Draws the land of the condo after photos of it: cobbles, the wall of stones, white stairs, gardens, parked cars, poles with
@@ -19,9 +20,11 @@ const GLASS = '#161e29', HUB = '#9a9ea3', HEAD = '#f2ecd0', TAIL = '#9c1c1c', PL
 const LEAVES = [['#648a40', '#739d47', '#567d3b', '#82aa55'], ['#547e47', '#618f50', '#486f40', '#6f9e59'], ['#899d46', '#99ad4f', '#788b3f', '#a9bb54'], ['#42603a', '#4d7041', '#3a5533', '#5b7f48']];
 const FRONDS = ['#5f8a35', '#6f9a3d', '#527a30', '#87a744', '#9aa24a'], PETALS = ['#f3efe6', '#d96a8a', '#c8372f', '#e6b93a', '#b86fc0'];
 const plain: Space = (u, y, v) => [u, y, v];
-const made = <T>(build: () => T) => madeOf('concrete', {
-  leaf: [...LEAVES.flat(), ...FRONDS, ...PETALS], wood: [BARK, PALE], earth: [SOIL], raw: [BRICK], paint: [...new Set(CARS.map((c) => c.color)), ...TYRES, CLAY, CARGO, HEAD, TAIL, PLATE], glass: [GLASS], rubber: [RUBBER], metal: [RAIL, PIPE, BOX, HUB],
-}, build);
+/** What the colours of everything in here are made of. */
+export const OF = {
+  leaf: [...LEAVES.flat(), ...FRONDS, ...PETALS], wood: [BARK, PALE], earth: [SOIL], raw: [BRICK], paint: [...new Set([...CARS, ...UPPER_CARS].map((c) => c.color)), ...TYRES, CLAY, CARGO, HEAD, TAIL, PLATE], glass: [GLASS], rubber: [RUBBER], metal: [RAIL, PIPE, BOX, HUB],
+} satisfies Partial<Record<Surface, string[]>>;
+const made = <T>(build: () => T) => madeOf('concrete', OF, build);
 
 // ---------- the ground
 
@@ -32,14 +35,23 @@ function spots(u: number, v: number, size: number) {
   return lerp(lerp(hash(i, j), hash(i + 1, j), p), lerp(hash(i, j + 1), hash(i + 1, j + 1), p), q);
 }
 const tint = (c: string) => new THREE.Color(c), _c = new THREE.Color();
-const GROUND = { cobble: tint('#8b8780'), dark: tint('#6f6b65'), sand: tint('#b09a7b'), earth: tint('#9a8264'), soil: tint('#7a6348'), grass: tint('#66703c'), wild: tint('#4e5b30') };
+const GROUND = { cobble: tint('#8b8780'), dark: tint('#6f6b65'), sand: tint('#b09a7b'), earth: tint('#9a8264'), soil: tint('#7a6348'), grass: tint('#66703c'), wild: tint('#4e5b30'), straw: tint('#94855a'), dust: tint('#bfa27a') };
 /** Paved with stones: the car park and the ramps. */
 const paved = (u: number, v: number) => (u > KERB_U - 1 && u < WALL_U) || RAMPS.some((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
+/** How bare the ground on the hill is, from 0 to 1: worn by cars and people, or cut off to make room for the blocks. */
+function bare(u: number, v: number) {
+  const worn = Math.max(...TRACKS.map((w) => 1 - (offWay(w, u, v) - w.half * 0.7) / (0.8 + w.half * 0.5))), flat = 1 - Math.max(YARD.u0 - u, u - YARD.u1, YARD.v0 - v, v - YARD.v1) / 2.5;
+  return clamp(Math.max(worn, flat, 1.2 - offWay(RAMP, u, v) / 4), 0, 1);
+}
 /** The colour changes from corner to corner, so that no squares are seen. */
 function shade(u: number, v: number, stones: boolean, inside: boolean, y: number) {
   const a = spots(u, v, 9), b = spots(u + 40, v, 3.4), c = spots(u, v + 70, 21);
   if (stones) return _c.copy(GROUND.cobble).lerp(GROUND.dark, clamp(a * 0.7 + b * 0.5 - 0.35, 0, 1)).lerp(GROUND.sand, clamp(b * 1.6 - 1.15, 0, 0.4)); // sand is carried onto it here and there
   if (!inside) return _c.copy(GROUND.wild).lerp(GROUND.grass, a).lerp(GROUND.soil, clamp(b * 1.4 - 0.7, 0, 0.6));
+  if (u > 125 && (y > TERRACE + 0.05 || u > 163)) { // dry grass on the hill, greener towards the south
+    const green = clamp(c * 1.5 + b * 0.5 - 0.75 + clamp((v - 8) / 60, 0, 0.5) * (u < 215 ? 1 : 0.2), 0, 0.9);
+    return _c.copy(GROUND.straw).lerp(GROUND.earth, clamp(a * 1.1 - 0.35, 0, 0.7)).lerp(GROUND.grass, green).lerp(GROUND.dust, bare(u, v) * (0.75 + b * 0.25)).lerp(GROUND.soil, clamp(b * 1.5 - 1.05, 0, 0.35));
+  }
   return _c.copy(GROUND.sand).lerp(GROUND.earth, clamp(a * 1.3 - 0.2, 0, 1)).lerp(GROUND.grass, clamp((c + b * 0.5) * 2.2 - (y > 1 ? 1.45 : 1.75), 0, 0.75)).lerp(GROUND.soil, clamp(b * 1.5 - 1, 0, 0.5));
 }
 export function landGround() {
@@ -68,7 +80,7 @@ function paths(out: Faces, g: Heights, random: () => number) {
       out.quad(at(p, 0.6), at(q, 0.6), at(q, -0.6), at(p, -0.6), SLAB[Math.floor(random() * 3)], 0.93 + random() * 0.12);
     }
   }
-  for (const s of SITES) {
+  for (const s of SITES.slice(0, UPPER)) {
     const local = (a: number, d: number, up: number): Triple => { const [x, , z] = s.toWorld(a, 0, d), [u, v] = GATE.site.toLocal(x, z); return [u, g(u, v) + up, v]; };
     const free = (a: number, d: number) => { const [u, , v] = local(a, d, 0); return within(u, v) && Math.abs(u - WALL_U) > 1.8 && !covers(u, v); };
     for (const t of [-1, 1]) {
@@ -146,7 +158,7 @@ function stairs(out: Faces) {
 
 // ---------- cars
 
-function car(out: Faces, g: Heights, c: Car) {
+export function car(out: Faces, g: Heights, c: Car) {
   const { l: L, w: W } = CAR_SIZE[c.kind], [u, v] = GATE.site.toLocal(c.x, c.z), y = g(u, v), cos = Math.cos(c.turn), sin = Math.sin(c.turn), body = c.color, van = c.kind === 'van', open = c.kind === 'pickup';
   const T = ([a, b, d]: Triple): Triple => { const [p, q] = GATE.site.toLocal(c.x + a * cos + d * sin, c.z - a * sin + d * cos); return [p, y + b, q]; };
   /** A flat shape that looks away from the middle. */
@@ -235,7 +247,7 @@ function foliage(out: Leaves, [x, y, z]: Triple, r: number, n: number, colors: s
   for (let i = 0, a = random() * 6; i < n; i++, a += 6.283 / n + (random() - 0.5) * 0.4) { const d = r * (0.5 + random() * 0.12); balls.push([x + Math.cos(a) * d, y + r * (random() * 0.26 - 0.14), z + Math.sin(a) * d, r * (0.44 + random() * 0.14)]); }
   clumps(out, balls, 0.94, colors, random);
 }
-function shadeTree(out: Faces, leaves: Leaves, g: Heights, { at: [u, v], r, h, crown: c, mix }: Shade, random: () => number) {
+export function shadeTree(out: Faces, leaves: Leaves, g: Heights, { at: [u, v], r, h, crown: c, mix }: Shade, random: () => number) {
   const y = g(u, v), colors = pick(LEAVES, mix), base = y + Math.max(2.45, h - 0.3), balls = c > 2 ? 4 : 3, lean = (random() - 0.5) * 0.6, top: Triple = [u + lean, base + 0.3, v + (random() - 0.5) * 0.4];
   for (let i = 0; i < 8; i++) { const p = (k: number): Triple => [u + Math.cos(k * 0.785) * (0.42 + r), y + 0.03, v + Math.sin(k * 0.785) * (0.42 + r)]; out.tri(p(i + 1), p(i), [u, y + 0.05, v], SOIL); }
   const knee: Triple = [u + lean * 0.3 + (random() - 0.5) * 0.2, y + 1.3, v + (random() - 0.5) * 0.2];
@@ -250,7 +262,7 @@ function blossoms(out: Faces, [x, y, z]: Triple, r: number, flat: number, n: num
     for (let j = 0; j < 2; j++) { const q = b + j * 1.57, w: Triple = [-Math.sin(a) * Math.cos(q) * s - Math.cos(a) * Math.sin(e) * Math.sin(q) * s, c * Math.sin(q) * s, Math.cos(a) * Math.cos(q) * s - Math.sin(a) * Math.sin(e) * Math.sin(q) * s], t = [Math.cos(a) * c, Math.sin(e), Math.sin(a) * c]; out.tri([p[0] - w[0], p[1] - w[1], p[2] - w[2]], [p[0] + w[0], p[1] + w[1], p[2] + w[2]], [p[0] + t[0] * s, p[1] + t[1] * s + s, p[2] + t[2] * s], color, 0.9 + random() * 0.2); }
   }
 }
-function plant(out: Faces, leaves: Leaves & { near: Faces }, g: Heights, p: Plant, random: () => number) {
+export function plant(out: Faces, leaves: Leaves & { near: Faces }, g: Heights, p: Plant, random: () => number) {
   const [u, v] = p.at, y = g(u, v), { size: s, mix, kind } = p, colors = pick(LEAVES, mix), at: Triple = [u, y, v];
   switch (kind) {
     case 'shrub': clumps(leaves, [[u, y + 0.26 * s, v, 0.44 * s], [u + 0.4 * s, y + 0.18 * s, v + (mix - 0.5) * s, 0.32 * s], ...(mix > 0.5 ? [[u - 0.34 * s, y + 0.16 * s, v + (0.7 - mix) * s, 0.28 * s] as Ball] : [])], 0.9 + mix * 0.3, colors, random, y); break;
@@ -280,7 +292,7 @@ function plant(out: Faces, leaves: Leaves & { near: Faces }, g: Heights, p: Plan
 
 // ---------- poles and cables
 
-function pole(out: Faces, g: Heights, { at: [u, v], r, h, boxes, pipe }: Pole, random: () => number): Triple {
+export function pole(out: Faces, g: Heights, { at: [u, v], r, h, boxes, pipe }: Pole, random: () => number): Triple {
   const b = g(u, v), up = (y: number): Triple => [u, b + y, v];
   tube(out, up(-0.4), up(h), r * 1.25, r * 0.8, POLE, 7);
   tube(out, up(0), up(1.35), r * 1.32, r * 1.26, LIME, 7);
@@ -309,17 +321,19 @@ export const landThings = (g: Heights) => made(() => {
   { const [u, v] = STUMP.at, y = g(u, v); tube(out, [u, y - 0.3, v], [u + 0.1, y + 4, v], 0.24, 0.17, PALE, 7); tube(out, [u + 0.1, y + 4, v], [u - 0.15, y + STUMP.h, v + 0.1], 0.17, 0.13, PALE, 7); }
   const heads = LAND_POLES.map((p) => pole(out, g, p, random));
   for (const [i, j] of CABLES) for (const [d, down] of [[-0.7, 0.05], [0.3, 0.05], [0.7, 0.05], [0, 1.15], [0.1, 2.1], [-0.1, 2.4]]) wire(out, [heads[i][0] + d, heads[i][1] - down, heads[i][2]], [heads[j][0] + d, heads[j][1] - down, heads[j][2]], 0.3 + down * 0.2 + random() * 0.25, down > 2 ? 0.026 : 0.014, CABLE);
-  for (const s of SITES) { // to every building from the closest pole
+  for (const s of SITES.slice(0, UPPER)) { // to every building from the closest pole
     const [x, , z] = s.toWorld((random() - 0.5) * 6, 0, SHELL.hl), [u, v] = GATE.site.toLocal(x, z), far = (h: Triple) => Math.hypot(h[0] - u, h[2] - v), near = heads.reduce((a, h) => (far(h) < far(a) ? h : a));
     if (far(near) < 30) for (const e of [0, 0.35]) wire(out, [near[0], near[1] - 1.6 - e, near[2]], [u, s.y + 8.6 - e * 2, v], 0.5 + e, 0.014, CABLE);
   }
   return { things: out.geometry(), near: leaves.near.geometry(), far: leaves.far.geometry() };
 });
 
-/** Mist that hides where the land ends, all around and further up in the distance. `aFar`: how thick it is there. */
+/** Mist that hides where the land ends, all around and further up in the distance. It stands as far outside of the border everywhere, and higher where the land is. `aFar`: how thick it is there. */
 export function mist() {
-  const pos: number[] = [], far: number[] = [], n = 48, mid: P2 = [66, -44], at = (i: number, r: number, y: number): Triple => { const a = (i / n) * 6.2832; return [mid[0] + Math.cos(a) * r * 1.06, y, mid[1] + Math.sin(a) * r]; };
-  for (const [r0, y0, a0, r1, y1, a1] of [[118, -9, 0, 126, 10, 0.55], [126, 10, 0.55, 126, 30, 0], [132, -9, 0.9, 138, 16, 0.9], [138, 16, 0.9, 138, 44, 0]]) for (let i = 0; i < n; i++) for (const [p, a] of [[at(i, r0, y0), a0], [at(i + 1, r0, y0), a0], [at(i + 1, r1, y1), a1], [at(i, r0, y0), a0], [at(i + 1, r1, y1), a1], [at(i, r1, y1), a1]] as const) { pos.push(...p); far.push(a); }
+  const pos: number[] = [], far: number[] = [], n = 72;
+  const rim = Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.2832, c = Math.cos(a), s = Math.sin(a), [u, v] = BORDER.reduce((p, q) => (q[0] * c + q[1] * s > p[0] * c + p[1] * s ? q : p)); return { u, v, c, s }; });
+  const at = (i: number, r: number, y: number): Triple => { const { u, v, c, s } = rim[i % n]; return [u + c * r, y + Math.max(0, landAt(u, v)) * 0.7, v + s * r]; };
+  for (const [r0, y0, a0, r1, y1, a1] of [[28, -9, 0, 36, 10, 0.55], [36, 10, 0.55, 36, 30, 0], [42, -9, 0.9, 48, 16, 0.9], [48, 16, 0.9, 48, 44, 0]]) for (let i = 0; i < n; i++) for (const [p, a] of [[at(i, r0, y0), a0], [at(i + 1, r0, y0), a0], [at(i + 1, r1, y1), a1], [at(i, r0, y0), a0], [at(i + 1, r1, y1), a1], [at(i, r1, y1), a1]] as const) { pos.push(...p); far.push(a); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aFar', new THREE.Float32BufferAttribute(far, 1));
@@ -329,9 +343,9 @@ export function mist() {
 /** What is seen over the walls: trees that stand closer together where the hill is. Nobody gets there. */
 export const woods = () => made(() => {
   const out = new Faces(), random = seeded(64), houses = [...HOMES, ...LAND_HOMES].map(({ a, b, deep }) => { const m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return { m, r: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + deep * 0.6 }; }), stood: P2[] = [];
-  for (let n = 0; n < 1500 && stood.length < 230; n++) {
-    const u = -70 + random() * 270, v = -172 + random() * 256, far = within(u, v) ? 0 : toBorder(u, v).far, east = clamp((u - 95) / 40, 0, 1);
-    if (far < 2.6 || far > 30 || random() > (0.25 + 0.75 * east) * (1.25 - far / 30) || houses.some((h) => Math.hypot(u - h.m[0], v - h.m[1]) < h.r + 1) || stood.some((p) => Math.hypot(p[0] - u, p[1] - v) < 4.2 - east)) continue;
+  for (let n = 0; n < 3200 && stood.length < 420; n++) { // first those around the car park, then those around the hill
+    const [u, v] = n < 1500 ? [-70 + random() * 215, -172 + random() * 256] : [145 + random() * 145, -130 + random() * 250], far = within(u, v) ? 0 : toBorder(u, v).far, east = clamp((u - 95) / 40, 0, 1);
+    if (far < 2.6 || far > 30 || random() > (0.25 + 0.75 * east) * (1.25 - far / 30) || houses.some((h) => Math.hypot(u - h.m[0], v - h.m[1]) < h.r + 1) || (u > 104 && u < 148 && v > 64 && v < 76) || stood.some((p) => Math.hypot(p[0] - u, p[1] - v) < 4.2 - east)) continue;
     stood.push([u, v]);
     const y = landAt(u, v), c = 1.9 + random() * 1.7 + east * 0.6, h = 2.6 + random() * 2.6 + east * 2, colors = pick(LEAVES, random());
     if (random() < 0.16) { palm(out, landAt, { at: [u, v], r: 0.16, h: h + 1.6, size: 2.4 }, random); continue; }

@@ -11,7 +11,7 @@ import { TICK } from '../src/sim/protocol.ts';
 import { Room } from '../server/room.ts';
 
 const file = '../src/player.ts'; // in a variable, because the types behind it need a browser and these files are checked without
-const { Player } = await import(file) as { Player: new (game: object) => { pos: THREE.Vector3; safe: THREE.Vector3; yaw: number; update(dt: number, input: object): void } };
+const { Player } = await import(file) as { Player: new (game: object) => { pos: THREE.Vector3; safe: THREE.Vector3; yaw: number; drop: { reset(): void }; update(dt: number, input: object): void } };
 
 /** A few flats, some of each side and end; and those of the mission. */
 const SOME = [[0, 1], [0, -1], [1, 1], [1, -1]].flatMap(([front, side]) => DOORWAYS.filter((d) => (d % PER_STOREY < 2 ? 1 : 0) === front && sideOf(d) === side).filter((_, i) => i % 41 === 9)), HERE = DOORWAYS.filter((d) => buildingOf(d) === FLAT_SITE);
@@ -132,7 +132,7 @@ test('a player gets through the doors into every room and to everything in it, a
   const player = new Player(game), input = { x: 0, z: -1, sprint: false, jump: false, fire: false, aim: false }, dir = new THREE.Vector3();
   for (const door of SOME) for (let i = 0; i < SPOTS; i++) {
     const to = front(door, i, 0.55), [x, y, z] = inHall(door);
-    player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos);
+    player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos); player.drop.reset(); // being put into the next building is no fall
     nav.updateField([{ x: to[0], y: to[1], z: to[2] }]);
     let near = Infinity;
     for (let t = 0; t < 14 && near > 0.6; t += 1 / 60) {

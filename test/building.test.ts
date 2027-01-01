@@ -156,7 +156,7 @@ test('every kind of zombie that fits climbs the stairs, comes down again, and go
 test('every block has the letter it has in the real condo', () => {
   // As on the picture from the air: rows from north to south, each from the car park outwards.
   const rows = (west: boolean) => SITES.filter((s) => s.x < 0 === west).map((s) => s.name).join('');
-  assert.equal(rows(false), 'LMGDNHEOIFPJQ');
+  assert.equal(rows(false), 'LMGDNHEOIFPJQBCA'); // the last three stand up the hill
   assert.equal(rows(true), 'RUZVWSXTY');
   assert.equal(SITES[FLAT_SITE].name, 'V'); // next to the sports court
 });

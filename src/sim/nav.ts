@@ -181,7 +181,7 @@ export class NavGrid {
 
   /**
    * Fixes the playable region (everything that can walk to x,z) and the places in it where
-   * zombies may appear: flat, low, away from walls and not under a roof or a tree.
+   * zombies may appear: flat, away from walls and not under a roof or a tree.
    */
   setHome(x: number, z: number) {
     this.main = null;
@@ -194,7 +194,7 @@ export class NavGrid {
       const c = j * w + i;
       if (dist[c] === INF) continue;
       this.main[c] = 1;
-      if (ceiling[c] - ground[c] > 2 || ground[c] > 5) continue;
+      if (ceiling[c] - ground[c] > 2) continue;
       let ok = true;
       for (let b = -2; b <= 2 && ok; b++) for (let a = -2; a <= 2; a++) {
         const n = c + a + b * w;
