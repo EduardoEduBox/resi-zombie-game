@@ -7,6 +7,14 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.42.0
+
+- Which flats are locked is drawn anew in every game, in every block: one to three on each storey are open. Locked ones have a grille in front of the door, and they are real flats now, with their rooms behind the windows. So one no longer tells from outside which flats are open.
+- Both bedrooms and the bathroom of every flat have doors. They open and shut with E, stop looks and shots, and zombies beat them down.
+- Someone inside a flat can always open its front door, and it stays unlocked.
+- The only roof over the entrance is the one right above the gate, as in reality: the recess at the front is open to the sky from there up. Whoever falls onto it from the roof cannot stay there for long.
+- Players jump lower, about one metre instead of one and a half. Cars can still be climbed, over the bonnet.
+
 ## 0.41.0
 
 - The flats have the plan of the real ones: a living room that goes through to the outer wall, a corridor, a kitchen, two bedrooms of the same size and a bathroom at the end, with the windows where they really are. Colours, floors and furniture still differ from flat to flat.
