@@ -7,6 +7,14 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.41.0
+
+- The flats have the plan of the real ones: a living room that goes through to the outer wall, a corridor, a kitchen, two bedrooms of the same size and a bathroom at the end, with the windows where they really are. Colours, floors and furniture still differ from flat to flat.
+- The entrance of every block is as in reality: a wider and deeper recess in the white of the front, a wider gate at the top of a few steps, and the windows of kitchens and bathrooms with their bars on both sides.
+- The power transformer stands beside every entrance, on the right of whoever walks in.
+- The doors of neighbouring flats are right beside each other, and doors inside the flats lie against the wall instead of standing in the way.
+- Blocks that stand in a row are a little further apart sideways. Zombies also get into the recess at the back of a block.
+
 ## 0.40.0
 
 - Windows and gates are no longer black from far away: one sees the rooms of the flats that can be entered, with their colours, doors and furniture, and the halls with their stairs. This goes for all graphics, very low included.
