@@ -711,7 +711,7 @@ export class Game implements Host, LiveView {
     this.torch.intensity = this.player.torch ? shine : 0; // never hidden: with another number of lights every shader would be built again
     this.torches.update(dt, this.online?.team.values() ?? [], this.camera.position, shine, switchedOn(this.daylight.dark));
     const { power } = this.storyView;
-    this.world.halls.update(dt, this.camera.position, seen, this.daylight.dark, { doors: this.world.doors, searched: this.live.story.state.searched, power, outside: this.daylight.bright }, this.storyView.glow);
+    this.world.halls.update(dt, this.camera.position, seen, this.daylight.dark, { doors: this.world.doors, locked: this.world.locked, searched: this.live.story.state.searched, power, outside: this.daylight.bright }, this.storyView.glow);
     this.world.windows.update(switchedOn(this.daylight.dark) * power);
     if (!look.plain) {
       this.lamps.update(dt, this.time, f, this.daylight.dark, power);

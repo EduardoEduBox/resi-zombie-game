@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Faces, madeOf, type Space } from './lowpoly.ts';
 import { Aged, type Finish } from './weathering.ts';
 import { tube } from './entrance.ts';
-import { BAND, BLOCK, DOOR_WALL, OPENINGS, OUTLINE, PLAN, SHELL, TANKS, TOWER, TRANSFORMER, WINDOWS, around, floorOf, grown, lift, sideWall, slotWall } from './sim/building.ts';
+import { BAND, BLOCK, DOOR_WALL, OPENINGS, OUTLINE, PLAN, ROOFLINE, SHELL, TANKS, TOWER, TRANSFORMER, WINDOWS, around, floorOf, grown, lift, sideWall, slotWall } from './sim/building.ts';
 import { ALCOVE, PER_STOREY, WINDOWS_AT, toSlot } from './sim/flats.ts';
 import type { Triple } from './sim/util.ts';
 import type { Pane } from './windows.ts';
@@ -42,11 +42,11 @@ const doorWall = facing(iz);
 export const side = (s: number, u: number): Space => (a, y, d) => [s * (u + d), y, -s * a];
 
 /** A band around the building, from `o` to `i` metres outside the outline. */
-function ring(out: Faces, o: number, i: number, y0: number, y1: number, color: (k: Kind) => string, { inner = false, bottom = false, doors = false, holes = false, slots = true } = {}) {
-  const O = grown(o), I = grown(i), n = O.length;
+function ring(out: Faces, o: number, i: number, y0: number, y1: number, color: (k: Kind) => string, { inner = false, bottom = false, doors = false, holes = false, slots = true, line = OUTLINE } = {}) {
+  const O = grown(o, line), I = grown(i, line), n = O.length;
   for (let k = 0; k < n; k++) {
     if (!slots && slotWall(k)) continue; // see slotSide()
-    const j = (k + 1) % n, [a, b, r, s] = [O[k], O[j], I[k], I[j]], c = color(KINDS[k]);
+    const j = (k + 1) % n, [a, b, r, s] = [O[k], O[j], I[k], I[j]], c = color(KINDS[k] ?? 'fs');
     if (doors && k === DOOR_WALL) for (const h of around(b[0], y0, y1, OPENINGS)) out.plate(doorWall, h.u0, h.u1, h.y0, h.y1, o, c);
     else if (holes && sideWall(k)) { const s = Math.sign(OUTLINE[k][0]), at = [-s * a[1], -s * b[1]]; pierced(out, side(s, Math.abs(OUTLINE[k][0])), Math.min(...at), Math.max(...at), y0, y1, sideWindows(s).filter((w) => !w.slot && Math.abs(w.u - Math.abs(OUTLINE[k][0])) < 0.01), o, c); }
     else out.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], c);
@@ -98,14 +98,13 @@ function window(out: Faces, { m, a, y, w, tall, slot: small, panes: n }: SideWin
   if (small) out.box(m, l - 0.03, r + 0.03, b - 0.05, b, 0, 0.07, SILL); else out.box(m, l - 0.06, r + 0.06, b - 0.1, b, 0, 0.16, SILL); // sill
 }
 
-/** Above the gate the slot goes on to the windows of the hall, over the roof of the ground floor. */
+/** Above the gate the slot goes on to the windows of the hall, over the roof of the ground floor and under the open sky. */
 function balcony(out: Faces) {
-  const { half, outer, gateWall, balcony: { floor, kerb, top } } = PLAN, wall = facing(outer), inner = behind(gateWall);
+  const { half, outer, gateWall, balcony: { floor, kerb } } = PLAN, top = H - 0.15, wall = facing(outer), inner = behind(gateWall);
   for (const r of around(half, floor, top, WINDOWS)) out.plate(wall, r.u0, r.u1, r.y0, r.y1, 0, WALL.fw);
   for (const h of WINDOWS) out.box(wall, -h.half - 0.05, h.half + 0.05, h.y0 - 0.07, h.y0, 0, 0.06, SILL);
   out.box(wall, -half, half, 6.36 + lift(2), 6.42 + lift(2), 0, 0.03, '#2b2c2e'); // a joint between the panels
   out.quad([-half, floor, gateWall], [half, floor, gateWall], [half, floor, outer], [-half, floor, outer], ROOF);
-  out.quad([-half, top, outer], [half, top, outer], [half, top, iz], [-half, top, iz], SLATE);
   out.plate(inner, -half, half, floor, kerb, 0, WALL.fs);
   out.box(plain, -slot, slot, kerb, kerb + 0.05, gateWall - 0.04, iz + 0.05, CAP, true);
   for (const s of [-1, 1]) {
@@ -168,14 +167,14 @@ function buildFacade() {
   const out = new Aged(FINISH);
   // Walls, parapet, cap, plinth and paving.
   ring(out, 0, -THICK, 0.6, H - 0.15, (k) => WALL[k], { doors: true, holes: true, slots: false });
-  const I = grown(-THICK);
+  const I = grown(-THICK, ROOFLINE);
   I.forEach((r, k) => { const s = I[(k + 1) % I.length]; out.quad([s[0], roof, s[1]], [r[0], roof, r[1]], [r[0], H - 0.15, r[1]], [s[0], H - 0.15, s[1]], PARAPET); });
-  ring(out, 0.16, -0.33, H - 0.15, H, (k) => (k === 'bp' ? RED : CAP), { inner: true, bottom: true });
+  ring(out, 0.16, -0.33, H - 0.15, H, (k) => (k === 'bp' ? RED : CAP), { inner: true, bottom: true, line: ROOFLINE });
   ring(out, SHELL.plinth, 0, 0, 0.6, (k) => (k === 'fw' ? PLINTH_IN : PLINTH), { doors: true, slots: false });
   ring(out, 0.45, 0, 0, 0.12, () => TAN);
   for (const s of [1, -1]) for (const t of [1, -1]) slotSide(out, s, t);
 
-  const R = grown(-0.2).map(([u, v]) => new THREE.Vector2(u, v));
+  const R = grown(-0.2, ROOFLINE).map(([u, v]) => new THREE.Vector2(u, v));
   // Not under the tower, where the stairs come up.
   const { half: tw, back: t0, front: t1, top: tt, door } = TOWER, hole = [[-tw, t0], [-tw, t1], [tw, t1], [tw, t0]].map(([u, v]) => new THREE.Vector2(u, v)), all = [...R, ...hole];
   for (const f of THREE.ShapeUtils.triangulateShape(R, [hole])) {
@@ -189,11 +188,10 @@ function buildFacade() {
   for (const r of around(tw, roof, tt - 0.15, [{ half: door.half, y0: roof, y1: roof + door.height }])) out.plate(facing(t1), r.u0, r.u1, r.y0, r.y1, 0, SLATE);
   out.box(plain, -tw - 0.1, tw + 0.1, tt - 0.15, tt, t0 - 0.1, t1 + 0.1, { s: CAP, t: ROOF }, true);
   out.box(plain, -door.half - 0.35, door.half + 0.35, roof + door.height + 0.1, roof + door.height + 0.18, t1, t1 + 0.55, CAP, true);
-  for (const [a, b] of [[-iz + 0.34, t0], [t1 + 0.9, iz - 0.34]]) if (b > a) out.box(plain, -0.14, 0.14, roof, roof + 0.14, a, b, { s: SLATE, t: CAP }, true);
+  out.box(plain, -0.14, 0.14, roof, roof + 0.14, -iz + 0.34, t0, { s: SLATE, t: CAP }, true);
   for (const [a, b] of [[-ix + 0.34, -tw], [tw, ix - 0.34]]) out.box(plain, a, b, roof, roof + 0.14, -0.14, 0.14, { s: SLATE, t: CAP }, true);
 
-  // The slot with the entrance: lintel, joint, floor, and a block on either side.
-  out.box(plain, -slot, slot, PLAN.balcony.top, H - 0.15, iz, iz + 0.4, WALL.fw, true);
+  // The slot with the entrance: floor, and a block on either side.
   const { ground, porch: { v0: p0, v1: p1, low } } = PLAN;
   out.box(plain, -slot, slot, 0, low, iz, hl + 0.45, TAN, true);
   out.box(plain, -slot, slot, 0, ground, iz, p0, TAN, true); out.box(plain, -slot, slot, 0, (ground + low) / 2, p0, p1, TAN, true);

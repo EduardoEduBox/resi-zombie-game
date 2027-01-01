@@ -129,7 +129,7 @@ export function spot(out: Faces, m: Space, a: number, y: number, d: number, colo
 }
 export const socket = (out: Faces, m: Space, a: number, y: number) => { out.box(m, a - 0.04, a + 0.04, y - 0.06, y + 0.06, 0, 0.012, LIGHT); out.plate(m, a - 0.012, a + 0.012, y - 0.02, y + 0.02, 0.014, IRON); };
 /** A stocking or a wreath that was still on the door when all of this began. */
-export function festive(out: Faces, m: Space, a: number, y: number, lot: Lot) {
-  if (lot() < 0.5) { const c = pick([RED, '#245a35', CARD], lot); out.box(m, a - 0.055, a + 0.055, y + 1.44, y + 1.7, 0.1, 0.135, c); out.box(m, a - 0.055, a + 0.12, y + 1.34, y + 1.44, 0.1, 0.135, c); out.box(m, a - 0.065, a + 0.065, y + 1.65, y + 1.72, 0.098, 0.14, LIGHT); return; }
-  for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2, r = 0.14, p = (k: number, q: number): Triple => { const e = t + k * 0.3; return m(a + Math.cos(e) * q, y + 1.56 + Math.sin(e) * q, 0.12); }; out.quad(p(-1, r - 0.05), p(-1, r + 0.05), p(1, r + 0.06), p(1, r - 0.05), i % 4 ? GREENS[3] : BLOOMS[0], 0.8 + (i % 3) * 0.15); }
+export function festive(out: Faces, m: Space, stocking: boolean) {
+  if (stocking) { out.box(m, -0.055, 0.055, 1.44, 1.7, 0.1, 0.135, RED); out.box(m, -0.055, 0.12, 1.34, 1.44, 0.1, 0.135, RED); out.box(m, -0.065, 0.065, 1.65, 1.72, 0.098, 0.14, LIGHT); return; }
+  for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2, r = 0.14, p = (k: number, q: number): Triple => { const e = t + k * 0.3; return m(Math.cos(e) * q, 1.56 + Math.sin(e) * q, 0.12); }; out.quad(p(-1, r - 0.05), p(-1, r + 0.05), p(1, r + 0.06), p(1, r - 0.05), i % 4 ? GREENS[3] : BLOOMS[0], 0.8 + (i % 3) * 0.15); }
 }

@@ -6,6 +6,7 @@ import { Room } from '../server/room.ts';
 import { OPENINGS, PLAN, SHELL, SITES, TOWER, WINDOWS, floorOf, riseOf } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { FLAT_SITE } from '../src/sim/flats.ts';
+import { CAR_SIZE } from '../src/sim/land.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
 import type { Triple } from '../src/sim/util.ts';
@@ -91,7 +92,8 @@ test('no head touches a ceiling in a jump, and outside one still gets onto a car
     const top = leap([u, floorOf(k), PLAN.stairs + 1.5], over);
     assert.ok(top > 0.5 && top + TALL < PLAN.room - 0.1, `${top.toFixed(2)} m off the floor of storey ${k}`);
   }
-  assert.ok(leap(STREET, {}) > 1.4);
+  const free = leap(STREET, {});
+  assert.ok(free > CAR_SIZE.pickup.body && free < 1.2, `${free.toFixed(2)} m in the open`);
 });
 
 test('from inside one sees out only through the gate and the windows', () => {
