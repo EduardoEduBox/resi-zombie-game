@@ -7,6 +7,13 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.43.0
+
+- A new weapon, the minigun, under 7: six barrels, 200 rounds in its drum and 200 more, each as strong as one of the rifle, at about 20 a second.
+- It does not fire at once. Hold the left button for two seconds while the barrels begin to turn and the crosshair closes, and let go to lose it again. The right button turns them without a shot, and the left one then fires right away.
+- Whoever carries it walks and runs more slowly, and slower still while the barrels turn.
+- It hardly ever turns up: most games end without anyone finding it.
+
 ## 0.42.0
 
 - Which flats are locked is drawn anew in every game, in every block: one to three on each storey are open. Locked ones have a grille in front of the door, and they are real flats now, with their rooms behind the windows. So one no longer tells from outside which flats are open.
