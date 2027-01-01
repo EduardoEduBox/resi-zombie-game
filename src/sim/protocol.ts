@@ -11,7 +11,7 @@ import type { StoryState } from './story.ts';
 import type { WaveStatus } from './waves.ts';
 import { FIRST, ORDER, type Blow, type GunKind, type PickupKind, type SupplyKind, type WeaponKind } from './weapons.ts';
 
-export const PROTOCOL = 26;           // raise when old pages can no longer talk to the server
+export const PROTOCOL = 27;           // raise when old pages can no longer talk to the server
 export const MAX_PLAYERS = 16;
 export const TICK = 1 / 20;           // server step, and time between snapshots
 export const VIEW_DELAY = 0.1;        // how far behind the server the zombies are drawn
@@ -21,7 +21,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 const SNAPSHOT = 1, MOVE = 2;
 const HEAD = 22, PLAYER = 19, ZOMBIE = 16, MOVE_SIZE = 17;
-const POS = 256;                      // steps per metre: +-128 m fits in 16 bits
+const POS = 128;                      // steps per metre: +-256 m fits in 16 bits
 const ANGLE = 65536 / (Math.PI * 2), ROUND = ANGLE / LAPS;
 const BLINK = 5;                      // steps per second of a knockout
 const CELL = 25;                      // steps per cell of the battery, so that whole ones arrive whole

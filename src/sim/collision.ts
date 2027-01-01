@@ -4,8 +4,9 @@ import { BULL } from './bull.ts';
 import { DOORWAYS, GATE, HOUSES, PLAN, SITES, buildingTriangles, floorOf, placeOf } from './building.ts';
 import { FENCES, entranceTriangles, groundTriangles, measureGround, type Heights } from './entrance.ts';
 import { DOOR, DOOR_NUMBERS, INNERS, INNER_TOP, PER_STOREY, doorOf, flatAt, innerAt, innerDoor } from './flats.ts';
-import { BORDER, landTriangles, toBorder, within } from './land.ts';
+import { BORDER, SUMMIT, landTriangles, toBorder, within } from './land.ts';
 import { NavGrid } from './nav.ts';
+import { upperTriangles } from './upper.ts';
 
 const _ray = new THREE.Ray(), _los = new THREE.Vector3();
 /** Which way u points in each building, and how far from its middle a ray has to pass to have nothing to do with the doors. */
@@ -48,15 +49,16 @@ export class Collision {
 
   build() {
     this.heights = measureGround();
-    const { ground, things, walls, tops } = landTriangles(this.heights), solid = join(ground, groundTriangles(this.heights), things, buildingTriangles(), entranceTriangles(this.heights));
+    const { ground, things, walls, tops } = landTriangles(this.heights), upper = upperTriangles(this.heights), solid = join(ground, groundTriangles(this.heights), things, upper.things, buildingTriangles(), entranceTriangles(this.heights));
     const positions = join(solid, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.bounds = new THREE.Box3();
     for (const [u, v] of BORDER) this.bounds.expandByPoint(new THREE.Vector3(...GATE.site.toWorld(u, 0, v)));
     this.bounds.expandByVector(new THREE.Vector3(2, 25, 2));
+    this.bounds.max.y += SUMMIT;
     this.bvh = new MeshBVH(geo);
     // MeshBVH reorders an index, never the positions, so the nav grid can share them.
-    this.nav = new NavGrid(solid, this.bounds, HOUSES, FENCES, tops, (x, z) => within(...GATE.site.toLocal(x, z)));
+    this.nav = new NavGrid(solid, this.bounds, HOUSES, FENCES, join(tops, upper.tops), (x, z) => within(...GATE.site.toLocal(x, z)));
     this.home = this.nav.nearestOpen(-3, 16);
     this.nav.setHome(this.nav.cellX(this.home), this.nav.cellZ(this.home));
     this.wide = this.nav.roomy(BULL.room);

@@ -26,12 +26,12 @@ const BEHIND = 17.41, BESIDE = 10.81;
 export interface Rect { u0: number; u1: number; v0: number; v1: number }
 
 interface Block {
-  /** The building next to the car park, which its front looks at. */
+  /** The building next to the car park, or to the road up the hill, which its front looks at. */
   x: number; y: number; z: number; turn: number;
   /** The letters of the buildings joined in a row, from the car park on, and on which side the next one stands out: 1 is the right. */
   names: string; side: 1 | -1;
 }
-/** From a scan of the condo: where the roofs of the blocks were. First those on the terrace east of the car park, from north to south. */
+/** From scans of the condo: where the roofs of the blocks were. First those on the terrace east of the car park, from north to south. */
 const BLOCKS: Block[] = [
   { x: 31.73, y: 2.1, z: -73.65, turn: -1.4067, names: 'L', side: 1 },
   { x: 36.25, y: 2.1, z: -45.75, turn: -1.3667, names: 'MGD', side: 1 },
@@ -44,6 +44,9 @@ const BLOCKS: Block[] = [
   { x: -49.00, y: -0.2, z: -8.00, turn: 1.7349, names: 'VW', side: -1 },
   { x: -19.75, y: -0.2, z: 35.25, turn: 1.7749, names: 'SX', side: 1 },
   { x: -14.00, y: -0.2, z: 67.75, turn: 1.7573, names: 'TY', side: 1 },
+  // Up the hill behind those on the terrace. They come last, as all that is drawn by lot for a building follows from its number.
+  { x: 122.46, y: 8, z: -5.62, turn: -1.3938, names: 'B', side: 1 },
+  { x: 127.68, y: 8, z: 26.97, turn: -1.3938, names: 'CA', side: -1 },
 ];
 const inRow = ({ side }: Block, k: number): [u: number, v: number] => [k * side * BESIDE, k * -BEHIND];
 /** `name` is the letter the block has in the real condo. */
@@ -51,6 +54,9 @@ export const SITES: (Site & { name: string })[] = BLOCKS.flatMap((b) => {
   const first = site(b.x, b.y, b.z, b.turn);
   return Array.from(b.names, (name, k) => { const [x, , z] = first.toWorld(inRow(b, k)[0], 0, inRow(b, k)[1]); return { ...site(x, b.y, z, b.turn), name }; });
 });
+
+/** From this one on the buildings stand up the hill: see src/sim/upper.ts. */
+export const UPPER = SITES.findIndex((s) => s.y > 5);
 
 /** The ground of the entrance and, as `court`, that of the sports court and the end of the road beside it. The axes begin in the middle of the gate; see src/sim/entrance.ts. Whole metres only. */
 export const GATE: { site: Site; rects: Rect[]; court: Rect[] } = { site: site(-61, 0, 66, 0.177), rects: [

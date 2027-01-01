@@ -7,6 +7,15 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 `PROTOCOL` in `src/sim/protocol.ts` is separate: it only goes up when old pages can no longer talk to the server.
 
+## 0.44.0
+
+- The condo is complete: the blocks A, B and C stand on the hill behind the terrace. Their halls, flats and roofs can be entered like those of all others.
+- Two ways lead up there, as in reality: the stairs of stone without a rail, and the ramp of concrete along the wall.
+- On the hill are the big old water tower on its four legs, garages, parked cars, and plenty of scrub, tall grass and trees.
+- The old gate of the condo, two leaves of rusty metal, stands at the end of the old road. It is locked, and nobody gets through.
+- The wall now goes all the way around the hill. Zombies come from up there too, and street lamps light it at night.
+- Walking down a long slope is smooth, and no longer counts as a fall.
+
 ## 0.43.0
 
 - A new weapon, the minigun, under 7: six barrels, 200 rounds in its drum and 200 more, each as strong as one of the rifle, at about 20 a second.

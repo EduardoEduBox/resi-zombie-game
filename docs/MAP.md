@@ -5,13 +5,14 @@ the blocks, the trees and the cars stand, were measured on a scan that the game 
 show was left out rather than guessed.
 
 - `src/sim/land.ts`: the land, for the rules. `src/land.ts` draws it from the same numbers.
+- `src/sim/upper.ts`: what stands on the hill with the blocks A, B and C, drawn by `src/upper.ts`, see below.
 - `src/sim/entrance.ts` and `src/sim/court.ts`: the entrance and the sports court, see below.
 - `src/sim/building.ts`: the blocks of flats, see [BUILDING.md](BUILDING.md).
 - `src/sim/collision.ts` puts together the triangles of all of these, for rays and lines of sight. The browser and the server
   get the same ones. `src/sim/nav.ts` works out a grid of half-metre cells from them, with ground height, walls and walking costs.
 - `src/world.ts` puts what is seen into the scene, `server/map.ts` makes the map for the server.
 
-Collision, paths, spawn points and the minimap all come from the triangles, so whatever is added to `landTriangles` counts at once.
+Collision, paths, spawn points and the minimap all come from the triangles, so whatever is added to `landTriangles` or `upperTriangles` counts at once.
 The minimap follows the player's horizontal camera field of view, clipping the map and its markers to a forward-facing sector. Of
 the zombies and supplies in it, it only shows those in line of sight of the camera; teammates always show.
 
@@ -22,11 +23,27 @@ It uses the axes of the entrance (`GATE`): `u` to the east, `v` to the south.
 - `BORDER` is how far one gets. An invisible wall stands on it, over which nobody gets, not even off a roof. Behind it are walls,
   houses (`LAND_HOMES`) and woods, and mist hides where the ground ends.
 - `landAt` is the height of the ground: the car park, the terrace east of it (`TERRACE`) with its wall of stones (`RETAINING`), `RAMPS`
-  and `STAIRS`.
+  and `STAIRS`, and the `HILL` behind the terrace, a table of heights from the scan.
+- `LOWER` is the border without the hill. The plants below are drawn by lot inside of it, so that they stay where they are whatever happens up there.
 - `CARS`, `PLANTS`, `SHADES` (the large trees), `LAND_POLES` with their `CABLES` and `BENCHES` are lists. Plants stay out of the way of the
   `PATHS` between the doors.
 - Trees are a few round clumps of leaves, with a simpler shape for far away.
 - `test/entrance.test.ts` walks to every building, and looks for holes in the ground and in the border.
+
+## The upper part
+
+The hill east of the terrace, with the blocks A, B and C, about 6 m higher. The ground goes on rising to the corner in the south.
+
+- Two ways lead up from the terrace: the stairs of stone (`FLIGHTS`), without a rail, and the `RAMP`, a road of concrete at the northern wall.
+- `TOWER_TANK` is the old water tower. One can walk below it. `SHEDS` are garages; the one in the bank can be climbed by the horde as well (`bank`),
+  and nobody gets onto the others.
+- `OLD_GATE` is the old gate of the condo in the south-west, at the end of `OLD_ROAD`. It stays locked, as in reality, and is as solid as the wall.
+- The wall of the condo is in `LAND_BARS`, in `src/sim/land.ts`, like all that closes the map.
+- `UPPER_TREES`, `UPPER_PLANTS` and `TUFTS` (tall grass) are drawn by lot, each with a seed of its own, and keep off roads, stairs and doors.
+- `UPPER_LAMPS` and `UPPER_BARRELS` are its lights. `src/props.ts` puts them after all others, whose places do not change.
+- The blocks stand up to 1.5 m from their real places, as those of the game are wider than the real ones and would otherwise touch.
+- Players keep their feet on the ground downhill (`#keepFeet` in `src/player.ts`): on a slope this long, hopping down would count as a fall.
+- `test/upper.test.ts` walks up both ways and back, and looks for gaps in the wall and the gate.
 
 ## The entrance
 

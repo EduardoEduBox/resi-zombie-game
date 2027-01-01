@@ -10,6 +10,7 @@ import { SURFACES, surfaceMaterial, type SurfaceMaterial } from './surfaces.ts';
 import { GATE, SITES } from './sim/building.ts';
 import { Collision } from './sim/collision.ts';
 import { CARS } from './sim/land.ts';
+import { upperThings } from './upper.ts';
 import { Windows } from './windows.ts';
 import type { Prop } from './props.ts';
 import { agedMaterial } from './weathering.ts';
@@ -119,13 +120,13 @@ export class World extends Collision {
     });
     await step(0.6);
     this.halls = new Halls(places, (k, gone) => this.windows.openHall(k, gone));
-    const gate = new THREE.Group(), sign = surfaceMaterial({ fixed: true, of: 'tile', map: signTexture(aniso), vertexColors: false }), court = courtThings(this.heights), land = landThings(this.heights);
+    const gate = new THREE.Group(), sign = surfaceMaterial({ fixed: true, of: 'tile', map: signTexture(aniso), vertexColors: false }), court = courtThings(this.heights), land = landThings(this.heights), upper = upperThings(this.heights);
     gate.position.set(GATE.site.x, 0, GATE.site.z);
     gate.rotation.y = GATE.site.turn;
-    this.things = inBlocks(merge([entranceThings(this.heights), court.things, land.things])).map((g) => solid(lean(g), leaves));
+    this.things = inBlocks(merge([entranceThings(this.heights), court.things, land.things, upper.things])).map((g) => solid(lean(g), leaves));
     await step(0.75);
     const trees: THREE.Mesh[] = [];
-    const full = blocksOf(merge([land.near, court.near]), 22), simple = blocksOf(merge([land.far, court.far]), 22);
+    const full = blocksOf(merge([land.near, court.near, upper.near]), 22), simple = blocksOf(merge([land.far, court.far, upper.far]), 22);
     for (const [key, g] of full) {
       const near = solid(lean(g), leaves), other = simple.get(key);
       trees.push(near);
@@ -157,7 +158,7 @@ export class World extends Collision {
 
   /** The minimap is a real top-down render of the model. */
   #renderMinimap(renderer: THREE.WebGLRenderer): Minimap {
-    const size = 768;
+    const size = 1152;
     const b = this.bounds;
     const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
     const half = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;

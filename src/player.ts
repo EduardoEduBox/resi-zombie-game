@@ -29,7 +29,7 @@ const FLY = { speed: 11, fast: 34 }; // of a spectator
 const AIM_ZOOM = 0.69, SCOPE = 13; // share of the field of view that is left when aiming, and degrees through a scope
 
 const _seg = new THREE.Line3(), _box = new THREE.Box3(), _tri = new THREE.Vector3(), _cap = new THREE.Vector3(), _d = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _wish = new THREE.Vector3(), _cam = new THREE.Vector3();
 const _rollAxis = new THREE.Vector3(), _rollTurn = new THREE.Quaternion();
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
@@ -348,9 +348,10 @@ export class Player implements HostPlayer, SurvivorPose {
 
     if (!rolling && ctl.jump && this.air < 0.12 && this.vy <= 0.5) { this.vy = this.#spring(); this.air = 1; this.onGround = false; }
 
-    const x0 = this.pos.x, z0 = this.pos.z;
+    const x0 = this.pos.x, z0 = this.pos.z, stood = this.onGround;
     const steps = Math.max(2, Math.ceil(dt / 0.006));
     for (let i = 0; i < steps; i++) this.#step(dt / steps);
+    if (stood && !this.onGround && this.vy <= 0 && !this.flung) this.#keepFeet(Math.hypot(this.pos.x - x0, this.pos.z - z0));
     this.air = this.onGround ? 0 : this.air + dt;
     if (this.onGround) this.flung = false;
     // Standing still on a slope should not creep downhill.
@@ -385,6 +386,17 @@ export class Player implements HostPlayer, SurvivorPose {
   #spring() {
     const { nav } = this.game.world, p = this.pos, hit = nav.indoors(nav.index(p.x, p.z, p.y)) && this.game.world.raycast(_d.set(p.x, p.y + 1, p.z), UP, 4);
     return Math.sqrt(2 * GRAVITY * Math.max(0, hit ? Math.min(JUMP, hit.distance + 1 - TALL - HEADROOM) : JUMP));
+  }
+
+  /** Downhill the feet stay on the ground. Otherwise one would hop down a long slope, and that would count as a fall. */
+  #keepFeet(moved: number) {
+    const p = this.pos, hit = this.game.world.raycast(_d.set(p.x, p.y + 0.3, p.z), DOWN, 0.4 + moved), ny = Math.abs(hit?.face?.normal.y ?? 0);
+    if (!hit || ny < 0.56) return;
+    const gap = hit.distance - 0.3 - RADIUS * (1 / ny - 1); // the round end of the capsule does not reach down to a slope
+    if (gap > moved * 0.9) return;
+    p.y -= Math.max(0, gap);
+    this.vy = 0;
+    this.onGround = true;
   }
 
   #step(dt: number) {

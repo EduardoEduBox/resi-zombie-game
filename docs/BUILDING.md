@@ -1,6 +1,6 @@
 # The buildings one can enter
 
-All 22 blocks of flats of the condo are the same low-poly building, with a hall and stairs on all four storeys,
+All 25 blocks of flats of the condo are the same low-poly building, with a hall and stairs on all four storeys,
 modelled on a real one. They stand where a scan of the condo had the blocks. This file is a handover: what was built, why it
 is the way it is, and what is still open.
 
@@ -13,21 +13,24 @@ is the way it is, and what is still open.
 | 5 | Flats to enter on every storey of every building, with doors, windows and furniture that differ | done |
 | 6 | The flats after the plan of a real one, with the windows of kitchen and bathroom in the slots and the transformer | done |
 | 7 | All flats are real and which are locked is drawn in every game; doors for bedrooms and bathroom; no roof over the balcony | done |
-| 8 | Finishing: see [What is left](#what-is-left) | open |
+| 8 | The blocks A, B and C on the hill | done |
+| 9 | Finishing: see [What is left](#what-is-left) | open |
 
 ## The blocks of the condo
 
 `BLOCKS` in `src/sim/building.ts` lists them, first those east of the car park, then those west of it, each from north to
-south. There are 2 single buildings, 4 pairs and 4 rows of three.
+south, and last those on the hill (from `UPPER` on, see [MAP.md](MAP.md#the-upper-part)). There are 3 single buildings, 5 pairs and 4 rows of three.
+Add others at the end: flats, stains and all else drawn by lot follow from the number of a building.
 
-- Every building has the letter of the real condo, D to Z, from a picture from the air that the owner labelled: `names` in `BLOCKS`, and `name` in `SITES`.
+- Every building has the letter of the real condo, A to Z, from a picture from the air that the owner labelled: `names` in `BLOCKS`, and `name` in `SITES`.
   Players read it only in texts: the owner did not want signs on the buildings.
 - In a row every building stands exactly behind the one before (`BEHIND`) and half a building to its side (`BESIDE`). The
   owner joined them by eye in two models, and the roofs of the scan gave the same numbers. `BESIDE` is 0.6 m more since the slots
   are wider, or the next building would stand in front of them.
 - `side` is 1 where the next one stands out to the right, as in those models, and -1 where the scan has it mirrored: the
   two northern rows west of the car park.
-- All fronts look at the car park. The scan is too blurred to tell the front from the back, but the owner confirmed it.
+- All fronts look at the car park. The scan is too blurred to tell the front from the back, but the owner confirmed it. Those of A, B and C look the same
+  way on the scan, down the hill.
 - All buildings of a row stand on one level, which is `y`. The ground below them differs by about half a metre.
 
 ## Where things are
