@@ -72,7 +72,7 @@ export type Quality = (typeof QUALITIES)[number];
 /** Also written to the page's data-state, which decides what style.css shows. */
 type GameState = 'loading' | 'menu' | 'options' | 'controls' | 'credits' | 'lobby' | 'playing' | 'paused' | 'dying' | 'over';
 
-/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun or fires it two shells at once, which is `second`; X turns bursts on or off or pulls a second trigger, which is `xKey`; with the knife, the right button stabs. */
+/** What the player wants to do right now. x is to the right, z backwards. The right button aims a gun, or is `second`: it fires two shells at once or turns the barrels of the minigun; X turns bursts on or off or pulls a second trigger, which is `xKey`; with the knife, the right button stabs. */
 export interface Input { x: number; z: number; jump: boolean; roll: boolean; sprint: boolean; fire: boolean; aim: boolean; second: boolean; xKey: boolean; stab: boolean }
 
 /** A button of the pause menu that only some games have. In the sandbox its key does the same while playing. */
@@ -516,7 +516,7 @@ export class Game implements Host, LiveView {
     if (this.exploring && !/^Key[EFV]$/.test(code)) return;
     if (this.player.ghost && code !== 'KeyF') return;
     if (this.player.helpless && /^(?:Digit|Numpad|KeyG$|KeyR$)/.test(code)) return;
-    const digit = Number(/^(?:Digit|Numpad)([1-6])$/.exec(code)?.[1]);
+    const digit = Number(/^(?:Digit|Numpad)([1-7])$/.exec(code)?.[1]);
     if (digit && TOUCH) this.weapons.select(ORDER[digit - 1]); // each weapon has a button of its own
     else if (digit) this.weapons.reach(digit);
     else if (code === 'KeyG') this.weapons.toss();

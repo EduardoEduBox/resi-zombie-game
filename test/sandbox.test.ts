@@ -30,7 +30,7 @@ function page() {
   const none = () => { }, camera = new THREE.PerspectiveCamera();
   const game = {
     scene: new THREE.Scene(), camera, world: map, obstacles: [], roaming: true, online: null, time: 0, settings: { fov: 75 }, picture: { hurt: 0 },
-    hud: { warn: none, toast: none, hurt: none }, audio: { step: none, fell: none, hurt: none }, weapons: { swing: null, scoped: false }, onPlayerDeath: () => assert.fail('nobody should die here'),
+    hud: { warn: none, toast: none, hurt: none }, audio: { step: none, fell: none, hurt: none }, weapons: { swing: null, scoped: false, brace: 0, stride: 1 }, onPlayerDeath: () => assert.fail('nobody should die here'),
   };
   const player = new Player(game);
   player.reset(map.nav.cellX(map.home), map.nav.cellZ(map.home));

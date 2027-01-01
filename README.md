@@ -20,8 +20,8 @@ For multiplayer on your own machine, run `npm run server` in a second terminal. 
 Play Multiplayer in the menu, pick a nickname and create a room.
 
 Controls: WASD move, Shift sprint, Left Alt + movement roll (40% energy), Space jump, mouse aim, left click shoot, right click aim with the pistol, SMG, rifle and sniper,
-fire two shells at once with the shotgun, X turn burst fire on or off with the pistol or launch a grenade with the SMG
-(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 6 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), E use things, or hold it to help a friend up (multiplayer), Enter start the
+fire two shells at once with the shotgun or turn the barrels of the minigun, which has to be held for a moment before it fires, X turn burst fire on or off with the pistol or launch a grenade with the SMG
+(with the knife: left click a quick slash, right click a slow, strong stab that takes energy), wheel or 1 to 7 to choose a weapon (the same key again does nothing more) and left click to take it, G grenade, R reload, V first/third person, F flashlight (uses up its battery), E use things, or hold it to help a friend up (multiplayer), Enter start the
 next wave early (single player), Tab scores (multiplayer), Esc pause.
 "Play in fullscreen" in the options fills the screen while playing. Esc leaves it, and Resume goes back.
 
@@ -59,7 +59,8 @@ Zombies hurt as usual, but falls, rooftops and the flashlight cost nothing. "Rec
 | Ammo from drops and from clearing a wave | `SUPPLIES` in `src/sim/weapons.ts` |
 | The football on the court: kicks, bounce, how soon it comes back | `BALL` in `src/sim/ball.ts` |
 | Grenades: how many you get and can carry, throw, fuse, blast | `GRENADE` in `src/sim/weapons.ts` |
-| What the right button does with each gun: aim, or two shells at once; what X does: burst fire or a second trigger | `secondary` and `x` in `WEAPONS`, `src/sim/weapons.ts` |
+| How long the minigun's barrels take to turn, and how much they slow one down; how rare it is | `SPIN`, `pace` in `WEAPONS` and `RARE` in `src/sim/weapons.ts` |
+| What the right button does with each gun: aim, two shells at once, or turning the barrels; what X does: burst fire or a second trigger | `secondary` and `x` in `WEAPONS`, `src/sim/weapons.ts` |
 | Bursts: rounds and pace. Two shells at once: the wait after them, and the kick | `SALVO` and `DOUBLE` in `src/sim/weapons.ts` |
 | Grenade launcher: how many rounds you can carry, pace, flight | `SECONDARY` and `LAUNCHER` in `src/sim/weapons.ts` |
 | How much a ballistic vest holds, and its share of a blow | `VEST` in `src/sim/pickups.ts` |

@@ -310,7 +310,8 @@ export class Player implements HostPlayer, SurvivorPose {
     this.posture.update(dt, stanceOf({ alive: this.alive, down: this.down, saved: this.saved, rise: this.rise, helps: !!patient }));
     this.dazed = Math.max(0, this.dazed - dt);
     if (this.held >= 0 && this.#carried(dt)) return;
-    this.aim = lerp(this.aim, ctl.aim ? 1 : 0, damp(14, dt));
+    const { brace, stride } = this.game.weapons;
+    this.aim = lerp(this.aim, ctl.aim ? 1 : brace, damp(14, dt));
 
     _fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     _right.set(-_fwd.z, 0, _fwd.x);
@@ -339,7 +340,7 @@ export class Player implements HostPlayer, SurvivorPose {
     this.sprinting = !rolling && wantSprint && this.moving && (this.sprinting ? this.stamina > 0 : this.stamina > 0.2);
     if (!rolling) this.stamina = clamp(this.stamina + dt * (this.sprinting && !this.game.exploring ? -0.17 : 0.22), 0, 1);
 
-    const speed = !this.alive ? KNOCKOUT.speed : this.sprinting ? SPRINT : ctl.aim ? AIM : WALK;
+    const speed = !this.alive ? KNOCKOUT.speed : (this.sprinting ? SPRINT : ctl.aim ? AIM : WALK) * stride;
     const k = damp(this.onGround ? 13 : 3.5, dt);
     this.vel.x = rolling ? -Math.sin(this.rollYaw) * ROLL.speed : lerp(this.vel.x, _wish.x * speed, k);
     this.vel.z = rolling ? -Math.cos(this.rollYaw) * ROLL.speed : lerp(this.vel.z, _wish.z * speed, k);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, tube, pipe, hull, slab, madeOf, merge, type Outline, type Ring } from './lowpoly.ts';
+import { bent, box, cone, tube, pipe, hull, slab, madeOf, merge, type Outline, type Ring } from './lowpoly.ts';
 import { surfaceMaterial } from './surfaces.ts';
 import type { Triple } from './sim/util.ts';
 import { GUNS, type GunKind } from './sim/weapons.ts';
@@ -15,6 +15,10 @@ export interface Gun extends THREE.Group {
     muzzle: THREE.Object3D;
     /** Where the rounds of the second trigger leave, for guns that have one. */
     second?: THREE.Object3D;
+    /** Barrels that turn around their own axis, for guns in which they do. */
+    spinner?: THREE.Mesh;
+    /** Where empty cartridges fall out, if that is far from the muzzle. */
+    eject?: THREE.Object3D;
     /** Where the other hand goes. */
     support: Triple;
     /** The burst of light at the muzzle, hidden until the gun fires. */
@@ -23,7 +27,8 @@ export interface Gun extends THREE.Group {
 }
 export type GunSet = Record<GunKind, Gun>;
 type Shape = 'body' | 'slide' | 'mag' | 'rounds';
-interface GunParts extends Record<Shape, THREE.BufferGeometry[]> { muzzle: Triple; support: Triple; second?: Triple }
+/** `spinner` is built around the z axis, and `axis` is how high that lies in the gun. */
+interface GunParts extends Record<Shape, THREE.BufferGeometry[]> { muzzle: Triple; support: Triple; second?: Triple; eject?: Triple; spinner?: THREE.BufferGeometry[]; axis?: number }
 
 // Guns point down -Z with the grip near the origin.
 const STEEL = '#3b4048', DARK = '#1e2126', WOOD = '#7a4a26', LIGHT = '#6a727c', GUNMETAL = '#363b43', GREY = '#555d68', BRASS = '#d8b24a';
@@ -74,7 +79,15 @@ const BUTTSTOCK: Ring[] = [[0.033, 0.08, 0.0185, 0.028], [0.0135, 0.118, 0.0185,
 /** A cartridge of the shotgun standing upright, brass at the bottom. */
 const upright = (x: number, y: number, z: number) => [tube(0.0112, 0.0112, 0.052, RED, { p: [x, y + 0.039, z], seg: 8 }), tube(0.0118, 0.0118, 0.013, BRASS, { p: [x, y + 0.0065, z], seg: 8 })];
 
-const PARTS = madeOf('metal', { wood: [WOOD, GRIPS, WALNUT, GROOVE], paint: ['#56613f', '#4a5437', RED, IRON, SOOT, PLASTIC, BLACK, FRAME, PIT, BARE, HOOD], rubber: [PAD], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
+// The minigun: everything lies around the axis of its barrels, which is this far below the hand on the grip. Then the colours of what feeds it, its drum and its lamp.
+const AXIS = -0.1, FEEDER = '#8d8375', FEEDER_DARK = '#6c645a', DRUM = '#4d5a3c', LAMP = '#8dff6a';
+const SIX = [0, 1, 2, 3, 4, 5].map((i) => (i * Math.PI) / 3);
+/** Parts built around the axis, where they are in the gun. */
+const around = (parts: THREE.BufferGeometry[]) => parts.map((g) => g.translate(0, AXIS, 0));
+/** One cartridge of its belt, lying along the gun. */
+const linked = (x: number, y: number) => [tube(0.0064, 0.0064, 0.046, BRASS, { p: [x, y, -0.15], r: X90, seg: 5 }), cone(0.005, 0.022, '#b8683a', { p: [x, y, -0.184], r: [-Math.PI / 2, 0, 0], seg: 4 })];
+
+const PARTS = madeOf('metal', { wood: [WOOD, GRIPS, WALNUT, GROOVE], paint: [FEEDER, FEEDER_DARK, DRUM, LAMP, '#56613f', '#4a5437', RED, IRON, SOOT, PLASTIC, BLACK, FRAME, PIT, BARE, HOOD], rubber: [PAD], glass: [GLASS, GLINT] }, (): Record<GunKind, GunParts> => ({
   // A 1911, measured from a picture of one.
   pistol: {
     body: [
@@ -231,8 +244,50 @@ const PARTS = madeOf('metal', { wood: [WOOD, GRIPS, WALNUT, GROOVE], paint: ['#5
     rounds: [tube(0.007, 0.007, 0.05, BRASS, { p: [0, 0.018, -0.115], r: X90 }), tube(0.002, 0.006, 0.02, '#b8683a', { p: [0, 0.018, -0.15], r: [-Math.PI / 2, 0, 0] })],
     muzzle: [0, 0.039, -0.76], support: [0.01, 0.008, -0.32],
   },
+  // An M134, measured from a model of one: six barrels, a motor and a drum of cartridges at the right, what feeds them in at the left, and both grips on top.
+  minigun: {
+    body: around([
+      // What the barrels turn in: a wide ring in front, the housing behind it, and its end.
+      tube(0.053, 0.053, 0.032, SOOT, { p: [0, 0, -0.323], r: X90, seg: 12 }), tube(0.046, 0.048, 0.15, BLACK, { p: [0, 0, -0.232], r: X90, seg: 12 }), tube(0.049, 0.049, 0.1, FRAME, { p: [0, 0, -0.11], r: X90, seg: 12 }),
+      tube(0.03, 0.044, 0.02, SOOT, { p: [0, 0, -0.05], r: X90, seg: 12 }), tube(0.011, 0.011, 0.07, GREY, { p: [0, 0, -0.008], r: X90, seg: 8 }),
+      ...[-0.072, -0.148].flatMap((z) => [tube(0.0515, 0.0515, 0.008, SOOT, { p: [0, 0, z], r: X90, seg: 12 })]),
+      // Plate on top, wide in front, with a handle to carry it by, and a longer knob at the left for the hand that holds it while firing: on the handle the arm would hide the barrels.
+      slab([[-0.342, 0.056], [-0.342, 0.08], [-0.33, 0.088], [-0.066, 0.088], [-0.052, 0.074], [-0.052, 0.046], [-0.068, 0.046], [-0.076, 0.066], [-0.3, 0.07], [-0.312, 0.056]], 0.038, GUNMETAL, { bevel: 0.003 }),
+      box(0.17, 0.026, 0.034, GUNMETAL, { p: [0, 0.07, -0.327], tx: 0.86 }), tube(0.013, 0.013, 0.085, PLASTIC, { p: [-0.125, 0.066, -0.327], r: Z90, seg: 8 }), tube(0.017, 0.017, 0.01, SOOT, { p: [-0.168, 0.066, -0.327], r: Z90, seg: 8 }), ...[-1, 1].flatMap((side) => [tube(0.014, 0.014, 0.012, SOOT, { p: [side * 0.088, 0.066, -0.327], r: Z90, seg: 8 }), box(0.013, 0.05, 0.016, BLACK, { p: [side * 0.05, 0.104, -0.343] }), box(0.013, 0.024, 0.016, BLACK, { p: [side * 0.0435, 0.1345, -0.343], r: [0, 0, side * 0.62] })]),
+      box(0.078, 0.014, 0.018, PLASTIC, { p: [0, 0.142, -0.343] }),
+      // Arm at the back, and the grip for the right hand with its trigger, bent forward at the top.
+      box(0.026, 0.02, 0.12, GUNMETAL, { p: [0, 0.028, 0.006] }), box(0.034, 0.008, 0.11, BLACK, { p: [0, 0.041, 0.03] }),
+      slab([[0.076, 0.039], [0.072, 0.078], [0.058, 0.116], [0.041, 0.143], [0.037, 0.159], [0.022, 0.169], [0.003, 0.171], [-0.01, 0.163], [-0.02, 0.143], [-0.008, 0.135], [0.01, 0.122], [0.02, 0.1], [0.03, 0.07], [0.036, 0.039]], 0.026, PLASTIC, { bevel: 0.005 }),
+      ...[0.062, 0.08, 0.098].map((y, i) => box(0.02, 0.006, 0.01, SOOT, { p: [0, y, 0.0305 - i * 0.0055], r: [0.3, 0, 0] })), slab([[0.014, 0.128], [-0.002, 0.13], [-0.006, 0.117], [0.002, 0.106], [0.006, 0.108], [0.004, 0.117]], 0.01, BARE),
+      // Motor at the right, and the box with its switch and lamp behind it.
+      tube(0.037, 0.037, 0.15, FRAME, { p: [0.071, 0.044, -0.125], r: X90, seg: 10 }), tube(0.031, 0.037, 0.014, SOOT, { p: [0.071, 0.044, -0.043], r: X90, seg: 10 }), tube(0.022, 0.022, 0.05, SOOT, { p: [0.071, 0.044, -0.224], r: X90, seg: 8 }),
+      box(0.03, 0.03, 0.11, GUNMETAL, { p: [0.042, 0.022, -0.13] }), box(0.044, 0.036, 0.07, GUNMETAL, { p: [0.05, 0.008, 0.012] }), box(0.03, 0.016, 0.05, GUNMETAL, { p: [0.024, 0.008, 0.01] }),
+      box(0.012, 0.022, 0.01, RED, { p: [0.046, 0.008, 0.05] }), box(0.006, 0.006, 0.004, LAMP, { p: [0.063, 0.014, 0.048] }),
+      ...bent([[0.071, 0.044, -0.036, 0.006], [0.082, 0.03, -0.01, 0.005], [0.078, 0.01, 0.006, 0.005]], PLASTIC, { seg: 5 }),
+      // At the left, what takes the cartridges off their belt, and the chute they fall out of when empty.
+      tube(0.053, 0.053, 0.088, FEEDER, { p: [-0.072, -0.05, -0.244], r: X90, seg: 11 }), tube(0.043, 0.043, 0.092, FEEDER, { p: [-0.066, -0.044, -0.154], r: X90, seg: 11 }), tube(0.045, 0.045, 0.01, FEEDER_DARK, { p: [-0.066, -0.044, -0.109], r: X90, seg: 11 }),
+      tube(0.02, 0.022, 0.014, SOOT, { p: [-0.066, -0.044, -0.098], r: X90, seg: 8 }), box(0.05, 0.05, 0.1, FEEDER_DARK, { p: [-0.045, -0.02, -0.21] }),
+      pipe(0.029, 0.024, 0.07, FEEDER, { p: [-0.07, -0.104, -0.278], r: [-0.62, 0, 0], seg: 8 }), box(0.06, 0.03, 0.08, FEEDER_DARK, { p: [-0.05, -0.082, -0.152] }), box(0.012, 0.012, 0.085, SOOT, { p: [-0.118, -0.03, -0.244], r: [0, 0, 0.4] }),
+    ]),
+    spinner: [
+      // Each barrel is thicker at the back. Rings hold them together, and the last one is slotted to hide the fire.
+      ...SIX.flatMap((a) => { const x = Math.sin(a) * 0.0305, y = Math.cos(a) * 0.0305; return [tube(0.0094, 0.0094, 0.36, LIGHT, { p: [x, y, -0.77], r: X90, seg: 5 }), tube(0.0125, 0.0096, 0.27, GREY, { p: [x, y, -0.462], r: X90, seg: 5 })]; }),
+      tube(0.0445, 0.0445, 0.024, GUNMETAL, { p: [0, 0, -0.577], r: X90, seg: 12 }), ...[-0.814, -0.856].map((z) => tube(0.0425, 0.0425, 0.005, GUNMETAL, { p: [0, 0, z], r: X90, seg: 12 })),
+      tube(0.041, 0.041, 0.012, GUNMETAL, { p: [0, 0, -0.895], r: X90, seg: 12 }), pipe(0.0445, 0.037, 0.09, STEEL, { p: [0, 0, -0.941], r: X90, seg: 12 }),
+      ...SIX.map((a) => box(0.011, 0.004, 0.056, PIT, { p: [Math.sin(a) * 0.0425, Math.cos(a) * 0.0425, -0.938], r: [0, 0, -a] })),
+    ],
+    axis: AXIS,
+    slide: around([tube(0.008, 0.007, 0.032, PLASTIC, { p: [-0.139, -0.03, -0.268], r: Z90, seg: 8 }), box(0.012, 0.012, 0.034, WORN, { p: [-0.123, -0.03, -0.262] })]),
+    mag: around([
+      // The drum with its lid, a handle to carry it by, and the neck that the belt comes out of.
+      tube(0.048, 0.048, 0.125, DRUM, { p: [0.046, -0.092, -0.147], r: X90, seg: 11 }), ...[-0.205, -0.09].map((z) => tube(0.05, 0.05, 0.008, '#4a5437', { p: [0.046, -0.092, z], r: X90, seg: 11 })), tube(0.036, 0.041, 0.016, SOOT, { p: [0.046, -0.092, -0.077], r: X90, seg: 10 }),
+      box(0.05, 0.034, 0.07, DRUM, { p: [0.008, -0.084, -0.15] }), box(0.01, 0.01, 0.05, PLASTIC, { p: [0.046, -0.147, -0.147] }),
+    ]),
+    rounds: around([[-0.02, -0.09], [-0.032, -0.1], [-0.046, -0.105], [-0.06, -0.106], [-0.073, -0.101]].flatMap(([x, y]) => linked(x, y))),
+    muzzle: [0, AXIS + 0.0305, -1], support: [-0.13, AXIS + 0.07, -0.327], eject: [-0.07, AXIS - 0.14, -0.3],
+  },
 }));
-const geo: Partial<Record<GunKind, Record<Shape, THREE.BufferGeometry>>> = {};
+const geo: Partial<Record<GunKind, Record<Shape, THREE.BufferGeometry>>> = {}, spinners: Partial<Record<GunKind, THREE.BufferGeometry>> = {};
 const starGeo = new THREE.OctahedronGeometry(0.07, 0), starMat = new THREE.MeshBasicMaterial();
 /** The fire at the muzzle: brighter than white where the picture has bloom. */
 export const setStar = (plain: boolean) => { if (plain) starMat.color.set('#ffdf9a'); else starMat.color.set('#ffc878').multiplyScalar(9); };
@@ -254,12 +309,20 @@ export function makeGun(kind: GunKind) {
   muzzle.add(star);
   g.add(body, slide, mag, muzzle);
   g.userData = { slide, mag, rounds, muzzle, support: p.support, star };
-  if (p.second) g.add(g.userData.second = new THREE.Object3D().translateX(p.second[0]).translateY(p.second[1]).translateZ(p.second[2]));
+  const { userData } = g, spot = (at: Triple) => { const o = new THREE.Object3D(); o.position.set(...at); g.add(o); return o; };
+  if (p.second) userData.second = spot(p.second);
+  if (p.eject) userData.eject = spot(p.eject);
+  if (p.spinner) {
+    const spinner = (userData.spinner = new THREE.Mesh(spinners[kind] ??= merge(p.spinner), material));
+    spinner.position.y = p.axis ?? 0;
+    spinner.castShadow = true;
+    g.add(spinner);
+  }
   return g;
 }
 
 /** All of a gun in one piece around its middle, for one on the ground. */
-export const gunShape = (kind: GunKind) => { const { body, slide, mag } = PARTS[kind]; return merge([...body, ...slide, ...mag]).center(); };
+export const gunShape = (kind: GunKind) => { const { body, slide, mag, spinner = [], axis = 0 } = PARTS[kind]; return merge([...body, ...slide, ...mag, ...spinner.map((g) => g.clone().translate(0, axis, 0))]).center(); };
 
 let armGeo: THREE.BufferGeometry | undefined;
 /** Gloved forearm for the first-person view; the hand is at the origin, elbow towards +Z. */

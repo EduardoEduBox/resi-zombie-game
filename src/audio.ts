@@ -43,13 +43,18 @@ const VOICE_VOLUME: Record<Voice, number> = {
   ammo: 0.3, med: 0.26, gear: 0.3, step: 0.13, hit: 0.2, head: 0.8, knife: 0.3, stab: 0.5,
   magOut: 0.24, magIn: 0.28, pull: 0.24, release: 0.28, shell: 0.26, back: 0.3, forward: 0.3,
 };
-const HEAVY: Partial<Record<GunKind, number>> = { rifle: 0.86, sniper: 0.82 }; // how much deeper the parts of a big gun sound
+const HEAVY: Partial<Record<GunKind, number>> = { rifle: 0.86, sniper: 0.82, minigun: 0.78 }; // how much deeper the parts of a big gun sound
 const CROWD = 5; // voices at once, so that a horde does not add up to a roar
 const urls = (name: string) => Object.keys(files).filter((f) => f.startsWith(`./sons/${name}`)).map((f) => files[f]);
 /** What there are recordings of. */
 type Loud = GunKind | 'grenade';
-const SHOTS: Record<Loud, string[]> = { pistol: urls('pistola'), shotgun: urls('shotgun'), smg: urls('sub'), sniper: urls('sniper'), rifle: urls('fuzil'), grenade: urls('granada') };
-const SHOT_VOLUME = { pistol: 0.6, shotgun: 0.95, smg: 0.42, sniper: 0.95, rifle: 0.62, grenade: 1.1 };
+const SHOTS: Record<Loud, string[]> = { pistol: urls('pistola'), shotgun: urls('shotgun'), smg: urls('sub'), sniper: urls('sniper'), rifle: urls('fuzil'), minigun: urls('mg_fire'), grenade: urls('granada') };
+const SHOT_VOLUME = { pistol: 0.6, shotgun: 0.95, smg: 0.42, sniper: 0.95, rifle: 0.62, minigun: 0.11, grenade: 1.1 }; // the minigun's recording is far louder than the others
+/** Barrels that begin to turn and that run out, each heard once: how loud, and how many seconds of the sound go from standing still to full speed, or back. */
+const WHIRL = { up: { url: urls('mg_spin_up'), vol: 0.45, lasts: 2 }, down: { url: urls('mg_spin_down'), vol: 0.45, lasts: 1.5 } };
+type Whirl = keyof typeof WHIRL;
+/** One recording under way, which can be faded out. */
+interface Playing { s: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode }
 const MUSIC = { menu: 0.4, game: 0.17, speech: 0.18 }; // quieter while playing, so that zombies can be heard; speech: what is left of it while Diógenes speaks
 /** How loud the condo itself is, always behind the horde; what is left of that indoors and while Diógenes speaks; and the length of the recordings. */
 const AMBIENCE = { day: 0.02, night: 0.1, indoors: 0.45, speech: 0.4, lasts: 36 };
@@ -82,6 +87,11 @@ export class Audio {
   voices: Partial<Record<Voice, AudioBuffer[]>> = {};
   #last: Partial<Record<Voice, number>> = {};
   #speech = false;
+  #whirls: Partial<Record<Whirl, AudioBuffer>> = {};
+  /** Whose barrels turn, by the number of a teammate or null for the player: what they do, and its sound. */
+  #turning = new Map<number | null, { phase: Whirl; now?: Playing }>();
+  /** The last shot of a gun so quick that each one drowns the one before, the player's own and that of teammates. */
+  #quick: Partial<Record<'mine' | 'theirs', GainNode>> = {};
   #talking = 0;
   #rainGain!: GainNode;
   /** By day and by night. */
@@ -116,6 +126,9 @@ export class Audio {
       Promise.all(list.map(async (u) => ctx.decodeAudioData(await (await fetch(u)).arrayBuffer())))
         .then((b) => { if (b.length) this.voices[voice] = b; }, (e) => console.warn(`No recording for ${voice}`, e));
     }
+    for (const [kind, { url }] of Object.entries(WHIRL) as [Whirl, { url: string[] }][]) {
+      fetch(url[0]).then(async (r) => ctx.decodeAudioData(await r.arrayBuffer())).then((b) => { this.#whirls[kind] = b; }, (e) => console.warn(`No recording for ${kind}`, e));
+    }
     for (const [kind, list] of Object.entries(SHOTS) as [Loud, string[]][]) {
       Promise.all(list.map(async (u) => ctx.decodeAudioData(await (await fetch(u)).arrayBuffer())))
         .then((b) => { this.shots[kind] = b; }, (e) => console.warn(`No recording for ${kind}`, e)); // the synthesised shot stays
@@ -144,7 +157,10 @@ export class Audio {
   key() { if (this.#ready('key', 0.075 + Math.random() * 0.06)) this.#play('key', null, 0.95 + Math.random() * 0.2, 30, 0, 0.6 + Math.random() * 0.4); }
   setMusicVolume(v: number) { this.musicVolume = v; this.#playMusic(0.03); }
   /** Music level for the menus or for a game. */
-  scene(inGame: boolean) { this.inGame = inGame; this.#speech = false; this.#playMusic(); }
+  scene(inGame: boolean) {
+    this.inGame = inGame; this.#speech = false; this.#playMusic();
+    if (!inGame) for (const who of [...this.#turning.keys()]) this.whirl(who, null, 0); // nobody is left to let go of the button
+  }
 
   setVolume(v: number) { this.volume = v; if (this.ctx) this.master.gain.value = v; }
   setListener(pos: Spot, yaw: number) { this.lx = pos.x; this.lz = pos.z; this.yaw = yaw; }
@@ -213,13 +229,58 @@ export class Audio {
     const ctx = this.ctx!;
     const g = ctx.createGain();
     if (!pos) { g.gain.value = vol; g.connect(this.master); return g; }
-    const dx = pos.x - this.lx, dz = pos.z - this.lz, d = Math.hypot(dx, dz);
-    g.gain.value = vol * Math.max(0, 1 - d / reach) ** 1.6;
-    const p = ctx.createStereoPanner();
-    // Listener's right-hand side is (cos yaw, -sin yaw).
-    p.pan.value = d < 0.5 ? 0 : Math.max(-0.85, Math.min(0.85, (dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw)) / d));
+    const { near, side } = this.#from(pos, reach), p = ctx.createStereoPanner();
+    g.gain.value = vol * near;
+    p.pan.value = side;
     g.connect(p).connect(this.master);
     return g;
+  }
+  /** How much is heard of what sounds there, and from which side. */
+  #from(pos: Spot, reach: number) {
+    const dx = pos.x - this.lx, dz = pos.z - this.lz, d = Math.hypot(dx, dz);
+    // Listener's right-hand side is (cos yaw, -sin yaw).
+    return { near: Math.max(0, 1 - d / reach) ** 1.6, side: d < 0.5 ? 0 : Math.max(-0.85, Math.min(0.85, (dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw)) / d)) };
+  }
+
+  /** A recording that is followed while it plays. It begins in silence, and after `from` seconds of it. */
+  #start(buffer: AudioBuffer | undefined, from = 0): Playing | undefined {
+    if (!buffer) return;
+    const ctx = this.ctx!, s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
+    s.buffer = buffer;
+    g.gain.value = 0;
+    s.connect(g).connect(p).connect(this.master);
+    s.start(0, from);
+    return { s, g, p };
+  }
+  #fade(one: Playing | undefined, over = 0.04) {
+    if (!one) return;
+    one.g.gain.setTargetAtTime(0, this.ctx!.currentTime, over);
+    one.s.stop(this.ctx!.currentTime + over * 7);
+  }
+  /**
+   * The barrels of a minigun, at every frame. Whoever lets go too early hears them run out from the speed they had, and the other way round.
+   * Nothing is repeated: once they are fast enough, the sound of the start dies away.
+   * @param who a teammate, or null for the player
+   * @param phase null once they stand still, or the gun is put away
+   * @param spin how fast they turn, from 0 to 1
+   */
+  whirl(who: number | null, phase: Whirl | null, spin: number, pos: Spot | null = null) {
+    let t = this.#turning.get(who);
+    if (!phase) {
+      if (t) { this.#fade(t.now, 0.1); this.#turning.delete(who); }
+      return;
+    }
+    if (!this.#ready('whirl')) return;
+    if (t?.phase !== phase) {
+      const { lasts } = WHIRL[phase];
+      this.#fade(t?.now);
+      t = { phase, now: this.#start(this.#whirls[phase], (phase === 'up' ? spin : 1 - spin) * lasts) };
+      this.#turning.set(who, t);
+    }
+    if (!t.now) return;
+    const { near, side } = pos ? this.#from(pos, 45) : { near: 1, side: 0 }, now = this.ctx!.currentTime;
+    t.now.g.gain.setTargetAtTime(WHIRL[phase].vol * near, now, 0.03);
+    t.now.p.pan.setTargetAtTime(side, now, 0.03);
   }
 
   #hiss(out: AudioNode, { t = 0, dur = 0.2, vol = 1, type = 'lowpass', from = 4000, to = 300, q = 0.7 }: Hiss) {
@@ -267,13 +328,19 @@ export class Audio {
       const s = this.ctx!.createBufferSource();
       s.buffer = takes[i];
       s.playbackRate.value = (0.96 + Math.random() * 0.08) * deep;
-      s.connect(this.#out(pos, SHOT_VOLUME[kind] * loud, 75));
+      const g = this.#out(pos, SHOT_VOLUME[kind] * loud, 75);
+      s.connect(g);
       s.start();
+      if (WEAPONS[kind].spins) { // only the last one rings out, or twenty of them would sound at once
+        const whose = pos ? 'theirs' : 'mine';
+        this.#quick[whose]?.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.05);
+        this.#quick[whose] = g;
+      }
       if (!pos) this.cycle(kind, rate);
       return;
     }
-    const o = this.#out(pos, { pistol: 0.5, shotgun: 0.8, smg: 0.36, sniper: 0.85, rifle: 0.55 }[kind] * loud, 75);
-    const k = { pistol: [0.16, 5200, 190], shotgun: [0.38, 3400, 120], smg: [0.1, 6200, 230], sniper: [0.45, 4600, 150], rifle: [0.2, 4400, 160] }[kind];
+    const o = this.#out(pos, { pistol: 0.5, shotgun: 0.8, smg: 0.36, sniper: 0.85, rifle: 0.55, minigun: 0.34 }[kind] * loud, 75);
+    const k = { pistol: [0.16, 5200, 190], shotgun: [0.38, 3400, 120], smg: [0.1, 6200, 230], sniper: [0.45, 4600, 150], rifle: [0.2, 4400, 160], minigun: [0.1, 4400, 150] }[kind];
     this.#hiss(o, { dur: k[0], vol: 1, from: k[1], to: 260 });
     this.#hiss(o, { dur: k[0] * 3.2, vol: 0.16, from: 900, to: 120 }); // echo off the buildings
     this.#tone(o, { dur: k[0] * 0.8, vol: 0.9, from: k[2] * deep, to: 42 * deep });

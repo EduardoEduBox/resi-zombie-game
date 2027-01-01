@@ -8,9 +8,9 @@ import { isGunDrop, type PickupKind } from './sim/weapons.ts';
 let geo: Record<PickupKind, THREE.BufferGeometry> | undefined;
 const ringGeo = new THREE.RingGeometry(0.4, 0.5, 20).rotateX(-Math.PI / 2);
 const ringMat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false });
-const RING: Record<PickupKind, THREE.Material> = { pistol: ringMat('#ffd23f'), shotgun: ringMat('#ff8a2e'), smg: ringMat('#4fb3ff'), sniper: ringMat('#c58bff'), rifle: ringMat('#ff5470'), med: ringMat('#f4f1ea'), grenade: ringMat('#8fd14a'), launcher: ringMat('#ff3b24'), vest: ringMat('#3f6bff'), battery: ringMat('#2fd65a'), 'gun-shotgun': ringMat('#3df5e6'), 'gun-smg': ringMat('#3df5e6'), 'gun-sniper': ringMat('#3df5e6'), 'gun-rifle': ringMat('#3df5e6') };
+const RING: Record<PickupKind, THREE.Material> = { pistol: ringMat('#ffd23f'), shotgun: ringMat('#ff8a2e'), smg: ringMat('#4fb3ff'), sniper: ringMat('#c58bff'), rifle: ringMat('#ff5470'), minigun: ringMat('#a8c6dc'), med: ringMat('#f4f1ea'), grenade: ringMat('#8fd14a'), launcher: ringMat('#ff3b24'), vest: ringMat('#3f6bff'), battery: ringMat('#2fd65a'), 'gun-shotgun': ringMat('#3df5e6'), 'gun-smg': ringMat('#3df5e6'), 'gun-sniper': ringMat('#3df5e6'), 'gun-rifle': ringMat('#3df5e6'), 'gun-minigun': ringMat('#3df5e6') };
 
-const BRASS = '#d9a93a', COPPER = '#b8683a', STEEL = '#3a4049', GUNSTEEL = '#4b463f';
+const BRASS = '#d9a93a', COPPER = '#b8683a', STEEL = '#3a4049', GUNSTEEL = '#4b463f', DRAB = '#4d5a3c';
 const round = (x: number, y: number, z: number, r: number, h: number) => [tube(r, r, h, BRASS, { p: [x, y + h / 2, z] }), cone(r, r * 2.4, COPPER, { p: [x, y + h + r * 1.2, z], seg: 6 })];
 const shell = (x: number, z: number, y = -0.2, tilt = 0) => [
   tube(0.075, 0.075, 0.3, '#c8321f', { p: [x, y + 0.23, z], r: [0, 0, tilt], seg: 8 }),
@@ -40,6 +40,12 @@ const rifleAmmo = () => [
   ...[-0.045, 0.045].flatMap((z) => round(0.2, -0.31, z, 0.036, 0.24)),
 ];
 
+/** An open green box with the end of a belt hanging out of it. */
+const minigunAmmo = () => [
+  box(0.4, 0.3, 0.24, DRAB, { p: [0, -0.16, 0] }), box(0.42, 0.04, 0.26, '#3f4a30', { p: [0, 0.005, 0] }), box(0.34, 0.03, 0.2, '#23272d', { p: [0, 0.02, 0] }), box(0.2, 0.06, 0.25, '#e9dfc0', { p: [0, -0.17, 0] }),
+  ...[[-0.1, 0.07, 0], [-0.02, 0.105, 0], [0.065, 0.11, 0], [0.145, 0.085, 0], [0.205, 0.02, 0], [0.235, -0.06, 0], [0.25, -0.145, 0]].flatMap(([x, y]) => [tube(0.033, 0.033, 0.19, BRASS, { p: [x, y, 0.02], r: [Math.PI / 2, 0, 0] }), cone(0.033, 0.09, COPPER, { p: [x, y, -0.12], r: [-Math.PI / 2, 0, 0], seg: 6 })]),
+];
+
 /** Two cells side by side, green at the top end. */
 const batteryCells = () => [-0.12, 0.12].flatMap((x) => [
   tube(0.1, 0.1, 0.3, '#23272d', { p: [x, -0.07, 0], seg: 10 }), tube(0.102, 0.102, 0.13, '#3fd45f', { p: [x, 0.145, 0], seg: 10 }),
@@ -54,16 +60,17 @@ export class PickupView {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
-    this.geo = geo ??= madeOf('metal', { cloth: ['#2c3a55', '#3d4f72', '#4a6190'], paint: ['#5d6b3c', '#e9dfc0', '#ece8de', '#c62a22', '#c8321f', '#23272d', '#3fd45f'] }, () => ({
+    this.geo = geo ??= madeOf('metal', { cloth: ['#2c3a55', '#3d4f72', '#4a6190'], paint: [DRAB, '#3f4a30', '#5d6b3c', '#e9dfc0', '#ece8de', '#c62a22', '#c8321f', '#23272d', '#3fd45f'] }, () => ({
       pistol: merge(pistolAmmo()),
       shotgun: merge(shotgunAmmo()),
       smg: merge(smgAmmo()),
       sniper: merge(sniperAmmo()),
       rifle: merge(rifleAmmo()),
+      minigun: merge(minigunAmmo()),
       med: merge([
         box(0.42, 0.28, 0.2, '#ece8de'), box(0.2, 0.06, 0.21, '#c62a22'), box(0.06, 0.2, 0.21, '#c62a22'), box(0.16, 0.05, 0.06, '#8b8779', { p: [0, 0.17, 0] }),
       ]),
-      'gun-shotgun': gunShape('shotgun').scale(1.2, 1.2, 1.2), 'gun-smg': gunShape('smg').scale(1.3, 1.3, 1.3), 'gun-sniper': gunShape('sniper').scale(1.2, 1.2, 1.2), 'gun-rifle': gunShape('rifle').scale(1.2, 1.2, 1.2),
+      'gun-shotgun': gunShape('shotgun').scale(1.2, 1.2, 1.2), 'gun-smg': gunShape('smg').scale(1.3, 1.3, 1.3), 'gun-sniper': gunShape('sniper').scale(1.2, 1.2, 1.2), 'gun-rifle': gunShape('rifle').scale(1.2, 1.2, 1.2), 'gun-minigun': gunShape('minigun').scale(1.15, 1.15, 1.15),
       battery: merge(batteryCells()),
       grenade: grenadeShape().clone().scale(2.6, 2.6, 2.6),
       launcher: roundShape().clone().scale(3.4, 3.4, 3.4),

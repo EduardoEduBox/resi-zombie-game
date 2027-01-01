@@ -31,7 +31,7 @@ function setup(names = ['Ana', 'Bia']) {
 }
 const run = (room: Room, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / TICK); i++) { each?.(); room.tick(); } };
 const knock = (p: ServerPlayer) => p.damage(1e3, null);
-const move = (p: ServerPlayer, pos: Point) => p.move({ seq: p.seq, pos: { ...pos }, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, weapon: 'pistol', battery: 3 });
+const move = (p: ServerPlayer, pos: Point) => p.move({ seq: p.seq, pos: { ...pos }, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, spinning: false, weapon: 'pistol', battery: 3 });
 
 test('whoever runs out of health is knocked out: unhurt, and out of the fight when nobody comes', () => {
   const { room, people: [a, b] } = setup();
