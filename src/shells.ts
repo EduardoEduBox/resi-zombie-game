@@ -5,7 +5,7 @@ import type { NavGrid } from './sim/nav.ts';
 
 // Empty cartridges: they fly out to the right, bounce on the ground a few times and stay there for a while.
 
-const MOST = 28, GRAVITY = 11, LASTS = 9;
+const MOST = 60, GRAVITY = 11, LASTS = 9;
 interface Shell { p: THREE.Vector3; v: THREE.Vector3; turn: THREE.Euler; spin: number; t: number; big: number }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -24,12 +24,14 @@ export class Shells {
     scene.add(this.mesh);
   }
 
-  throw(from: THREE.Vector3, camera: THREE.Camera, red: boolean) {
+  /** @param falls out of a chute below the gun, instead of being thrown to the right */
+  throw(from: THREE.Vector3, camera: THREE.Camera, red: boolean, falls = false) {
     if (!this.mesh.parent) return; // not shown with very low graphics
     const i = this.#next, s = this.list[i];
     this.#next = (i + 1) % MOST;
     s.p.copy(from);
-    s.v.set(1.5 + Math.random() * 0.9, 1.7 + Math.random() * 0.8, 0.3 + Math.random() * 0.5).applyQuaternion(camera.quaternion);
+    if (falls) s.v.set(-0.3 - Math.random() * 0.6, -0.6 - Math.random() * 0.4, -0.5 - Math.random() * 0.5); else s.v.set(1.5 + Math.random() * 0.9, 1.7 + Math.random() * 0.8, 0.3 + Math.random() * 0.5);
+    s.v.applyQuaternion(camera.quaternion);
     s.turn.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
     s.spin = 14 + Math.random() * 18; s.t = 0; s.big = red ? 1.9 : 1;
     this.mesh.setColorAt(i, _c.set(red ? '#a02a20' : '#d8b24a'));

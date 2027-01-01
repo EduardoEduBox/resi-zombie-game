@@ -9,6 +9,9 @@ Tiros do Freesound, todos em domínio público (CC0), cortados para um som por d
 - `sniper1`: https://freesound.org/s/514228/
 - `fuzil*`: feitos de `sniper1`, mais curtos e mais agudos
 - `granada1`: https://freesound.org/s/609587/
+- `mg_fire`: Bratish, https://freesound.org/s/500304/
+
+Os canos da minigun, `mg_spin_up` e `mg_spin_down`, são provisórios: feitos por um programa, só com osciladores e ruído, para este jogo.
 
 Zumbis, em `zumbis/`: do OpenGameArt, também em domínio público (CC0), cortados e nivelados:
 

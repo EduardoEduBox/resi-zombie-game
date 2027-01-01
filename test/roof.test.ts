@@ -30,7 +30,7 @@ const WAYS = LEDGES.map((list) => list.reduce<Ledge[][]>((ways, l, i) => { if (!
 /** The player of the browser without a browser. */
 function walker(at: Triple, { y: ground, toLocal, toWorld }: Site = SITES[0]) {
   const none = () => {}, any = new Proxy({}, { get: () => none });
-  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: any, stains: any, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, gun: null, burdened: false }, hud: any, audio: any, onPlayerDeath: none, live: { zombies: [] } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: any, stains: any, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, gun: null, burdened: false, brace: 0, stride: 1 }, hud: any, audio: any, onPlayerDeath: none, live: { zombies: [] } };
   const player = new Player(game), [x, y, z] = toWorld(...at);
   player.pos.set(x, y + 0.02, z); player.safe.copy(player.pos);
   const input = { x: 0, z: 0, sprint: false, jump: false, fire: false, aim: false };

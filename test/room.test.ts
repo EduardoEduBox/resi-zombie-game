@@ -7,7 +7,7 @@ import type { ServerPlayer, Untrusted } from '../server/player.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { BATTERY } from '../src/sim/pickups.ts';
 import { TICK, decodeMove, decodeSnapshot, encodeMove, type KickReason, type Message, type Move, type ServerMessage, type ShotMessage } from '../src/sim/protocol.ts';
-import { CHANGE, DOUBLE, GUNS, SALVO, SUPPLIES, WEAPONS, type PickupKind } from '../src/sim/weapons.ts';
+import { CHANGE, DOUBLE, GUNS, SALVO, SPIN, SUPPLIES, WEAPONS, type PickupKind } from '../src/sim/weapons.ts';
 import { TYPES, type ZombieType } from '../src/sim/types.ts';
 import { ROLL } from '../src/sim/roll.ts';
 import { seeded, type Point } from '../src/sim/util.ts';
@@ -31,8 +31,32 @@ function setup(names = ['Ana']) {
   return { room, people };
 }
 const run = (room: Room, seconds: number, each?: () => void) => { for (let t = 0; t < seconds; t += TICK) { each?.(); room.tick(); } };
-const moveTo = (p: ServerPlayer, pos: Point, over: Partial<Move> = {}) => p.move({ seq: p.seq, pos, yaw: Math.random(), pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, weapon: 'pistol', battery: BATTERY.cells, ...over });
+const moveTo = (p: ServerPlayer, pos: Point, over: Partial<Move> = {}) => p.move({ seq: p.seq, pos, yaw: Math.random(), pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, spinning: false, weapon: 'pistol', battery: BATTERY.cells, ...over });
 const shotAt = (room: Room, p: ServerPlayer, z: Zombie, over: Untrusted<ShotMessage> = {}): Untrusted<ShotMessage> => ({ w: 'pistol', o: p.eye.toArray(), d: z.pos.clone().setY(z.pos.y + 1.1).sub(p.eye).normalize().toArray(), s: 0, seed: 1, at: room.time, ...over });
+
+test('the server lets a minigun fire only after its barrels have turned, and shows others that they do', () => {
+  const { room, people: [{ player }] } = setup(), z = target(room, player);
+  let seen = false;
+  room.join('Bia', (m) => { if (m instanceof ArrayBuffer) seen = !!decodeSnapshot(m)?.players.find((p) => p.id === player.id)?.spinning; });
+  player.collect('gun-minigun');
+  const shot = () => player.takeShot(shotAt(room, player, z, { w: 'minigun', s: 0 })), hold = (spinning: boolean, seconds: number) => run(room, seconds, () => moveTo(player, player.pos, { weapon: 'minigun', spinning }));
+  hold(false, SPIN.up);
+  assert.equal(shot(), null, 'carrying it is not enough');
+  hold(true, SPIN.up / 2);
+  assert.equal(shot(), null);
+  hold(true, SPIN.up / 2);
+  const taken = shot();
+  assert.ok(taken && taken.spread > 0, 'nobody fires it without any spread');
+  let fired = 0;
+  run(room, 2, () => { moveTo(player, player.pos, { weapon: 'minigun', spinning: true }); while (shot()) fired++; });
+  assert.ok(Math.abs(fired * WEAPONS.minigun.rate - 2) < 0.3, `${fired} shots in 2 s`);
+  assert.ok(seen);
+  hold(false, SPIN.down);
+  assert.ok(!seen);
+  assert.equal(shot(), null, 'and not once they stand still');
+  moveTo(player, player.pos, { weapon: 'pistol', spinning: true });
+  assert.ok(!player.spinning, 'a pistol has none');
+});
 
 test('the server accepts rolling movement and relays its pose', () => {
   const { room, people: [{ player, all }] } = setup();
@@ -157,6 +181,7 @@ test('the fallen return when the wave is cleared', () => {
 test('drops hand out ammunition for one weapon, cleared waves for all', () => {
   const { room, people: [{ player, all }] } = setup();
   player.guns = [...GUNS];
+  player.ammo.minigun = 1; // it comes with all it can hold
   const gained = (what: () => void) => { const had = { ...player.ammo }; what(); return Object.fromEntries(GUNS.map((k) => [k, player.ammo[k] - had[k]])); };
   for (const kind of GUNS) {
     const only = Object.fromEntries(GUNS.map((k) => [k, k === kind ? SUPPLIES[kind][kind] : 0]));

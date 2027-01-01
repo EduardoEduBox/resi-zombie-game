@@ -5,13 +5,13 @@ import type { ZombieType } from './types.ts';
 import { clamp, seeded } from './util.ts';
 import type { Horde, Zombie } from './zombies.ts';
 
-export type GunKind = 'pistol' | 'shotgun' | 'smg' | 'sniper' | 'rifle';
+export type GunKind = 'pistol' | 'shotgun' | 'smg' | 'sniper' | 'rifle' | 'minigun';
 /** What a player can have in hand. */
 export type WeaponKind = 'knife' | GunKind;
 /** A second trigger, under X, with rounds of its own. See SECONDARY. */
 export type SecondaryKind = 'launcher';
-/** Other ways for a gun to fire the rounds it has: 'burst' switches to several for one click and back, under X; 'double' fires two at once, under the right button. */
-export type FireMode = 'burst' | 'double';
+/** Other ways for a gun to fire the rounds it has: 'burst' switches to several for one click and back, under X; 'double' fires two at once, and 'spin' keeps the barrels turning without a shot, both under the right button. */
+export type FireMode = 'burst' | 'double' | 'spin';
 /** What goes off with a blast: thrown by hand, or fired from the launcher under a gun. */
 export type BlastKind = 'grenade' | 'launcher';
 /** What can kill a zombie. */
@@ -43,25 +43,41 @@ export interface WeaponDef {
   kick: number;
   push: number;
   range: number;
-  /** What the right button does: aim along the sights, or fire two shells at once. */
-  secondary: 'aim' | 'double';
+  /** What the right button does: aim along the sights, fire two shells at once, or turn the barrels without firing. */
+  secondary: 'aim' | 'double' | 'spin';
   /** What X does: turn bursts on or off, or pull a second trigger. */
   x?: 'burst' | SecondaryKind;
   /** Has a telescopic sight, and is only accurate through it. */
   scope?: boolean;
+  /** Only fires once its barrels turn at full speed, see SPIN. */
+  spins?: boolean;
+  /** Share of their speed that is left to whoever has it in hand; 1 when left out. */
+  pace?: number;
 }
+
+/** What a 7.62 mm round does, whichever gun it comes from. */
+const FULL_SIZE = 48;
 
 export const WEAPONS: Record<GunKind, WeaponDef> = {
   pistol: { name: 'Pistola', damage: 36, pellets: 1, mag: 12, loaded: 12, reserve: 12, max: 120, rate: 0.17, auto: false, reload: 1.2, spread: 0.006, bloom: 0.012, kick: 0.5, push: 1.6, range: 120, secondary: 'aim', x: 'burst' },
   shotgun: { name: 'Escopeta', damage: 17, pellets: 9, mag: 6, loaded: 6, reserve: 6, max: 48, rate: 0.85, auto: false, reload: 0.48, shells: true, spread: 0.05, bloom: 0.0, kick: 1.9, push: 1.3, range: 45, secondary: 'double' },
   smg: { name: 'Submetralhadora', damage: 21, pellets: 1, mag: 32, loaded: 32, reserve: 32, max: 256, rate: 0.078, auto: true, reload: 1.8, spread: 0.012, bloom: 0.007, kick: 0.32, push: 0.7, range: 90, secondary: 'aim', x: 'launcher' },
   sniper: { name: 'Sniper', damage: 260, pellets: 1, mag: 5, loaded: 5, reserve: 5, max: 30, rate: 1.3, auto: false, reload: 2.4, spread: 0.05, bloom: 0, kick: 2.2, push: 4, range: 200, secondary: 'aim', scope: true },
-  rifle: { name: 'Fuzil 7.62', damage: 48, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
+  rifle: { name: 'Fuzil 7.62', damage: FULL_SIZE, pellets: 1, mag: 30, loaded: 20, reserve: 30, max: 90, rate: 0.12, auto: true, reload: 2.2, spread: 0.012, bloom: 0.018, kick: 0.85, push: 1.8, range: 150, secondary: 'aim' },
+  minigun: { name: 'Minigun', damage: FULL_SIZE, pellets: 1, mag: 200, loaded: 200, reserve: 200, max: 200, rate: 0.048, auto: true, reload: 4.5, spread: 0.05, bloom: 0.002, kick: 0.3, push: 0.5, range: 150, secondary: 'spin', spins: true, pace: 0.7 },
 };
 /** What the magazine of the submachine gun holds once Diógenes has given away his. */
 export const LONG_MAG = 64;
 /** Rounds that a magazine holds. @param prize whether the mission is over */
 export const magOf = (gun: GunKind, prize = false) => (prize && gun === 'smg' ? LONG_MAG : WEAPONS[gun].mag);
+/**
+ * Barrels that have to turn before the first shot, with either button held. up: seconds until they are fast enough; down: until they
+ * stand still again, and whoever goes on before that does not begin anew; barrels: how many there are, one for each shot; steady: what is
+ * left of `spread` at full speed, which the server takes down to 0.3; pace: share of the speed of walking meanwhile, on top of `pace` in WEAPONS.
+ */
+export const SPIN = { up: 2, down: 1.5, barrels: 6, steady: 0.32, pace: 0.6 };
+/** How fast the barrels turn a moment later, from 0 to 1. @param on whether a button is held */
+export const wind = (spin: number, on: boolean, dt: number) => clamp(spin + (on ? dt / SPIN.up : -dt / SPIN.down), 0, 1);
 /** Seconds until a gun that was just taken in hand can fire. The one that was put away still has to wait for its own `rate`. */
 export const CHANGE = 0.25;
 /** One click in bursts: how many rounds, and seconds between them. All of it takes as long as that many single shots, so it is no faster in the long run. */
@@ -71,11 +87,13 @@ export const DOUBLE = { shells: 2, rate: 1.7, kick: 3.2 };
 /** What a shot takes: rounds, seconds until the next one, and how hard it kicks. */
 export const costOf = (gun: GunKind, two = false) => (two ? { rounds: DOUBLE.shells, rate: DOUBLE.rate, kick: DOUBLE.kick } : { rounds: 1, rate: WEAPONS[gun].rate, kick: WEAPONS[gun].kick });
 /** Everything that takes ammunition. */
-export const GUNS: GunKind[] = ['pistol', 'shotgun', 'smg', 'sniper', 'rifle'];
+export const GUNS: GunKind[] = ['pistol', 'shotgun', 'smg', 'sniper', 'rifle', 'minigun'];
 /** The guns everyone has from the start, besides the knife. */
 export const START: GunKind[] = ['pistol'];
 /** Those that zombies drop, see `arms` in types.ts. */
-export const FOUND: FoundKind[] = ['shotgun', 'smg', 'sniper', 'rifle'];
+export const FOUND: FoundKind[] = ['shotgun', 'smg', 'sniper', 'rifle', 'minigun'];
+/** Guns that hardly ever turn up: of all the times that a gun does, the share that is one of these. Also when it is the only one still missing. */
+export const RARE: Partial<Record<FoundKind, number>> = { minigun: 0.01 };
 export const isGunDrop = (kind: PickupKind | SupplyKind): kind is GunDrop => kind.startsWith('gun-');
 export const gunIn = (kind: GunDrop) => kind.slice(4) as FoundKind;
 /** The order of the keys, from 1. */
@@ -112,11 +130,12 @@ export const SUPPLIES: Record<SupplyKind, Partial<Record<GunKind, number>>> = {
   pistol: { pistol: 16 },
   sniper: { sniper: 4 },
   rifle: { rifle: 30 },
-  wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 30 },
+  minigun: { minigun: 40 },
+  wave: { shotgun: 6, smg: 32, pistol: 16, sniper: 5, rifle: 30, minigun: 40 },
 };
 /** Only what fits the guns someone has. */
 export const suppliesOf = (kind: SupplyKind, guns: readonly GunKind[]) => (Object.entries(SUPPLIES[kind]) as [GunKind, number][]).filter(([k]) => guns.includes(k));
-const ROUNDS: Record<GunKind, string> = { shotgun: 'cartuchos', smg: 'balas de submetralhadora', pistol: 'balas de pistola', sniper: 'balas de sniper', rifle: 'balas de fuzil' };
+const ROUNDS: Record<GunKind, string> = { shotgun: 'cartuchos', smg: 'balas de submetralhadora', pistol: 'balas de pistola', sniper: 'balas de sniper', rifle: 'balas de fuzil', minigun: 'balas de minigun' };
 /** '+8 cartuchos, +32 balas de submetralhadora, ...' */
 export const describeSupply = (kind: SupplyKind, guns: readonly GunKind[]) => suppliesOf(kind, guns).map(([k, n]) => `+${n} ${ROUNDS[k]}`).join(', ');
 

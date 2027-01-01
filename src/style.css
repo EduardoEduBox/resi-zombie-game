@@ -1445,9 +1445,9 @@ body.film #hud::after {
 }
 
 /* Wider slots would cover the grenades */
-@media (max-width: 1120px) {
+@media (max-width: 1220px) {
   body:not([data-touch]) #slots li {
-    width: 58px;
+    width: 52px;
   }
 }
 
@@ -1671,7 +1671,7 @@ body.film #hud::after {
   stroke: none;
 }
 
-/* And this one launches what is under a gun with a second trigger */
+/* And this one does something else with guns that do not aim */
 #touch #aim svg.round,
 #touch.second #aim svg {
   display: none;
@@ -1988,7 +1988,7 @@ body:not([data-online]) #scores {
   font-size: calc(12 * var(--u));
 }
 
-/* Six slots, always there: the left edge stays right of the reload button, and the bar does not move when a gun is found */
+/* Seven slots, always there: the left edge stays right of the reload button, and the bar does not move when a gun is found */
 [data-touch] #slots {
   left: calc(50% - 106 * var(--u));
   bottom: var(--b);
@@ -2003,7 +2003,7 @@ body:not([data-online]) #scores {
 [data-touch] #slots li {
   justify-content: center;
   gap: calc(2 * var(--u));
-  width: calc(42 * var(--u));
+  width: calc(35.5 * var(--u));
   height: calc(48 * var(--u));
   padding: 0;
   border-width: calc(1.5 * var(--u));

@@ -8,7 +8,7 @@ One Node.js process with up to `MAX_ROOMS` rooms of 16 players. Hosting is in
 | The server | The player's browser |
 | --- | --- |
 | Zombies, waves, damage, health, drops, scores | Its own movement and view |
-| Whether a shot or a blow was allowed and what it hit | Magazine, reloading, energy and the flashlight with its battery |
+| Whether a shot or a blow was allowed and what it hit | Magazine, reloading, energy, the button that turns the barrels of a minigun, and the flashlight with its battery |
 
 - **Nobody can pause or skip the countdown.** This is a requirement. No message for it exists, and a test
   makes sure that unknown messages do nothing. Esc only opens a menu while the game goes on.

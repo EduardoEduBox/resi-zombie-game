@@ -128,10 +128,11 @@ export class Effects {
     t.scale.set(wide, wide, len);
   }
 
-  muzzleFlash(pos: THREE.Vector3, power = 1) {
+  /** @param shadows whether those it throws are drawn anew, which takes time: a gun that fires at nearly every frame can do with fewer */
+  muzzleFlash(pos: THREE.Vector3, power = 1, shadows = true) {
     this.flash.position.copy(pos);
     this.flash.intensity = 26 * power;
-    this.flash.shadow.needsUpdate = true;
+    if (shadows) this.flash.shadow.needsUpdate = true;
   }
 
   shockwave({ x, y, z }: Point, radius: number, color = '#d8c9a4') {

@@ -7,7 +7,7 @@ import { SPREAD, freeSpot, groundSpots } from '../src/sim/loot.ts';
 import { DROP_SHARE, lifeOf } from '../src/sim/pickups.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { TYPES, TYPE_NAMES, type ZombieType } from '../src/sim/types.ts';
-import { FOUND, GUNS, START, SUPPLIES, WEAPONS, isGunDrop, type PickupKind } from '../src/sim/weapons.ts';
+import { FOUND, GUNS, RARE, START, SUPPLIES, WEAPONS, isGunDrop, type PickupKind } from '../src/sim/weapons.ts';
 
 let map: Collision;
 before(() => { map = loadMap(); });
@@ -34,7 +34,7 @@ test('a game starts with the pistol as the only gun', () => {
   for (const k of FOUND) {
     assert.equal(player.ammo[k], 0);
     room.shoot(player, { w: k, o: player.eye.toArray(), d: [0, 0, -1], s: 0, seed: 1, at: room.time });
-    player.move({ seq: player.seq, pos: player.pos, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, weapon: k, battery: 0 });
+    player.move({ seq: player.seq, pos: player.pos, yaw: 0, pitch: 0, roll: 0, rollYaw: 0, rollFacing: 0, alive: true, onGround: true, sprinting: false, aiming: false, reloading: false, vest: false, torch: false, spinning: false, weapon: k, battery: 0 });
     assert.equal(player.weapon, 'pistol', 'nobody is seen with a gun they do not have');
   }
   assert.equal(player.shots, 0);
@@ -51,8 +51,9 @@ test('a gun that was found comes loaded, and only then is there ammunition for i
     const load = WEAPONS[k].loaded + WEAPONS[k].reserve;
     assert.deepEqual(player.guns, [...START, k]);
     assert.equal(player.ammo[k], load);
+    player.ammo[k] = 1; // some come with all they can hold
     drop(k);
-    assert.equal(player.ammo[k], load + SUPPLIES[k][k]!);
+    assert.equal(player.ammo[k], 1 + SUPPLIES[k][k]!);
     drop(`gun-${k}`);
     assert.equal(room.pickups.list.length, 1, 'a second one is left for someone else');
   }
@@ -95,6 +96,16 @@ test('only guns that someone lacks are dropped, and never one too many', () => {
   room.pickups.list = [];
   assert.equal(room.pickups.anyGun(), undefined);
   assert.equal(loot('brute', 200).filter(isGunDrop).length, 0);
+});
+
+test('the minigun hardly ever turns up, and not for certain when it is the only gun missing', () => {
+  const { room, player } = setup(), n = 20000, share = () => { let found = 0; for (let i = 0; i < n; i++) if (room.pickups.anyGun() === 'gun-minigun') found++; return found / n; };
+  const rare = RARE.minigun!, near = (s: number) => Math.abs(s - rare) < 5 * Math.sqrt(rare * (1 - rare) / n);
+  assert.ok(rare < 0.05 && near(share()));
+  player.guns = GUNS.filter((k) => k !== 'minigun');
+  assert.ok(near(share()));
+  player.guns = [...GUNS];
+  assert.equal(share(), 0);
 });
 
 test('ammunition is for guns that someone in the room has', () => {

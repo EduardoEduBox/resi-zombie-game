@@ -70,8 +70,8 @@ export class Touch {
     } else if (key === SCORES) { if (!input.keys.delete(SCORES)) input.keys.add(SCORES); } // until the next tap
     else if (key) game.press(key);
     else if (mouse === 'fire') { if (game.online && !game.player.alive) game.online.watchNext(); else input.fire = true; }
-    else if (mouse === 'aim') { // the thumb is needed to look around, so a gun stays up; a stab, or whatever else a gun does, is a tap like any other
-      input.aim = !game.weapons.aims || !input.aim;
+    else if (mouse === 'aim') { // the thumb is needed to look around and to fire, so a gun stays up, and its barrels go on turning; a stab, or whatever else a gun does, is a tap like any other
+      input.aim = !this.#stays || !input.aim;
       if (input.aim) input.keys.delete(SPRINT);
     } else if (el.dataset.do === 'pause') game.setState('paused');
   }
@@ -88,7 +88,7 @@ export class Touch {
   }
 
   #up(id: number) {
-    const f = this.fingers.get(id), { input, weapons } = this.game;
+    const f = this.fingers.get(id), { input } = this.game;
     if (!f) return;
     this.fingers.delete(id);
     if (!f.el) return;
@@ -100,8 +100,10 @@ export class Touch {
       if (f.wasOn || performance.now() - f.since > TAP) input.keys.delete(SPRINT);
     } else if (key && key !== SCORES) input.keys.delete(key);
     else if (mouse === 'fire') input.fire = false;
-    else if (mouse === 'aim' && !weapons.aims) input.aim = false;
+    else if (mouse === 'aim' && !this.#stays) input.aim = false;
   }
+  /** The aim button turns something on or off, instead of doing it once. */
+  get #stays() { const right = rightOf(this.game.weapons.gun); return right === 'aim' || right === 'spin'; }
 
   #push(e: PointerEvent) {
     const r = this.stick.getBoundingClientRect(), reach = (r.width / 2) * TRAVEL;

@@ -128,7 +128,7 @@ test('one can look and shoot out of the windows of a flat', () => {
 
 test('a player gets through the doors into every room and to everything in it, and never through a wall', () => {
   const none = () => {}, { nav } = map;
-  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none, fell: none } };
+  const game = { scene: new THREE.Scene(), world: Object.assign(map, { surfaceAt: () => 'concrete' }), obstacles: [], air: { puff: none }, stains: { add: none }, picture: { hurt: 0 }, online: null, time: 0, weapons: { scoped: false, grenades: 0, brace: 0, stride: 1 }, hud: { warn: none, hurt: none }, audio: { step: none, hurt: none, fell: none } };
   const player = new Player(game), input = { x: 0, z: -1, sprint: false, jump: false, fire: false, aim: false }, dir = new THREE.Vector3();
   for (const door of SOME) for (let i = 0; i < SPOTS; i++) {
     const to = front(door, i, 0.55), [x, y, z] = inHall(door);
