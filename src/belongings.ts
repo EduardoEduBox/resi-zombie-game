@@ -107,8 +107,8 @@ const umbrella: Thing = (out, m, a, y, lot) => { const c = pick([DARK, ...FRAMES
 /** What fits where: how wide each thing is. */
 export const ALONG: [Thing, number][] = [[bench, 1.1], [bicycle, 1.7], [plant, 0.5], [picture, 0.7], [boxes, 0.55], [chair, 0.5], [board, 1], [bags, 0.6], [picture, 0.7], [mop, 0.5], [plant, 0.5]];
 export const FIRST: [Thing, number][] = [[meters, 0.65], [mailbox, 0.9], [extinguisher, 0.3]];
-/** Between the doors upstairs, and beside them. */
-export const BETWEEN: Thing[] = [plant, picture, extinguisher, gas, water, shoes, bags, umbrella, boxes, picture, mop], NARROW: Thing[] = [umbrella, gas, water, bags];
+/** Beside the doors upstairs, and right at the window. */
+export const BESIDE: Thing[] = [plant, picture, extinguisher, gas, water, shoes, bags, umbrella, boxes, picture, mop], NARROW: Thing[] = [umbrella, gas, water, bags];
 export const UNDER: Thing[] = [plant, plant, boxes, chair, bags, shoes, mop, gas];
 export { extinguisher, picture };
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { DOORWAYS, SHELL, SITES, frontDoor } from '../src/sim/building.ts';
-import { DOOR, FLATS, GLASS, HALL, NEAR, NOTCH, SIDE, buildingOf, doorAt, planOf, sideOf, storeyOf, windowsOf } from '../src/sim/flats.ts';
+import { DOORWAYS, SITES, frontDoor } from '../src/sim/building.ts';
+import { DOOR, FLATS, HALL, NEAR, buildingOf, doorAt, planOf, sideOf, storeyOf, windowsOf } from '../src/sim/flats.ts';
 import { floorOf } from '../src/sim/building.ts';
 import { SURFACES } from '../src/surfaces.ts';
 
@@ -96,15 +96,17 @@ test('from afar one sees the rooms of a flat through its windows, and never past
     const { shape, parts } = insideAfar(building), { position } = shape.attributes, index = shape.index!;
     assert.ok(index.count / 3 < 5000, `${index.count / 3} triangles`);
     for (const door of DOORWAYS.filter((d) => buildingOf(d) === building)) {
-      const s = sideOf(door), flat = door % FLATS, own = [flat, flat + FLATS + 1].map((part) => parts.get(part)!), y = floorOf(storeyOf(door)) + GLASS.sill;
+      const s = sideOf(door), flat = door % FLATS, own = [flat, flat + FLATS + 1].map((part) => parts.get(part)!), y = floorOf(storeyOf(door));
       for (const o of windowsOf(door)) for (const [dv, dy] of [[0, 0], [0.8, 0], [-0.8, 0], [0.3, 0.4], [-0.3, -0.25]]) for (const at of [-0.4, 0, 0.4]) {
-        ray.origin.set(s * ((o.deep ? NOTCH : SIDE) + SHELL.wall), y + GLASS.tall / 2, o.v + at * o.w); ray.direction.set(-s, dy, dv).normalize();
+        ray.origin.set(s * o.out, y + o.sill + o.tall / 2, o.v + at * o.w); ray.direction.set(s * Math.sign(o.in - o.out), dy, dv).normalize();
         let near = Infinity, first = -1;
         for (let i = 0; i < index.count; i += 3) {
           a.fromBufferAttribute(position, index.getX(i)); b.fromBufferAttribute(position, index.getX(i + 1)); c.fromBufferAttribute(position, index.getX(i + 2));
           if (ray.intersectTriangle(a, b, c, true, hit) && hit.distanceTo(ray.origin) < near) { near = hit.distanceTo(ray.origin); first = index.getX(i); }
         }
-        assert.ok(own.some(([from, count]) => first >= from && first < from + count), `door ${door}, window at ${o.v}: ${first < 0 ? 'nothing' : 'something else'} ${near.toFixed(1)} m behind it`);
+        // The kitchen door is in line with the small window, the living room and its window: there one sees right through the flat.
+        const { origin: p, direction: d } = ray, out = first < 0 && windowsOf(door).some((w) => { const t = (s * w.in - p.x) / d.x; return w !== o && t > 0 && Math.abs(p.z + d.z * t - w.v) < w.w / 2 && Math.abs(p.y + d.y * t - y - w.sill - w.tall / 2) < w.tall / 2; });
+        assert.ok(out || own.some(([from, count]) => first >= from && first < from + count), `door ${door}, window at ${o.v}: ${first < 0 ? 'nothing' : 'something else'} ${near.toFixed(1)} m behind it`);
       }
     }
   }

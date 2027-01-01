@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { loadMap } from '../server/map.ts';
-import { DOORWAYS, PLAN, SHELL, SITES, floorOf, frontDoor } from '../src/sim/building.ts';
+import { DOORWAYS, PLAN, SITES, floorOf, frontDoor } from '../src/sim/building.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { BROKEN, DOORS, OPEN, SHUT, doorFor } from '../src/sim/doors.ts';
-import { FLATS, FLAT_SITE, GLASS, PER_STOREY, SPOTS, buildingOf, doorAt, doorOf, enterable, numberOf, planOf, sideOf, standAt, storeyOf, windowsOf } from '../src/sim/flats.ts';
+import { FLATS, FLAT_SITE, PER_STOREY, SPOTS, buildingOf, doorAt, doorOf, enterable, numberOf, planOf, sideOf, standAt, storeyOf, windowsOf } from '../src/sim/flats.ts';
 import type { Triple } from '../src/sim/util.ts';
 import { TICK } from '../src/sim/protocol.ts';
 import { Room } from '../server/room.ts';
@@ -61,16 +61,18 @@ test('shut doors stop shots and looks, and only in their own game', () => {
 });
 
 test('one can look and shoot out of the windows of a flat, and those of the others are shut', () => {
+  const at = way;
   for (const d of [...SOME, ...HERE]) for (const w of windowsOf(d)) {
-    const site = SITES[buildingOf(d)], y = floorOf(storeyOf(d)) + GLASS.sill + 0.6, a = SHELL.hw - (w.deep ? SHELL.recessDepth : 0);
+    const site = SITES[buildingOf(d)], y = floorOf(storeyOf(d)) + w.sill + w.tall * 0.6, way = Math.sign(w.out - w.in), low = w.tall * 0.6 + 0.2;
     for (const k of [-0.4, 0, 0.4]) {
-      const from = way(...site.toWorld(w.s * (a - 0.4), y, w.v + k * w.w)), to = way(...site.toWorld(w.s * (a + 0.2), y, w.v + k * w.w));
+      const from = at(...site.toWorld(w.s * (w.in - way * 0.15), y, w.v + k * w.w)), to = at(...site.toWorld(w.s * (w.out + way * 0.2), y, w.v + k * w.w));
       assert.ok(map.hasLineOfSight(from, to), `window at ${w.s} ${w.v} of ${d}`);
-      assert.ok(!map.hasLineOfSight(from.setY(from.y - 0.8), to.setY(to.y - 0.8)), 'the wall below it is solid');
+      assert.ok(!map.hasLineOfSight(from.setY(from.y - low), to.setY(to.y - low)), 'the wall below it is solid');
     }
   }
-  const other = Array.from({ length: FLATS }, (_, f) => doorOf(FLAT_SITE, f)).find((d) => !enterable(d))!, [w] = windowsOf(other), a = SHELL.hw - (w.deep ? SHELL.recessDepth : 0), y = floorOf(storeyOf(other)) + GLASS.sill + 0.6;
-  assert.ok(!map.hasLineOfSight(way(...SITES[FLAT_SITE].toWorld(w.s * (a + 0.2), y, w.v)), way(...SITES[FLAT_SITE].toWorld(w.s * (a - 0.4), y, w.v))));
+  const other = Array.from({ length: FLATS }, (_, f) => doorOf(FLAT_SITE, f)).find((d) => !enterable(d))!, shut = windowsOf(other);
+  assert.equal(shut.length, 6);
+  for (const w of shut) { const y = floorOf(storeyOf(other)) + w.sill + w.tall * 0.6, way = Math.sign(w.out - w.in); assert.ok(!map.hasLineOfSight(at(...SITES[FLAT_SITE].toWorld(w.s * (w.out + way * 0.2), y, w.v)), at(...SITES[FLAT_SITE].toWorld(w.s * (w.in - way * 0.15), y, w.v)))); }
 });
 
 test('a player gets through the doors into every room and to everything in it, and never through a wall', () => {

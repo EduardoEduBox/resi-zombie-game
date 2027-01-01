@@ -72,7 +72,7 @@ function paths(out: Faces, g: Heights, random: () => number) {
     const local = (a: number, d: number, up: number): Triple => { const [x, , z] = s.toWorld(a, 0, d), [u, v] = GATE.site.toLocal(x, z); return [u, g(u, v) + up, v]; };
     const free = (a: number, d: number) => { const [u, , v] = local(a, d, 0); return within(u, v) && Math.abs(u - WALL_U) > 1.8 && !covers(u, v); };
     for (const t of [-1, 1]) {
-      const from = 1.7 + random() * 0.8, to = 4.5 + random() * 4, v0 = SHELL.hl + 0.46, v1 = v0 + 0.7 + random() * 0.6;
+      const from = 2.45 + random() * 0.5, to = 4.5 + random() * 4, v0 = SHELL.hl + 0.46, v1 = v0 + 0.7 + random() * 0.6;
       if (random() < 0.3 || ![from, to].every((a) => free(t * a, v1))) continue;
       const [lo, hi] = [Math.min(t * from, t * to), Math.max(t * from, t * to)];
       out.quad(local(lo, v1, 0.03), local(hi, v1, 0.03), local(hi, v0, 0.03), local(lo, v0, 0.03), SOIL, 0.9 + random() * 0.2);
