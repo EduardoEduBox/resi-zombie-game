@@ -73,7 +73,7 @@ test('nobody gets through the walls, floors and ceilings', () => {
       if (v > SHELL.hl + 0.4 || (y > SHELL.roof - 0.1 && v > TOWER.inner)) break; // out in the street or on the roof
       const where = `from ${i}, direction ${a}: ${[u, y, v].map((n) => n.toFixed(2))}`;
       assert.ok(y > -0.4 && y < TOWER.ceiling, `height ${where}`);
-      if (out) assert.ok(y < 2 && (v > SHELL.hl || Math.abs(u) < SHELL.slot), `outside ${where}`);
+      if (out) assert.ok(y < floorOf(0) + 1.9 && (v > SHELL.hl || Math.abs(u) < SHELL.slot), `outside ${where}`);
       else assert.ok(Math.abs(u) < w - 0.3 && v > back + 0.3, `inside ${where}`);
     }
   }

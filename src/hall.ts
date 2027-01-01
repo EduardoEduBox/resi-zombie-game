@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Afar, HALL_PART } from './afar.ts';
-import { ALONG, BETWEEN, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, festive, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
+import { ALONG, BESIDE, FIRST, NARROW, THINGS_MADE, UNDER, extinguisher, festive, mat, picture, pot, socket, spot, type Thing } from './belongings.ts';
 import { DOOR_MADE, DoorLeaves, doorFrame, doorPlate, doorSill, lockedDoor, lookOf } from './doors.ts';
 import { FlatView } from './flats.ts';
 import { Faces, ball, lean, madeOf, merge, see, sparse, tube, type Space } from './lowpoly.ts';
@@ -274,7 +274,7 @@ function tower({ floor: stone }: Look, faces: Faces, solid: THREE.BufferGeometry
   // The iron door lies on the wall where it was kicked in.
   faces.box((a, b, d) => [half - 0.05 - d - (b - y) * 0.09, b, a], stairs + 0.25, stairs + 1.05, y + 0.005, y + 1.95, 0, 0.04, iron, true);
   spot(faces, facingOut(back), lot() - 0.5, top - 1, 0.006, BARE[1], 0.4, lot, 1.3);
-  lamp(solid, glow, lamps, 0, top, 0.6);
+  lamp(solid, glow, lamps, 0, top, stairs + 0.6);
 }
 
 /** The parapet of the tower: across its right half, and down along the last flight. */
@@ -295,7 +295,8 @@ function leaf(out: Faces, { u0, v0, u1, v1 }: (typeof LEAVES)[number], y: number
   const t = 0.016, h = gate.height - 0.04;
   for (const a of [0, long - 0.035]) out.box(m, a, a + 0.035, 0.03, h, -t, t, GRILLE, true);
   for (const b of [0.03, 0.75, 1.02, h - 0.035]) out.box(m, 0.035, long - 0.035, b, b + 0.035, -t, t, GRILLE, true);
-  for (let i = 1; i < 7; i++) { const a = (long * i) / 7; out.box(m, a - 0.008, a + 0.008, 0.06, h - 0.03, -0.008, 0.008, GRILLE, true); }
+  const n = Math.round(long / 0.113);
+  for (let i = 1; i < n; i++) { const a = (long * i) / n; out.box(m, a - 0.008, a + 0.008, 0.06, h - 0.03, -0.008, 0.008, GRILLE, true); }
 }
 
 /** What people have put on the floors and walls, and what time did to them. */
@@ -310,14 +311,14 @@ function belongings(building: number, faces: Faces, lot: () => number) {
   if (chance(0.6)) { faces.box(store, a - w, a + w, y + 1.62, y + 2.2, 0, 0.03, '#d9d6cc'); faces.plate(store, a - w + 0.03, a + w - 0.03, y + 1.65, y + 2.17, 0.032, '#17181a'); faces.plate(store, a - 0.33, a - 0.07, y + 1.96, y + 2.12, 0.036, '#e3c63f'); faces.plate(store, a - 0.33, a - 0.09, y + 1.72, y + 1.9, 0.036, '#e9e9e4'); }
   socket(faces, store, -mid - 0.24, y + 0.45);
   // Along the walls to the gate. What a building cannot do without comes first.
-  const free = doorAt(0) + DOOR.half + 0.12, until = 5.3, queue = [...shuffled(FIRST), ...shuffled(ALONG).slice(0, 5)], at = [free, free];
+  const free = doorAt(0) + DOOR.half + 0.12, until = gateWall - gate.leaf, queue = [...shuffled(FIRST), ...shuffled(ALONG).slice(0, 5)], at = [free, free];
   for (const [i, [thing, wide]] of queue.entries()) {
     const s = at[0] + wide < until && (i % 2 === 0 || at[1] + wide >= until) ? 0 : 1;
     if (at[s] + wide >= until) continue;
     put(thing, wallOf(s ? 1 : -1), (s ? 1 : -1) * (at[s] + wide / 2), y);
     at[s] += wide + 0.08 + lot() * 0.25;
   }
-  mat(faces, (lot() - 0.5) * 0.3, gateWall - 0.42, y, 0.8, 0.45, lot);
+  mat(faces, (lot() - 0.5) * 0.3, gateWall - 0.42, y, 1.2, 0.5, lot);
   for (let k = 0; k <= last; k++) {
     const z = floorOf(k), inner = facingIn(front), rest = z + riseOf(k);
     for (let f = 0; f < PER_STOREY; f++) {
@@ -327,8 +328,9 @@ function belongings(building: number, faces: Faces, lot: () => number) {
     }
     for (const s of [-1, 1]) {
       const m = wallOf(s);
-      if (chance(0.62)) put(BETWEEN[Math.floor(lot() * BETWEEN.length)], m, s * (doorAt(0) + doorAt(2)) / 2, z); else socket(faces, m, s * (doorAt(0) + doorAt(2)) / 2, z + 1.15);
-      if (k && chance(0.4)) put(NARROW[Math.floor(lot() * NARROW.length)], m, s * (front - 0.16), z);
+      // Between the doors is only the wall between the flats, so things stand where the hall goes on to the window.
+      socket(faces, m, s * (doorAt(0) + doorAt(2)) / 2, z + 1.15);
+      if (k && chance(0.62)) put(BESIDE[Math.floor(lot() * BESIDE.length)], m, s * (doorAt(0) + DOOR.half + front) / 2, z); else if (k && chance(0.6)) put(NARROW[Math.floor(lot() * NARROW.length)], m, s * (front - 0.16), z);
       if (chance(0.3)) put(picture, m, s * (back + 0.6), rest);
     }
     if (k) {

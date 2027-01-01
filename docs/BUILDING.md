@@ -11,7 +11,8 @@ is the way it is, and what is still open.
 | 3 | The same building in place of every block of the scan | done |
 | 4 | A way onto the roof, a way down the walls outside, and walls that zombies climb | done |
 | 5 | Two flats to enter on every storey of every building, with doors, windows and furniture that differ | done |
-| 6 | Finishing: see [What is left](#what-is-left) | open |
+| 6 | The flats after the plan of a real one, with the windows of kitchen and bathroom in the slots and the transformer | done |
+| 7 | Finishing: see [What is left](#what-is-left) | open |
 
 ## The blocks of the condo
 
@@ -21,7 +22,8 @@ south. There are 2 single buildings, 4 pairs and 4 rows of three.
 - Every building has the letter of the real condo, D to Z, from a picture from the air that the owner labelled: `names` in `BLOCKS`, and `name` in `SITES`.
   Players read it only in texts: the owner did not want signs on the buildings.
 - In a row every building stands exactly behind the one before (`BEHIND`) and half a building to its side (`BESIDE`). The
-  owner joined them by eye in two models, and the roofs of the scan gave the same numbers.
+  owner joined them by eye in two models, and the roofs of the scan gave the same numbers. `BESIDE` is 0.6 m more since the slots
+  are wider, or the next building would stand in front of them.
 - `side` is 1 where the next one stands out to the right, as in those models, and -1 where the scan has it mirrored: the
   two northern rows west of the car park.
 - All fronts look at the car park. The scan is too blurred to tell the front from the back, but the owner confirmed it.
@@ -51,11 +53,11 @@ Change a number in `PLAN` or above it, and walls, stairs, collision, paths and m
 
 ## Rules from the owner
 
-- **The outside is approved. Do not change it without asking.** Compared with the approved model only the wall at
-  the end of the front slot differs, where the gate and the balcony are. Later the owner asked for a door in the tower
-  on the roof, and for things on the walls to climb down on. The only way up is inside: steel stairs outside were taken away again.
-- Inside the flats may be a little larger than in reality, or zombies make them feel cramped. The outside keeps its size: the walls are thinner instead.
-- No two buildings, halls or flats may look alike, and nothing may be symmetrical.
+- **The outside is approved. Do not change it without asking.** Compared with the first model the owner asked for a door in the tower
+  on the roof, for things on the walls to climb down on, and then for the slots as they are in reality: wider and deeper, white like the front,
+  with the windows of kitchen and bathroom, and the transformer. The only way up is inside: steel stairs outside were taken away again.
+- **All flats have the plan of a real one**, mirrored from left to right and from front to back. Measures are taken with a tape: ask for one instead of guessing.
+- No two buildings, halls or flats may look alike: colours, floors, furniture and what people left there differ, the walls do not.
 - The photos and scans in `referencias/` are a model to build from. The game never loads them, and they are
   **not in the repository and must not be added**: it is public, and they are private. `.gitignore` has them.
   What matters about them is written down below.
@@ -80,6 +82,20 @@ In the game one unit is one metre. Taken with a tape in the real building:
 | Length of the halls upstairs | about 2.7 m in the scan, "a little longer" | 3 m |
 | Steps in each flight | 8 | the same |
 
+In the flats and the slots, also with a tape:
+
+| | Real | In the game |
+| --- | --- | --- |
+| Wall between the front doors of two neighbours | 0.28 m | the same (`PARTY`) |
+| Wall between kitchen and bathroom | 0.13 m | the same (`WET`) |
+| How far the sides of the slot stand back at the large kitchen window and the bathroom window | 0.29 m | the same (`ALCOVE`) |
+| All windows | | the same (`MEASURED`) |
+| Those of kitchen and bathroom, above the ground outside | over 2 m | 2.08 m, so the ground floor is 0.4 m up (`PLAN.ground`) |
+| Transformer: from the ground to its doors, over its doors, out from the wall | 0.36, 0.12, 0.33 m | the same (`TRANSFORMER`) |
+| Doors inside a flat | 0.6 to 0.75 m | 1.1 m |
+| Width of the living room | 2.91 m | 2.85 m |
+| Ceiling of the bathroom | 2.3 m | 2.64 m, as everywhere |
+
 **The steps** are 0.18 m high (`RISER`) and 0.27 m deep (`TREAD`), a little more than in reality. Working out where the
 camera stood in three photos gives 0.17 by 0.26 m, and the scan agrees. The scale came from the ceiling, and as a check
 the hall came out 2.46 m wide, where the tape says 2.5 m. 0.17 m looked small in the game, 0.25 m far too high. With 0.18
@@ -93,7 +109,7 @@ of the hall 2.05 by 0.5 m with the sill at 1.66 m, the parapet on the third floo
 Why some numbers are not the real ones:
 
 - **15 % wider:** a Bloater is 1.32 m wide and a real flight 1.16 m. It would walk through the walls.
-- **Gate 1.6 m wide:** the real one is 2.55 m, but the slot in the approved outside is only 1.8 m.
+- **Doors in the flats are wider:** a player is 0.76 m wide, and zombies have to get through as well.
 - **The ground floor is longer** because it reaches further to the front. Its roof is a balcony under the window of
   the first floor, open to the slot. The owner called the balcony perfect.
 - **Players are 1.73 m tall**, the average in Brazil, and jump about 0.75 m in the building instead of 1.5 m:
@@ -104,10 +120,18 @@ Why some numbers are not the real ones:
 A building has its own axes: `u` across, to the right of someone who walks in; `y` up; `v` towards the front. Each entry
 of `SITES` is one building: where it stands, how it is turned, and `toWorld` and `toLocal` to convert.
 
-Someone who walks in has four doors, two on each side, and the stairs at the back. The way up begins on the
+Someone who walks in has four doors, two on each side right beside each other, and the stairs at the back. The way up begins on the
 **right**, turns on the landing, and arrives on the **left** of the next storey. On the ground floor the store room
 is under the stairs, on the left. From the third floor two longer flights lead on into the tower
 on the roof, where a parapet closes the right side and follows the last flight down, in place of a wall.
+
+**A flat** has its own axes: `a` is the distance from the middle of the hall, `v` and `y` as in the building. The front door leads into the living room,
+which goes through to the outer wall. From there a way without a door leads into a corridor with the kitchen on one side, two bedrooms of the same size on
+the other and the bathroom at its end. Kitchen and bathroom look into the slot. `FRONT` in `src/sim/flats.ts` is the plan of the flat in front on
+the right, and the other three are its mirror.
+
+**The slots** in front and at the back have sides that stand back at the two large windows, from the ground to `BAND`, so that only a tip is left at the
+outer end. In front, on the right of whoever walks in, the transformer fills that space below the windows. Steps lead up to the gate.
 
 The ways down outside are in `LEDGES`: air conditioners, slabs and awnings, drawn by lot for each building and drawn on the walls by
 `src/fittings.ts` exactly where they are solid. From one to the next is less than a fall that hurts and more than a jump, and yellow
@@ -161,7 +185,9 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
   shorter, and beats the door down if somebody is behind it. In a room the server sends the doors that are not shut.
 - **Everything about a flat follows from its number:** `planOf` gives the rooms and the furniture, always the same ones, so that nothing has to be sent.
 - Zombies are born only outside. Being in the building or on its roof is not a refuge, so it costs no health.
-- `PROTOCOL` went up once for this branch, as old pages would not have the building.
+- `PROTOCOL` goes up whenever walls move, as old pages would still have the old ones.
+- **Furniture** is drawn by lot room by room, the eight things that can be searched first, and a room is drawn again until one still gets everywhere (`furnish`).
+  The kitchen uses only the wall to the slot and the end wall: with something on the other side nobody gets past.
 
 ## Mistakes already made
 
@@ -175,14 +201,19 @@ All doors have a barred gate in front. Floors and steps are dark grey granite wi
 - In tests that move a player by hand, `player.eye` has to move as well, or nobody sees them.
 - Walls in several pieces need to overlap a little, or dots of light show along the seams.
 
+- The slot at the back has to be open to zombies, or it is a refuge.
+- The top of the transformer was flat at first, and one could jump onto it. What is solid there is a slope too steep to stand on.
+- Doors that stood open in the corridor were in the way of the eye, as one walks right through them. Their leaves lie on the wall now.
+- The player walks around furniture by `steer` less well than by hand: a script that walks may get stuck where neither people nor zombies do.
+
 ## Looking at it
 
 `npm run sandbox` starts without zombies, and N flies through the walls. In the console of the browser:
 
     __game.player.reset(22.4, -72.1)              // in front of the gate
-    __game.player.pos.set(30.3, 5.2, -73.4)       // first floor
-    __game.player.pos.set(30.3, 8.1, -73.4)       // second floor
-    __game.player.pos.set(30.3, 11.0, -73.4)      // third floor
+    __game.player.pos.set(30.3, 5.5, -73.4)       // first floor
+    __game.player.pos.set(30.3, 8.4, -73.4)       // second floor
+    __game.player.pos.set(30.3, 11.3, -73.4)      // third floor
 
 Numbers are better checked in a simulation than by playing: make a `Room`, put a player on a storey, spawn zombies
 and call `room.tick()`, as the test does. When paths change, try hundreds of random starting points. Both times
@@ -190,7 +221,6 @@ zombies got stuck, a handful of fixed ones had not shown it.
 
 ## What is left
 
-- **Kitchen and bathroom windows** on both sides of the slot. The real building has them. A first try from the photos
-  was taken out because it did not look right. The owner will measure them first.
+- **Furniture** is still made of simple blocks. The owner wants models of the game's own later.
 - **A real multiplayer game** in the buildings, with several players on different storeys.
 - The foot of a Brute may show in the ceiling of the storey below.
