@@ -79,7 +79,7 @@ Zombies hurt as usual, but falls, rooftops and the flashlight cost nothing. "Rec
 | How bodies fall: joints, gravity, how many at once | the constants and `LIMBS` in `src/ragdoll.ts`, `BLOW` in `src/zombies.ts` |
 | The mission Apagão: times, fuses, points, how rain and darkness come, how often the power fails later | `STORY`, `DUSK`, `HORDE`, `MAN` and `OUTAGE` in `src/sim/story.ts`; how long he waits between lines is `SPEECH` in `src/speech.ts` |
 | How high a player jumps, in metres | `JUMP` in `src/player.ts` |
-| The doors of the flats: how much they take, and what each zombie does to them | `DOORS` in `src/sim/doors.ts` |
+| The doors of the flats and the gates of the entrances: how much they take, and what each zombie does to them | `DOORS` in `src/sim/doors.ts` |
 | How many flats on each storey are not locked | `UNLOCKED` in `src/sim/doors.ts` |
 | Where the map ends, cars, plants, trees, poles | `BORDER`, `CARS`, `PLANTS`, `SHADES` and `LAND_POLES` in `src/sim/land.ts` |
 | How much each level of graphics shows, and how far | the table in `applyQuality`, `src/main.ts` |

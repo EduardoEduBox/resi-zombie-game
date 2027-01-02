@@ -5,7 +5,7 @@ import { Room } from '../server/room.ts';
 import type { ServerPlayer } from '../server/player.ts';
 import type { Collision } from '../src/sim/collision.ts';
 import { dayPart } from '../src/sim/daytime.ts';
-import { FLATS, FLAT_SITE, SPOTS, doorOf, flatOf, storeyOf } from '../src/sim/flats.ts';
+import { FLATS, FLAT_SITE, SPOTS, doorOf, flatOf, isGate, storeyOf } from '../src/sim/flats.ts';
 import { PLAN } from '../src/sim/building.ts';
 import { UNLOCKED } from '../src/sim/doors.ts';
 import { TICK, type Message, type ServerMessage } from '../src/sim/protocol.ts';
@@ -311,5 +311,5 @@ test('whoever joins hears of the mission at once, and a new game begins without 
   room.onDown(p);
   run(room, 13);
   assert.equal(story.state.phase, 'off');
-  assert.ok(room.world.doors.every((o) => !o) && !room.waves.held);
+  assert.ok(room.world.doors.every((o, d) => isGate(d) || !o) && !room.waves.held);
 });

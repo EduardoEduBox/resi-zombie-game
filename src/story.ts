@@ -8,7 +8,7 @@ import { ball, box, madeOf, merge, pipe, sharedMaterial, tube } from './lowpoly.
 import { GATE, SITES } from './sim/building.ts';
 import { COURT } from './sim/court.ts';
 import { doorFor, lockedFor } from './sim/doors.ts';
-import { FLAT_SITE, PER_STOREY, homeOf, innerDoor, isInner, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
+import { FLAT_SITE, PER_STOREY, homeOf, innerDoor, isGate, isInner, numberOf, spotOf, type SpotKind } from './sim/flats.ts';
 import { GENERATOR_AT, SPOT_AT, STORY, carries, inGloom, offerFor, onMission, powered, watching, type Offer, type Phase, type StoryState } from './sim/story.ts';
 import { BOLT as STRIKE } from './sim/storm.ts';
 import { angleTo, clamp, type Point, type Triple } from './sim/util.ts';
@@ -326,7 +326,7 @@ export class StoryView {
     if (friend) this.#text('promptText', `Segure para levantar ${friend.name}`);
     else if (offer) this.#text('promptText', describe(offer));
     else if (this.#locked) this.#text('promptText', `O ${numberOf(this.#door)} está trancado`);
-    else if (this.#door >= 0) this.#text('promptText', `${world.doors[this.#door] ? 'Fechar' : 'Abrir'} a porta do ${isInner(this.#door) ? INNER_NAMES[this.#door - innerDoor(homeOf(this.#door), 0)] : numberOf(this.#door)}`);
+    else if (this.#door >= 0) this.#text('promptText', `${world.doors[this.#door] ? 'Fechar' : 'Abrir'} ${isGate(this.#door) ? 'o portão' : `a porta do ${isInner(this.#door) ? INNER_NAMES[this.#door - innerDoor(homeOf(this.#door), 0)] : numberOf(this.#door)}`}`);
     $('fuses').hidden = s.phase !== 'search';
     if (s.phase === 'search') s.fuses.forEach((f, i) => { const el = $('fuses').children[i] as HTMLElement; el.dataset.is = f.is; });
     $('work').hidden = s.phase !== 'repair';

@@ -5,6 +5,7 @@ import { BLOOD } from './blood.ts';
 import { lookOf } from './doors.ts';
 import { BULL } from './sim/bull.ts';
 import { BROKEN, SHUT } from './sim/doors.ts';
+import { isGate } from './sim/flats.ts';
 import type { GameEvent } from './sim/host.ts';
 import { TYPES, type ZombieType } from './sim/types.ts';
 import { clamp, type Triple } from './sim/util.ts';
@@ -144,14 +145,27 @@ export function playEvent(game: Game, ev: GameEvent) {
     }
     case 'door': {
       const what = ev.s === BROKEN ? 'broken' : ev.s === SHUT ? 'shut' : 'open';
-      audio.door(what, at(ev.p, 1));
+      const iron = isGate(ev.n);
+      if (iron) audio.gate(what, at(ev.p, 1)); else audio.door(what, at(ev.p, 1));
       if (ev.s !== BROKEN) break;
+      if (iron) {
+        fx.burst(at(ev.p, 1.1), { n: 34, color: '#ffc46a', shine: 5, speed: 5.5, size: 0.04, life: 0.6 });
+        fx.burst(at(ev.p, 0.9), { n: 14, color: '#55585a', speed: 3.6, size: 0.08, life: 0.9 });
+        jolt(player, ev.p, 0.55, 12);
+        break;
+      }
       fx.burst(at(ev.p, 1.1), { n: 30, color: lookOf(ev.n).leaf, speed: 4.5, size: 0.1, life: 0.9 });
       fx.burst(at(ev.p, 0.8), { n: 12, color: '#3f2f22', speed: 3.4, size: 0.07, life: 0.8 });
       jolt(player, ev.p, 0.35, 9);
       break;
     }
     case 'bang':
+      if (isGate(ev.n)) {
+        game.world.halls.gates.bang(ev.n);
+        audio.clang(at(ev.p, 1), ev.d);
+        if (Math.hypot(player.pos.x - ev.p[0], player.pos.z - ev.p[2]) < 25) fx.burst(at(ev.p, 1.2), { n: 5, color: '#ffc46a', shine: 5, speed: 2.6, size: 0.03, life: 0.35 });
+        break;
+      }
       game.world.halls.doors.bang(ev.n, ev.d);
       audio.knock(at(ev.p, 1), ev.d);
       if (Math.hypot(player.pos.x - ev.p[0], player.pos.z - ev.p[2]) < 25) fx.burst(at(ev.p, 1.2), { n: 4, color: lookOf(ev.n).leaf, speed: 2, size: 0.045, life: 0.6 });

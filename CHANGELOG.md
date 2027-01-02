@@ -9,6 +9,8 @@ The version is in `package.json`, and the game shows it in the bottom-right corn
 
 ## 0.45.0
 
+- The barred gate at the entrance of every building can be shut and opened. It keeps the horde out for a long time: one can see and shoot through it, but nobody strikes through it.
+- The stronger a zombie, the faster it breaks the gate down: a Bloater most of the ordinary ones, a Harpy least. A broken gate hangs bent and can no longer be shut, with a crash of metal.
 - The Bull has a new head, and it still hangs upside down from its neck: a rotting skull of bare bone with empty sockets, a webbed jaw with rows of yellow teeth and fangs, torn hide and great cracked horns.
 - The waves have a new order: walkers, then Leapers in the second, Bloaters in the third, the mission Apagão as the fourth, the Brute in the fifth, Harpies from the sixth, a normal seventh, and the Bull in the eighth. Both bosses bring half a horde.
 - The Bull has more health, runs faster and charges much faster.
